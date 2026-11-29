@@ -1040,6 +1040,10 @@ struct ChatCompletion: Encodable {
     /// "no audio here", not "audio delivered".
     var audioInput: ChatAudioInput?
 
+    /// The wall-clock cost of this turn as the lane measured it. The non-stream face never saw a
+    /// first-token instant, so its copy carries `turn_duration_ms` and omits `time_to_first_token_ms`.
+    var metrics: TurnTimingMetrics? = nil
+
     /// The body is OpenAI-shaped, so the extension keeps the snake_case convention of the
     /// fields around it (`prompt_tokens`, `finish_reason`).
     enum CodingKeys: String, CodingKey {
@@ -1050,6 +1054,7 @@ struct ChatCompletion: Encodable {
         case choices
         case usage
         case audioInput = "audio_input"
+        case metrics
         case ocoreai
     }
 
@@ -1283,6 +1288,37 @@ struct Usage: Encodable {
         case promptDetails = "prompt_tokens_details"
         case completionDetails = "completion_tokens_details"
     }
+}
+
+/// The wall-clock cost of this turn, measured by the lane that served it. Rides **beside** `usage`
+/// like vllm's `metrics` (`entrypoints/openai/completion/serving.py:651-681`, read 11-30): token
+/// counts and durations are different objects and the wire must not merge them. Each field is
+/// omitted when the lane never observed the instant it names, never estimated.
+struct TurnTimingMetrics: Encodable, Sendable {
+    /// Request start → this turn's first engine token/text/reasoning event. The streaming lane is the
+    /// only reader of that clock: the non-stream face never observes per-event instants, so that face
+    /// never carries this field. vllm's name, kept so a harness that budgets turns against local
+    /// servers reads one dialect; the measured reason it earns a field (TTFT 1.89 s cold against
+    /// 0.14 s on a prefix-cache hit, 13×) is at `docs/agent/open-items.md`.
+    let timeToFirstTokenMs: Double?
+
+    /// Request start → the end of this turn's generation, including whatever the server's own tool
+    /// loop spent. The wall the caller paid, which is what a deadline is budgeted against.
+    let turnDurationMs: Double
+
+    init(timeToFirstTokenMs: Double? = nil, turnDurationMs: Double) {
+        self.timeToFirstTokenMs = timeToFirstTokenMs
+        self.turnDurationMs = turnDurationMs
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case timeToFirstTokenMs = "time_to_first_token_ms"
+        case turnDurationMs = "turn_duration_ms"
+    }
+
+    /// Publishes milliseconds on the 0.1 ms grid: the clock is finer than this number's meaning
+    /// (a turn, not a syscall), and an attosecond `Instant` must not reach the wire as fake precision.
+    static func rounded(_ ms: Double) -> Double { (ms * 10).rounded() / 10 }
 }
 
 /// The rendered prompt length, which is what `prompt_tokens` means on the wire.
@@ -1885,13 +1921,18 @@ struct ChatCompletionChunk: Encodable {
     /// Carried on the terminal chunk when the turn dispatched a tool; nil elsewhere.
     var ocoreai: OcoreaiTurn? = nil
 
+    /// The turn's measured timings. Rides only the final usage chunk (vllm's shape,
+    /// `serving.py:651`), so a stream that asked for no usage receives no timing bytes.
+    var metrics: TurnTimingMetrics? = nil
+
     init(
         id: String,
         created: Int64,
         model: String,
         choices: [ChunkChoice],
         usage: Usage? = nil,
-        ocoreai: OcoreaiTurn? = nil
+        ocoreai: OcoreaiTurn? = nil,
+        metrics: TurnTimingMetrics? = nil
     ) {
         self.id = id
         self.created = created
@@ -1899,6 +1940,7 @@ struct ChatCompletionChunk: Encodable {
         self.choices = choices
         self.usage = usage
         self.ocoreai = ocoreai
+        self.metrics = metrics
     }
 }
 

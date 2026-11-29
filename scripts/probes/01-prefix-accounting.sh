@@ -440,6 +440,129 @@ case "$STREAM_USAGE" in
     ;;
 esac
 
+# G. The wall a harness budgets a local turn against. `usage` counts tokens and never time, and the
+# measured 13× spread between a cold and a prefix-cache-hit prefill (TTFT 1.89 s vs 0.14 s,
+# docs/agent/open-items.md, 11-29) had no wire field to budget against — a harness ate 42
+# classifier timeouts on exactly that blindness. The shape rides beside `usage` like vllm's `metrics`
+# (serving.py:651): a streamed turn carries `time_to_first_token_ms` + `turn_duration_ms` on the
+# usage chunk; a non-stream turn carries `turn_duration_ms` alone. The omitted half is the rule, not
+# an oversight: the non-stream lane never observes a first-token instant, so a number there would be
+# estimated, and the surface publishes what it measured and nothing more.
+probe_section "G — turn timings on the wire: present, ordered, unmeasured half omitted"
+GSESSION="PROBE-PREFIX-TIMING-$$"
+G_BODY="$(probe_chat_body "$GSESSION" "$(python3 -c 'import json,sys;print(json.dumps([{"role":"user","content":sys.argv[1]}]))' "$U3")" "$MAX_TOKENS")"
+probe_chat "$GSESSION" "$G_BODY" || true
+if [ "${PROBE_STATUS:-}" != "200" ]; then
+  probe_fail "§G non-stream turn -> ${PROBE_STATUS:-no response}: ${PROBE_BODY:0:200}"
+else
+  G_NS="$(printf '%s' "${PROBE_BODY:-}" | python3 -c '
+import json, sys
+try:
+    obj = json.loads(sys.stdin.read())
+except Exception as e:
+    print("ERR response is not JSON: %s" % e); raise SystemExit
+m = obj.get("metrics")
+if m is None:
+    print("ERR no metrics beside usage on a non-stream response")
+elif "time_to_first_token_ms" in m:
+    print("ERR non-stream lane published time_to_first_token_ms=%r — this lane never sees that instant" % (m["time_to_first_token_ms"],))
+else:
+    d = m.get("turn_duration_ms")
+    if not isinstance(d, (int, float)) or isinstance(d, bool) or d < 0:
+        print("ERR turn_duration_ms unusable: %r" % (d,))
+    else:
+        print("OK %s" % d)
+')"
+  case "$G_NS" in
+    OK\ *) probe_ok "non-stream metrics = turn_duration_ms ${G_NS#OK } and no first-token field (this lane has no clock for that instant)" ;;
+    ERR\ *) probe_fail "§G non-stream — ${G_NS#ERR }" ;;
+    *) probe_fail "§G non-stream parse produced nothing — the check judged nothing: ${PROBE_BODY:0:200}" ;;
+  esac
+fi
+
+# The stream leg rides GSESSION, never §E's session. It re-sends an already-answered history,
+# and a re-sent history is exactly the edited-history shape the pool forks or refuses: the first
+# run of this arm re-fired §E's warm body on SSESSION and booked a second divergence on the
+# model's shared `reuseRefusals`, which §B reads as the edited resend's own — an instrument that
+# dirties the counter another section judges. GSESSION only appends: the turn's answer becomes the
+# assistant row, so the cache extends and nothing diverges anywhere.
+GA3=""
+if [ "${PROBE_STATUS:-}" = "200" ]; then
+  GA3="$(probe_json "$PROBE_BODY" 'choices.0.message.content')"
+fi
+G_STREAM_BODY="$(python3 - "$PROBE_MODEL" "$GSESSION" "${GA3:-GAMMA}" "$MAX_TOKENS" <<'PY'
+import json, sys
+model, session_id, a3, max_tokens = sys.argv[1:5]
+print(json.dumps({
+    "model": model,
+    "session_id": session_id,
+    "max_tokens": int(max_tokens),
+    "temperature": 0.0,
+    "stream": True,
+    "stream_options": {"include_usage": True},
+    "messages": [
+        {"role": "user", "content": "And now exactly the word GAMMA."},
+        {"role": "assistant", "content": a3},
+        {"role": "user", "content": "And now exactly the word DELTA."},
+    ],
+}))
+PY
+)"
+probe_chat "$GSESSION" "$G_STREAM_BODY" || true
+if [ "${PROBE_STATUS:-}" != "200" ]; then
+  probe_fail "§G stream -> ${PROBE_STATUS:-no response}: ${PROBE_BODY:0:200}"
+else
+  G_ST="$(printf '%s' "${PROBE_BODY:-}" | python3 -c '
+import json, sys
+usage_metrics = None
+saw_content = False
+for line in sys.stdin.read().splitlines():
+    if not line.startswith("data: "):
+        continue
+    payload = line[6:].strip()
+    if payload in ("[DONE]", ""):
+        continue
+    try:
+        obj = json.loads(payload)
+    except Exception:
+        continue
+    for ch in obj.get("choices", []):
+        if (ch.get("delta") or {}).get("content"):
+            saw_content = True
+    if obj.get("usage") is not None:
+        usage_metrics = (obj.get("metrics"), obj.get("usage"))
+if usage_metrics is None:
+    print("ERR no usage chunk, though include_usage was asked and the timings ride it")
+else:
+    m, _u = usage_metrics
+    if m is None:
+        print("ERR usage chunk carried usage but no metrics beside it")
+    else:
+        d = m.get("turn_duration_ms")
+        t = m.get("time_to_first_token_ms")
+        bad = [(k, v) for k, v in (("turn_duration_ms", d), ("time_to_first_token_ms", t))
+               if v is not None and (not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0)]
+        if bad:
+            print("ERR unusable value: %r" % (bad,))
+        elif not isinstance(d, (int, float)) or isinstance(d, bool):
+            print("ERR turn_duration_ms absent: %r" % (m,))
+        elif saw_content and t is None:
+            print("ERR the stream produced content yet metrics omitted time_to_first_token_ms — there was a first byte")
+        elif t is not None and t > d:
+            print("ERR time_to_first_token_ms=%r cannot fall after turn end turn_duration_ms=%r" % (t, d))
+        else:
+            print("OK %s %s" % (t, d))
+')"
+  case "$G_ST" in
+    OK\ *)
+      G_T="${G_ST#OK }"; G_D="${G_T##* }"; G_T="${G_T%% *}"
+      probe_ok "warm stream usage chunk: time_to_first_token_ms=$G_T turn_duration_ms=$G_D (both measured by this turn's own clock)"
+      ;;
+    ERR\ *) probe_fail "§G stream — ${G_ST#ERR }" ;;
+    *) probe_fail "§G stream parse produced nothing — the check judged nothing: ${PROBE_BODY:0:200}" ;;
+  esac
+fi
+
 probe_section "measured (P1)"
 printf '%s\n' "$NOREUSE_LINES" | grep . | sed 's/^/        /'
 printf '%s\n' "$REUSE_LINES" | grep . | sed 's/^/        /'

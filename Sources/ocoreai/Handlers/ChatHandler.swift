@@ -1393,6 +1393,9 @@ private func nonStreamWithToolCalling(
             reasoningTokens: finalReasoningTokens
         ),
         audioInput: audioInput,
+        // The non-stream lane never observes a per-token instant, so `time_to_first_token_ms`
+        // is absent here by construction, not by a missed fill.
+        metrics: TurnTimingMetrics(turnDurationMs: TurnTimingMetrics.rounded(elapsed)),
         ocoreai: OcoreaiTurn.assemble(
             toolResults: toolResults, toolChoiceUnsatisfied: toolChoiceVerdict),
     )
@@ -2054,7 +2057,38 @@ private func streamWithToolCalling(
                 toolResults: streamToolResults, toolChoiceUnsatisfied: streamToolChoiceVerdict),
         )
         _ = yieldSSE(stopChunk, to: continuation)
-        /// If stream_options.include_usage is true, emit usage in final SSE chunk.
+
+        /// Measure this turn's timings once: the usage chunk publishes them and the histogram below
+        /// samples the same numbers (one measurement, two readers. the entry-count seam's rule,
+        /// "count and engine read one number").
+        let infDur = startTime.duration(to: ContinuousClock.now)
+        let inferenceDurationMs =
+            Double(infDur.components.seconds) * 1000 + Double(infDur.components.attoseconds) / 1e15
+        var ttfbMsVal: Double = 0
+        var ttfbMeasured = false
+        if let ttfbTimeVal = ttfbTime {
+            // TTFB = first-byte delay = start → first token (not first token → end).
+            // ttfbTime is recorded on the first `.token`/`.text`/`.reasoning` event.
+            let ttfbDur = startTime.duration(to: ttfbTimeVal)
+            ttfbMsVal =
+                Double(ttfbDur.components.seconds) * 1000 + Double(ttfbDur.components.attoseconds)
+                / 1e15
+            ttfbMeasured = true
+            // Only this lane knows whether a first byte exists, so the guard stays here and decides
+            // the value it hands down: a turn that emitted nothing leaves `ttfbMsVal` at 0 and the
+            // recorder below skips it. The sample itself is counted in exactly one place,
+            // `observeInferenceDuration`, because counting it here too published two samples per
+            // streamed turn (measured live: `ttfbSampleCount` 0 → 2, `ocoreai_ttfb_seconds_count` 2 → 4).
+        }
+        // Omission, never a zero: a turn that produced no token had no first byte on this lane,
+        // so the wire gets an absent field, not a measured-looking 0.0.
+        let turnTiming = TurnTimingMetrics(
+            timeToFirstTokenMs: ttfbMeasured ? TurnTimingMetrics.rounded(ttfbMsVal) : nil,
+            turnDurationMs: TurnTimingMetrics.rounded(inferenceDurationMs)
+        )
+
+        /// If stream_options.include_usage is true, emit usage in final SSE chunk. The turn's timings
+        /// ride this chunk and nothing else, so a stream that asked for no usage gets no timing bytes.
         if request.streamOptions?.includeUsage == true {
             let usageChunk = ChatCompletionChunk(
                 id: requestId,
@@ -2067,6 +2101,7 @@ private func streamWithToolCalling(
                     cachedPromptTokens: observedCachedPromptTokens,
                     reasoningTokens: finalReasoningTokens
                 ),
+                metrics: turnTiming,
             )
             _ = yieldSSE(usageChunk, to: continuation)
         }
@@ -2077,23 +2112,6 @@ private func streamWithToolCalling(
         yieldSSERaw(SSE.doneMarker, to: continuation)
 
         /// Observe inference duration + TTFB metrics at stream completion.
-        let infDur = startTime.duration(to: ContinuousClock.now)
-        let inferenceDurationMs =
-            Double(infDur.components.seconds) * 1000 + Double(infDur.components.attoseconds) / 1e15
-        var ttfbMsVal: Double = 0
-        if let ttfbTimeVal = ttfbTime {
-            // TTFB = first-byte delay = start → first token (not first token → end).
-            // ttfbTime is recorded on the first `.token`/`.text`/`.reasoning` event.
-            let ttfbDur = startTime.duration(to: ttfbTimeVal)
-            ttfbMsVal =
-                Double(ttfbDur.components.seconds) * 1000 + Double(ttfbDur.components.attoseconds)
-                / 1e15
-            // Only this lane knows whether a first byte exists, so the guard stays here and decides
-            // the value it hands down: a turn that emitted nothing leaves `ttfbMsVal` at 0 and the
-            // recorder below skips it. The sample itself is counted in exactly one place,
-            // `observeInferenceDuration`, because counting it here too published two samples per
-            // streamed turn (measured live: `ttfbSampleCount` 0 → 2, `ocoreai_ttfb_seconds_count` 2 → 4).
-        }
         await metrics.observeInferenceDuration(
             ms: inferenceDurationMs,
             inputTokens: observedInputTokens,

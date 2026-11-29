@@ -592,34 +592,42 @@ the area guide, with its gate. Per-item evidence is in `CHANGELOG.md` (grep the 
   field is a second home for a number that has one resolver. This row quotes no comparator practice — none was read
   for it, and `comparator-repos.md` § How to use 5 is the rule that says a shape needs a read `file:line` to be cited.
 
-- **`usage` tells a harness how many tokens, never how long: the one number it needs to budget a local turn** (Models/, Engine/).
-  Measured 11-29 against the OpenAI-compatible server this host already runs an agent harness through (oMLX on
-  `127.0.0.1:8000`, not our binary, which is why the numbers are usable as host facts rather than as a model claim):
-  one 1 390-token prompt prefilled cold at **734 tok/s, TTFT 1.89 s**; the identical prompt re-fired read
-  `cached_tokens: 1385` with **TTFT 0.14 s**. A 13× spread on the same bytes, decided by whether the prefix cache hit.
-  The cost of not being able to see that is measured too: **42 permission-classifier timeouts in one agent
-  transcript** on that server, the densest six inside 44 minutes of a long session, one of them co-timestamped to the
-  second with a `cache_creation_input_tokens: 21487` record on the main stream (`04:23:21`). At 734 tok/s an uncached
-  20 000-token side request is ~28 s, so a harness that issues a second, differently-shaped request per tool call is
-  the thing that eats the miss, and it has no field to budget against. (What I did not read: the harness's deadline
-  value, so the 20 000-token figure is arithmetic on a measured rate, not a read threshold, and single-server
-  queueing is inference from the owner's standing ruling that this server is not a concurrent-serving baseline.)
-  Us: `PromptTokensDetails` publishes `cached_tokens`, so a client sees hit-or-miss but never how long either half
-  cost, and the timings are already computed in-tree — `DirectInferenceClient.currentMetrics()` returns `ttftMs`,
-  `Metrics.swift` serves an aggregate `ocoreai_tokens_per_second` gauge, the Dashboard renders `.ttft`. An aggregate
-  gauge cannot inform one call.
-  Comparators, content-read not counted 11-29: `vllm/vllm/entrypoints/generate/base/serving.py:64-97` keeps a
-  request-scoped `time_to_first_token_ms` computed from `first_token_ts − scheduled_ts`, declared on the request
-  record at `protocol.py:138`; `Rapid-MLX/apps/rapid-mac/Sources/Rapid/Chat/GenerationMetrics.swift:48-54` serializes
-  `time_to_first_token_ms` and `mean_itl_ms` beside `execution_reference`/`execution_host`, so the timing carries which
-  host produced it (our own provenance axis, applied to a duration). mlx-swift-lm's nine `tokens_per_second` hits are
-  Qwen2.5-VL's video sampling key (`Libraries/MLXVLM/Models/Qwen25VL.swift:1370`), not perf. The counts are not the
-  argument; prevalence never licenses adding (`comparator-repos.md` § How to use 5).
-  Owner call, since a wire field is a promise about measurement: put the timings on `usage` as optionals that are
-  omitted on any path without a real clock (exactly the rule `ChatHandler` states for `prompt_tokens_details` — omit,
-  never estimate), or keep them off the wire and leave `/metrics` plus the Dashboard as the only readers, or publish a
-  pre-flight prefill rate per model on `/v1/capabilities`, which is the only one of the three that would have let the
-  measured harness avoid the call instead of explaining it afterwards.
+- **`usage` told a harness how many tokens; it now also tells how long. Adjudicated and shipped 11-30** (Models/, Handlers/).
+  The measured reason (11-29, against the OpenAI-compatible server this host runs an agent harness through — oMLX on
+  `127.0.0.1:8000`, host facts not a model claim): one 1 390-token prompt prefilled cold at **734 tok/s, TTFT 1.89 s**;
+  the identical prompt re-fired read `cached_tokens: 1385` with **TTFT 0.14 s** — a 13× spread on the same bytes,
+  decided by whether the prefix cache hit. The cost of the blindness was measured too: **42 permission-classifier
+  timeouts in one agent transcript**, the densest six inside 44 minutes, one co-timestamped to the second with a
+  `cache_creation_input_tokens: 21487` record. (Unread: the harness's deadline value, so the ~20 000-token side request
+  is arithmetic on a measured rate, not a read threshold; single-server queueing stays inference — this server is not
+  a concurrent-serving baseline, owner's standing ruling.) The comparators were content-read, not counted — vllm keeps
+  a request-scoped `time_to_first_token_ms` beside `usage` as a top-level `metrics`, streaming variants riding the
+  final usage chunk, every field omitted when its timestamp is absent
+  (`entrypoints/openai/completion/serving.py:651-681`, `generate/base/serving.py:64-97`, `generate/base/protocol.py:137-145`,
+  re-read at site 11-30); Rapid-MLX serializes `time_to_first_token_ms` + `mean_itl_ms` beside execution provenance
+  (`apps/rapid-mac/Sources/Rapid/Chat/GenerationMetrics.swift:48-54`, re-read 11-30). Prevalence is not the argument
+  (`comparator-repos.md` § How to use 5); the shape was taken because a local-server harness reads one dialect.
+  Shipped (owner ruling 11-30; a wire field is a promise about measurement): a `metrics` object **beside** `usage`,
+  not inside it — `time_to_first_token_ms` (stream lane only) + `turn_duration_ms` (start → end of generation,
+  including the server's own tool loop: the wall the caller budgets a deadline against, which is not vllm's
+  first→last `generation_time_ms`, so that name is not borrowed). Omit, never estimate (the `prompt_tokens_details`
+  rule): the non-stream lane never observes the first-token instant and never carries the field; the stream lane
+  carries the timings on the usage chunk and nowhere else (vllm's carrier), and a content-bearing stream that omits
+  `time_to_first_token_ms` is a gate red, never a `0`. Milliseconds ship on the 0.1 grid. It ships **unflagged**,
+  diverging from vllm's default-off `enable_per_request_metrics` (`serving.py:148`) on purpose: the consumers are
+  external harnesses that cannot set server knobs, and a default-off field has no consumer today. One measurement,
+  two readers: the streamed turn's histogram sample and its wire field are the same computation (scanned). The OpenAI
+  chat face is the whole face: `/v1/messages` stays untouched by ruling (Anthropic's `usage` is token counts; a timing
+  home there would be a second dialect of one number), `/v1/completions` has no measured consumer. The
+  pre-flight-rate-on-`/v1/capabilities` rung (the only 11-29 option that would have let the harness *avoid* the call)
+  is not shipped and unpriced: a rate published without the cache state behind it is the aggregate-gauge error at a
+  new address. Gates: `TurnTimingMetricsTests` (6: exact key names, nil → key-absent on both response shells, the
+  rounding grid, and a hit-counted scan of `ChatHandler` — a second wall-clock measurement site gives one turn two
+  numbers and goes red) and probe 01 §G, live 11-30 (non-stream `turn_duration_ms 1271.2` with no first-token field;
+  streamed usage chunk `time_to_first_token_ms=438 turn_duration_ms=579.1`; full probe 27 passed / 0 failed). §G's
+  first live run convicted its own instrument and was fixed same round: it re-fired §E's already-answered history,
+  the edited-history shape, and double-booked the model-shared `reuseRefusals` that §B/§F read — the arm now rides
+  its own append-only session.
 
 - **Codex-class harnesses cannot reach us at all: we speak the field's two dialects, and Codex now speaks only Responses** (Handlers/, Router/).
   Measured 11-28 on this host: `codex-cli 0.162.1`, given a throwaway `CODEX_HOME` whose provider is our own server
