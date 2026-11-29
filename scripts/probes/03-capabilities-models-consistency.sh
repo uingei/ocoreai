@@ -487,6 +487,93 @@ if [ "$ROWS" -gt 0 ]; then
   probe_note "cross-checked $ROWS ready model(s) (raise with OCOREAI_PROBE_MODEL_LIMIT)"
 fi
 
+probe_section "a runtime re-cap moves the published ceiling, and names who set it"
+# The 11-28 measured pair, now a gate: the sampling face echoed `max_context_window: 4096` while
+# this same inventory kept publishing `max_model_len: 131072`, and a 15 077-token turn came back
+# 400 `context_window_exhausted` with `cap: 4096` — the client learned the real ceiling by paying
+# a 400 for it. Since 11-30 `GET /v1/models` fills from `EnginePool.effectiveContextWindow`, the
+# same resolver the 400 wall reads, and the provenance rides beside the number as
+# `max_model_len_basis`. A write leg like the seed round trip above: it runs with a key or is
+# skipped, and it ends by DELETE-ing the entry it created (reset, not leftover).
+slash_req GET "$PROBE_MODEL" >/dev/null 2>&1 || true
+slash_req PATCH "$PROBE_MODEL" '{"max_context_window": 4096}'
+if [ "$SLASH_STATUS" = "401" ]; then
+  probe_note "PATCH sampling needs an admin key this run — the re-cap leg is a WRITE, so it is skipped, not passed"
+elif [ "$SLASH_STATUS" != "200" ]; then
+  probe_fail "PATCH max_context_window=4096 -> $SLASH_STATUS: ${SLASH_BODY:0:160}"
+else
+  probe_api GET /v1/models
+  CAP_CAPPED="$(python3 - "$PROBE_BODY" "$PROBE_MODEL" <<'PY'
+import json, sys
+try:
+    data = json.loads(sys.argv[1]).get("data", [])
+except Exception:
+    print("ERR inventory did not parse — the arm judged nothing"); raise SystemExit
+want = sys.argv[2]
+def norm(s):
+    for p in ("hf:", "huggingface:", "mscope:"):
+        if s.startswith(p):
+            return s[len(p):]
+    return s
+row = next((m for m in data if norm(str(m.get("id", ""))) == norm(want)), None)
+if row is None:
+    print("ERR no /v1/models row for %s — the arm judged nothing" % want); raise SystemExit
+ctx, basis = row.get("max_model_len"), row.get("max_model_len_basis")
+if ctx != 4096:
+    print("ERR the wall cap is 4096, the inventory still publishes %r — the 11-28 lie" % (ctx,))
+elif basis != "requested":
+    print("ERR re-capped window published without its provenance: max_model_len_basis=%r" % (basis,))
+else:
+    print("OK")
+PY
+)"
+  case "$CAP_CAPPED" in
+    OK) probe_ok "re-cap is on the inventory: max_model_len=4096 max_model_len_basis=requested — the number a client budgets against is the number the wall enforces" ;;
+    ERR\ *) probe_fail "capped inventory — ${CAP_CAPPED#ERR }" ;;
+    *) probe_fail "capped inventory check produced no verdict — the arm judged nothing" ;;
+  esac
+
+  slash_req DELETE "$PROBE_MODEL"
+  if [ "$SLASH_STATUS" != "200" ]; then
+    probe_fail "DELETE sampling after the re-cap leg -> $SLASH_STATUS: ${SLASH_BODY:0:160} — the model may be left capped for later readers of this instance"
+  fi
+  probe_api GET /v1/models
+  CAP_RESET="$(python3 - "$PROBE_BODY" "$PROBE_MODEL" <<'PY'
+import json, sys
+try:
+    data = json.loads(sys.argv[1]).get("data", [])
+except Exception:
+    print("ERR inventory did not parse — the arm judged nothing"); raise SystemExit
+want = sys.argv[2]
+def norm(s):
+    for p in ("hf:", "huggingface:", "mscope:"):
+        if s.startswith(p):
+            return s[len(p):]
+    return s
+row = next((m for m in data if norm(str(m.get("id", ""))) == norm(want)), None)
+if row is None:
+    print("ERR no /v1/models row for %s — the arm judged nothing" % want); raise SystemExit
+ctx, basis = row.get("max_model_len"), row.get("max_model_len_basis")
+if ctx is None and basis is None:
+    # The scripted lane model declares no window: after the reset the honest row omits BOTH
+    # keys (unknown != 0). A word without a number here would be an unstated claim.
+    print("OK none")
+elif ctx is None or basis is None:
+    print("ERR after reset the row reads max_model_len=%r max_model_len_basis=%r — number and provenance must appear together" % (ctx, basis))
+elif basis != "model_defined":
+    print("ERR after reset the row still claims basis=%r (window %r) — a deleted entry must fall back to the declared ceiling" % (basis, ctx))
+else:
+    print("OK %s" % ctx)
+PY
+)"
+  case "$CAP_RESET" in
+    OK\ none) probe_note "after the reset this model declares no window and the row omits both keys (unknown ≠ 0, and no provenance word without a number)" ;;
+    OK\ *) probe_ok "after the reset the row reads max_model_len=${CAP_RESET#OK } max_model_len_basis=model_defined — the declared ceiling is back, and says it is the model's own" ;;
+    ERR\ *) probe_fail "reset inventory — ${CAP_RESET#ERR }" ;;
+    *) probe_fail "reset inventory check produced no verdict — the arm judged nothing" ;;
+  esac
+fi
+
 probe_section "capability rows must agree with the surfaces that measured them"
 # /v1/capabilities is the surface a client routes by, so it carries the measured overlay
 # (RuntimeCapability.measured): the screen row degrades on a capture that actually failed,

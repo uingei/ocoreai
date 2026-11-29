@@ -572,25 +572,31 @@ the area guide, with its gate. Per-item evidence is in `CHANGELOG.md` (grep the 
   (this host has no resident measured set and no server on 8080 as of 11-19), which is an owner act beside
   publishing, since publishing a catalog is promising it stays true.
 
-- **`/v1/models` publishes the window the wall does not honor while an override is in force** (Handlers/, Router/).
-  Measured 11-28 on one live server, two reads of the same model: `PATCH {"max_context_window":4096}` → 200 and the
-  sampling face echoes `max_context_window: 4096`, while `GET /v1/models` still publishes `max_model_len: 131072`; the
-  same server then refused a 15 077-token turn with `400 context_window_exhausted` and `cap: 4096`. The refusal is the
-  honest half — it carries `post_tokens`, `cap` and a branchable `error_code`, and the resolver behind it is gated
-  (`ContextWindowPolicyTests`: override wins, a non-positive override falls through to declared, the boundary is exact).
-  The inventory is the lying half: it is filled from the weights config (`ModelStore.contextLength`) in
-  `ChatCompletionsRouter`'s `GET /v1/models` and never consults `EnginePool.effectiveContextWindow`, which is what the
-  wall, the direct client and the GUI all read. So an HTTP client that sizes its budget off the inventory — every
-  harness does — over-fills by design and pays a 400 to learn the truth; that is invariant 2 on the field a client
-  budget-reads, not a provenance nicety. Out of the box the two agree (no override ⇒ declared == effective), so the
-  exposure is operator-configured servers, which is where a shared harness points.
-  Owner call (it moves what a published field means, so not root's): publish the effective window in `max_model_len`
-  (a server's own serving limit is the number a client must budget against; the declared number then reads on the
-  `basis` the GUI's Params sheet already shows), or add a field carrying `{effective, source}` beside it, or record
-  that the inventory means "what the checkpoint declares" and put the pairing in the refusal's advice text instead.
-  None chosen silently here: narrowing a published field is the one move an HTTP client cannot detect, and a second
-  field is a second home for a number that has one resolver. This row quotes no comparator practice — none was read
-  for it, and `comparator-repos.md` § How to use 5 is the rule that says a shape needs a read `file:line` to be cited.
+- **`/v1/models` publishes the window the wall honors. Adjudicated and shipped 11-30** (Handlers/, Router/).
+  The measured pair this closes (11-28, live): `PATCH {"max_context_window":4096}` → 200 with the sampling face
+  echoing `max_context_window: 4096`, while the inventory kept publishing `max_model_len: 131072`; the same server
+  refused a 15 077-token turn with `400 context_window_exhausted`, `cap: 4096`. The refusal was the honest half
+  (`post_tokens`, `cap`, branchable `error_code`, resolver gated by `ContextWindowPolicyTests`); the inventory was
+  filled from the weights config and never consulted `EnginePool.effectiveContextWindow`, so a harness budgeting
+  off the field every harness budget-reads over-filled by design and paid a 400 to learn the cap.
+  Ruled 11-30 (the owner ruling this row waited on): `max_model_len` publishes the EFFECTIVE window, filled from the
+  one resolver the wall, the direct client and the GUI already read, and provenance rides beside it as
+  `max_model_len_basis` ∈ {`requested`, `model_defined`} (`ContextWindowSource.wireWord`), absent exactly with the
+  number. This is not a silent narrowing of a published field — it is what the references' dialect already means by
+  the key: vllm fills the model card from `model_config.max_model_len`, the CONFIGURED serving limit, not the
+  checkpoint's declared one (`vllm/vllm/entrypoints/openai/models/serving.py:64-66`, content-read 11-30), and our
+  own published skill already described the field as "the ceiling you must fit prompts under"
+  (`skills/ocoreai/references/agent-loop.md`) — the old wire was the field contradicting both. The `{effective,
+  source}`-object option was rejected as a second spelling of one number; the declared value stays readable where
+  it was earned (the checkpoint's own config, the GUI Params sheet's provenance label). Embedder row: its constant
+  is the canonical embedder's declared window and the embed lane never reads the sampling override table
+  (0 references to it in `MLXBridge.swift`), so its basis is honestly `model_defined` and a re-cap can never
+  legitimately stand behind it. Gates: probe 03's new section, live 11-30 (PATCH 4096 → row reads
+  `max_model_len=4096 max_model_len_basis=requested`; DELETE → row back to `131072 model_defined`; the reset leg
+  doubles as cleanup and refuses to leave a model capped), `ModelsWireShapeTests` (basis key, number-and-provenance
+  appear together, the `wireWord` mapping, and the reflection floor catching the new property). Full probe 03:
+  41 passed / 0 failed. Out of the box nothing changes for a client (no override ⇒ `model_defined`); the moved
+  meaning bites only on operator-configured servers, which is where a shared harness points.
 
 - **`usage` told a harness how many tokens; it now also tells how long. Adjudicated and shipped 11-30** (Models/, Handlers/).
   The measured reason (11-29, against the OpenAI-compatible server this host runs an agent harness through — oMLX on

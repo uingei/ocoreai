@@ -199,14 +199,30 @@ func buildRouter(
                 vlm: r.isVlm,
                 weightsDir: r.weightsDir.path
             )
-            object.maxModelLen = r.contextLength
+            // Publish the window the wall enforces (one resolver, the same one
+            // `ContextStatusStore`, the 400 wall and the GUI read), not merely the declared one.
+            // 11-28 measured the alternative live: this row said `131072` while an override capped
+            // turns at `4096`, and a client budgeting off the inventory paid a 400 to learn the truth.
+            let resolved = await enginePool.effectiveContextWindow(modelId: id)
+            object.maxModelLen = resolved.tokens
+            object.maxModelLenBasis = resolved.source.wireWord
             objects.append(object)
         }
         for m in loaded {
             let rawId = m["id"] ?? ""
             guard !rawId.isEmpty, seen.insert(rawId).inserted else { continue }
             var object = ModelObject(id: rawId, state: m["state"] ?? "ready")
-            object.maxModelLen = Int(m["max_context_length"] ?? "")
+            let resolved = await enginePool.effectiveContextWindow(modelId: rawId)
+            if let tokens = resolved.tokens {
+                object.maxModelLen = tokens
+                object.maxModelLenBasis = resolved.source.wireWord
+            } else if let meta = Int(m["max_context_length"] ?? "") {
+                // Engine metadata for rows the ready-scan does not cover (a loaded model outside
+                // the scanned weights root). Reaching here means no override stands: one existed,
+                // the resolver above would have returned it. So the metadata reads as declared.
+                object.maxModelLen = meta
+                object.maxModelLenBasis = ContextWindowSource.modelDefined.wireWord
+            }
             objects.append(object)
         }
         // 3.5) 内嵌 embedder. /v1/embeddings 是常开路由，能力必须可发现：
@@ -220,6 +236,12 @@ func buildRouter(
             capabilities: ["embed"]
         )
         embedderRow.maxModelLen = EmbeddingService.canonicalContextLength
+        // The canonical embedder's own declared window (read from its canonical config in
+        // `MLXBridge`). The embed lane never reads the sampling override table, so a re-cap can
+        // never legitimately stand behind this number and `requested` cannot be its honest word.
+        if embedderRow.maxModelLen != nil {
+            embedderRow.maxModelLenBasis = ContextWindowSource.modelDefined.wireWord
+        }
         objects.append(embedderRow)
         // Default-model discoverability: clients must not guess who the
         // server-wide default is via trial requests. Flag it directly.
@@ -1278,17 +1300,26 @@ struct ModelObject: Codable {
     /// pinned camelCase by ModelsWireShapeTests). PATCH inputs are a
     /// different object and use snake_case there; shape is per-object.
     var defaultModel: Bool? = nil
-    /// ocoreai extension: served context window in tokens. The honest
-    /// ceiling for prompt+completion. Read from the model's own config
-    /// (`max_context_length` → `max_position_embeddings` → `n_ctx`), never
-    /// a server-side guess; absent config → field omitted (unknown ≠ 0).
-    /// Clients size prompts from this instead of trial-request probing
+    /// Served context window in tokens: the ceiling for prompt+completion THIS server
+    /// enforces, read from `EnginePool.effectiveContextWindow` (a runtime re-cap wins over
+    /// the checkpoint's declaration), never a server-side guess; unknown → field omitted
+    /// (unknown ≠ 0). Clients size prompts from this instead of trial-request probing
     /// (same discoverability contract as `capabilities` / `defaultModel`).
-    /// The references' name for the served ceiling: `vllm/vllm/entrypoints/serve/engine/protocol.py:112`
-    /// and `sglang/python/sglang/srt/entrypoints/openai/protocol.py:94` both publish this key. The
+    /// It was not always the enforced number: 11-28 measured `max_model_len: 131072` published
+    /// while the wall refused at `cap: 4096`. The key is now filled from the same resolver the
+    /// wall reads, which is also the references' dialect: `vllm/.../openai/models/serving.py:64-66`
+    /// fills it from `model_config.max_model_len`, the CONFIGURED serving limit (read 11-30);
+    /// `sglang/python/sglang/srt/entrypoints/openai/protocol.py:94` names it the same. The
     /// older `contextLength` alias left the wire on its one-release promise; `ModelsWireShapeTests`
     /// and probe 03 keep the retired key off.
     var maxModelLen: Int? = nil
+    /// Which claim justifies `max_model_len`: `requested` (an operator set the cap — Params
+    /// sheet or `PATCH .../sampling` — and the wall enforces that number), `model_defined`
+    /// (the number is what the checkpoint declares). Absent exactly when `max_model_len` is
+    /// absent. No references field: our server can be re-capped at runtime, and the field that
+    /// clients budget against must say whether it is a serving promise or a declared ceiling
+    /// (`ContextWindowSource.wireWord`; probe 03 ties both spellings to a live re-cap).
+    var maxModelLenBasis: String? = nil
     /// ocoreai extension: what THIS server has measured with video, in a closed
     /// vocabulary, `delivered` (a turn carrying video parts completed against this
     /// model in this process) or `not_observed` (nothing has yet, which is NOT a
@@ -1334,6 +1365,7 @@ struct ModelObject: Codable {
         case ownedBy = "owned_by"
         case state, vlm, weightsDir, capabilities, defaultModel
         case maxModelLen = "max_model_len"
+        case maxModelLenBasis = "max_model_len_basis"
         case videoInput, videoEvidence, toolCallDelivery, toolCallEvidence
         case reasoningEffort, loadProgress
     }

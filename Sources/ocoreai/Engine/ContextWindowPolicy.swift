@@ -39,13 +39,15 @@
 ///    resolved via `ModelManager.resolvedContextWindow` → `EnginePool.effectiveContextWindow`,
 ///    so GUI and engine read ONE parser) and the chat watermark carries the same label
 ///    (`ChatView.contextWatermark`).
-///    STILL open, and 11-28 measured it as worse than the 10-12 wording said: the HTTP inventory
-///    publishes the DECLARED number only (`max_model_len`, filled from `ModelStore.contextLength`
-///    in `ChatCompletionsRouter`'s `GET /v1/models`), never this resolver. So while an override is
-///    in force the wire states a window the wall refuses: measured on one server, the inventory
-///    read `max_model_len: 131072` with `max_context_window: 4096` stored, and a 15 077-token turn
-///    came back 400 `context_window_exhausted` with `cap: 4096`. The client learns the real cap
-///    only by paying that 400. (`contextLength` left the wire on its one-release promise.)
+///    11-28 measured the exposure this sentence used to call open: the HTTP inventory published
+///    the DECLARED number only (`max_model_len: 131072` while `max_context_window: 4096` was
+///    stored, and a 15 077-token turn came back 400 `context_window_exhausted` with a `cap: 4096`
+///    the client could not have budgeted). Closed 11-30: `GET /v1/models` now reads THIS resolver,
+///    publishes the EFFECTIVE window in `max_model_len` (the number the wall enforces and every
+///    budget consumer reads), and names the provenance in `max_model_len_basis`
+///    (`ContextWindowSource.wireWord`). That is also what the references' dialect means by the key
+///    (`vllm/.../openai/models/serving.py:64-66` fills it from `model_config.max_model_len`, the
+///    configured serving limit, read 11-30).
 /// 3. Unknown stays unknown. A model with no parsable window reports `nil`, never a
 ///    fabricated default (codex `unknown` path; the existing honesty contract).
 ///
@@ -83,6 +85,17 @@ enum ContextWindowSource: String, Sendable, Hashable {
     case modelDefined
     /// Nothing declares a window. Report no number rather than invent one.
     case unknown
+
+    /// The word `max_model_len_basis` publishes so an HTTP client can tell a serving
+    /// promise from a checkpoint ceiling. `nil` for `.unknown`: no number rides, so no
+    /// word may either (`GET /v1/models` omits `max_model_len` there, never 0).
+    var wireWord: String? {
+        switch self {
+        case .requested: return "requested"
+        case .modelDefined: return "model_defined"
+        case .unknown: return nil
+        }
+    }
 }
 
 // MARK: - Resolved window

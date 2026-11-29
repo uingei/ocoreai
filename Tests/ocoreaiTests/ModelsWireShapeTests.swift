@@ -71,6 +71,7 @@ struct ModelsWireShapeTests {
                 bytesPerSecond: nil, secondsRemainingEstimate: nil)
         )
         row.maxModelLen = 4096
+        row.maxModelLenBasis = "requested"
         return row
     }
 
@@ -81,11 +82,14 @@ struct ModelsWireShapeTests {
         let reflected = Mirror(reflecting: full).children.compactMap(\.label)
         // Floor on the fixture's own premise: a new field nobody populated here must be named,
         // not silently dropped from the comparison below.
-        #expect(reflected.count == 16, "the fixture does not populate every field: \(reflected)")
-        // The two keys whose spelling is not this object's camelCase. A third rename without a row
+        #expect(reflected.count == 17, "the fixture does not populate every field: \(reflected)")
+        // The keys whose spelling is not this object's camelCase. A further rename without a row
         // here reds below (the struct's name would appear on neither side of the diff), which is
         // the point: the mapping cannot silently lag the DTO.
-        let renamed = ["ownedBy": "owned_by", "maxModelLen": "max_model_len"]
+        let renamed = [
+            "ownedBy": "owned_by", "maxModelLen": "max_model_len",
+            "maxModelLenBasis": "max_model_len_basis",
+        ]
         let expected = Set(reflected.map { renamed[$0] ?? $0 })
         let data = try JSONEncoder().encode(full)
         let json = try #require(
@@ -138,6 +142,31 @@ struct ModelsWireShapeTests {
         // a client reads as 1970.
         #expect(ModelRowClock.created(weightsDir: nil) == ModelRowClock.firstRowEpochSeconds)
         #expect(ModelRowClock.firstRowEpochSeconds > 1_000_000_000)
+    }
+
+    @Test("max_model_len 的同座来源字段:basis 随数字同进同出,resolver 三值映射如实")
+    func basisRidesTheCeiling() throws {
+        // `max_model_len` 自 11-30 发布**生效**窗口(墙执行的那个数)。操作者削过窗口后,
+        // 客户端必须能区分「服务器承诺」与「checkpoint 声明」,否则同一名词两种含义。
+        var row = ModelObject(id: "m", state: "ready")
+        row.maxModelLen = 4096
+        row.maxModelLenBasis = ContextWindowSource.requested.wireWord
+        let json = try #require(
+            try JSONSerialization.jsonObject(with: JSONEncoder().encode(row)) as? [String: Any])
+        #expect(json["max_model_len"] as? Int == 4096)
+        #expect(json["max_model_len_basis"] as? String == "requested")
+
+        // 数字缺席词必缺席:unknown 的天花板两键一起省略 —— 不发数,也不发 "unknown"。
+        let unknown = try #require(
+            try JSONSerialization.jsonObject(with: JSONEncoder().encode(ModelObject(id: "m")))
+                as? [String: Any])
+        #expect(unknown["max_model_len"] == nil)
+        #expect(unknown["max_model_len_basis"] == nil)
+
+        // 映射只有一个家(`ContextWindowSource.wireWord`):unknown 必须 nil,永不借词上线。
+        #expect(ContextWindowSource.requested.wireWord == "requested")
+        #expect(ContextWindowSource.modelDefined.wireWord == "model_defined")
+        #expect(ContextWindowSource.unknown.wireWord == nil)
     }
 
     @Test("vlm=true/false 都正确落 wire — 客户端据此区分 VLM")
