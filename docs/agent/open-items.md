@@ -153,6 +153,17 @@ the area guide, with its gate. Per-item evidence is in `CHANGELOG.md` (grep the 
   cap, and a std-lane hard stop throws out of `toolDispatch` (:1632) reaching the wire as an error, not a
   finished turn. The terminal word for four faces is the owner call; field constraints mined
   11-03: `CHANGELOG` 11-03(1).
+  11-29 read narrows it to picking a word, because both directions already agree on the shape. Ours, shipped and
+  gated: `AppError.contextWindowExhausted` answers 400 with `error_code: "context_window_exhausted"` plus the two
+  numbers the client needs (`post_tokens`, `cap`), measured live 11-28 (`post_tokens: 15077, cap: 4096`). The
+  field's minimal baseline, read 11-29: `mini-swe-agent` never guesses either — every exit is a named
+  `exit_status` the judge reads off the trajectory (`agents/default.py:122-147`: `LimitsExceeded`, `TimeExceeded`,
+  `RepeatedFormatError`), and the limits are checked before the spend, not after. So a stalled turn wants the same
+  pair the wall already has: one `error_code` naming the stall, carrying the ladder's own counters (zero-gain
+  count, the repeated call identity), instead of the std lane's current error-out of `toolDispatch`.
+  Note what the comparison also says: the zero-gain ladder is a mechanism the minimal baseline does **not** have
+  (a stalled model there just burns budget until the step or cost limit fires), so this is one place our loop is
+  ahead of the shipped field practice and the gap is disclosure, not detection.
 - **CoreAI / macOS 27 items unverifiable on this host** (Engine/). Three `@available(macOS 27.0, *)` or
   SDK-gated sites (detail: `docs/agent/build-gate-reality.md`) ⇒ no blind fix and no claim of one; their
   suites now skip on this OS through `PlatformPremise.hasMacOS27` instead of reporting a red.
