@@ -19,7 +19,7 @@ import AppKit
 
 /// One ACP session of this process. The workspace anchor is set at `session/new` through the same
 /// route `SessionManager` uses for a GUI session, so tool cwd follows the editor's project.
-struct ACPSession: Equatable {
+struct ACPSession {
     let id: String
     let cwd: String
     /// The model this session answers with, a published `configOptions` value, set at
@@ -29,7 +29,9 @@ struct ACPSession: Equatable {
     /// A loaded conversation the engine in *this* process has never seen: the stored
     /// history that rides along on the first prompt so the model answers with its past.
     /// Consumed once; after that the engine's own session is the history.
-    var refeed: [TranscriptEntry] = []
+    /// `Message`, not `(role, content)`: a resumed conversation must re-feed the tool
+    /// exchange the replay just showed the client, not only its text halves.
+    var refeed: [Message] = []
 }
 
 /// What one ACP turn actually showed the editor, collected alongside the live stream so the
@@ -659,7 +661,7 @@ final class ACPAgent {
                 // The anchor moves only for a load that was accepted: a refused or unknown
                 // id must not relocate where every other session's tools run.
                 SessionWorkspace.setDirectory(cwd)
-                var refeed: [TranscriptEntry] = []
+                var refeed: [Message] = []
                 var offset = 0
                 let shardIds = rows.map { $0.id }.reversed()
                 // The response goes out only after every entry has been streamed (v1 MUST).
@@ -708,7 +710,7 @@ final class ACPAgent {
     /// actually earned (a recorded failure never replays as a completion).
     private func replay(
         sessionId: String, stored row: MessageModel,
-        refeed: inout [TranscriptEntry]
+        refeed: inout [Message]
     ) {
         switch row.role {
         case "user":
@@ -719,7 +721,7 @@ final class ACPAgent {
                     "sessionUpdate": "user_message_chunk", "messageId": "u-\(row.id)",
                     "content": ["type": "text", "text": row.content],
                 ])
-            refeed.append(TranscriptEntry(role: "user", content: row.content))
+            refeed.append(Message(role: "user", content: .text(row.content)))
         case "assistant":
             if let thought = row.reasoning, !thought.isEmpty {
                 update(
@@ -736,8 +738,8 @@ final class ACPAgent {
                         "sessionUpdate": "agent_message_chunk", "messageId": "m-\(row.id)",
                         "content": ["type": "text", "text": row.content],
                     ])
-                refeed.append(TranscriptEntry(role: "assistant", content: row.content))
             }
+            refeed.append(contentsOf: acpAssistantRefeedEntries(from: row))
             for record in row.toolCalls ?? [] {
                 update(
                     sessionId,
@@ -850,7 +852,7 @@ final class ACPAgent {
 
     private func runTurn(
         id: ACPID, sessionId: String, text: String, cancellation: InferenceCancellation,
-        refeed: [TranscriptEntry] = []
+        refeed: [Message] = []
     ) async {
         defer {
             turnTasks[sessionId] = nil
@@ -885,7 +887,7 @@ final class ACPAgent {
             reachable: reachable,
             discovered: reachable
                 ? await ToolSurfaceDiscovery.shared.names(for: sessionId) : [])
-        var transcript = refeed.map { Message(role: $0.role, content: $0.content) }
+        var transcript = refeed
         transcript.append(Message(role: "user", content: text))
         let request = InferenceRequest(
             modelId: model,
@@ -1115,6 +1117,49 @@ final class ACPAgent {
 
 struct ACPCancelParams: Decodable {
     let sessionId: String?
+}
+
+/// One stored assistant row as the engine saw it: content, then its calls, then a result
+/// for every call whose outcome was actually recorded. The replay streams these same
+/// exchanges to the client; refeeding only the text told the resumed engine a conversation
+/// it had never seen the tool half of. Results ride the row's own `tool_calls` column, so
+/// an unrecorded result returns as an open call, never as an invented one.
+nonisolated func acpAssistantRefeedEntries(from row: MessageModel) -> [Message] {
+    let records = row.toolCalls ?? []
+    guard !row.content.isEmpty || !records.isEmpty else { return [] }
+    guard !records.isEmpty else {
+        return [Message(role: "assistant", content: .text(row.content))]
+    }
+    var entries = [
+        Message(
+            role: "assistant",
+            content: row.content.isEmpty ? nil : .text(row.content),
+            toolCalls: records.map { record in
+                ToolCall(
+                    id: record.callId,
+                    function: ToolCallFunction(
+                        name: record.toolName,
+                        arguments: acpStoredArgsJSON(record.arguments)))
+            })
+    ]
+    for record in records {
+        guard let summary = record.resultSummary else { continue }
+        entries.append(
+            Message(
+                role: "tool", content: .text(summary),
+                name: record.toolName, toolCallID: record.callId))
+    }
+    return entries
+}
+
+/// The stored argument map back to the JSON string the wire DTO carries. Encoder failure on
+/// a `[String: String]` is not reachable; the empty object is the honest nothing, not a trap.
+nonisolated func acpStoredArgsJSON(_ args: [String: String]) -> String {
+    guard
+        let data = try? JSONEncoder().encode(args),
+        let text = String(data: data, encoding: .utf8)
+    else { return "{}" }
+    return text
 }
 
 // MARK: - Runtime

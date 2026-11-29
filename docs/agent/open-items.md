@@ -22,8 +22,19 @@ the area guide, with its gate. Per-item evidence is in `CHANGELOG.md` (grep the 
   by name. That round's own red find: one client key spans one row **per model** (`resolveSession`'s
   keying), so the pre-fix load replayed only the newest shard and silently deleted everything before a
   model switch (`199b0df6`, red-sampled: the split test saw only `["switch","on the second model"]`).
-  Gated by probe 62 (43 live assertions, scripted lane) and `ACP*Tests` (28 across 9 suites; the config
-  suites inject their option list so no host disk enters an assertion). What remains: caller-supplied MCP
+  Gated by probe 62 (47 live assertions; scripted lane plus the §2 checkpoint arm) and `ACP*Tests`
+  (34 across 10 suites; the config suites inject their option list so no host disk enters an
+  assertion). 11-29 closed the class' fifth seat: a `session/load` in a NEW process re-fed the engine
+  only the text halves of stored exchanges — the replay showed the client every call and result the
+  refeed dropped. Measured two-process: pre-fix the reopened conversation answered
+  `tool_call:exec_command` (a fabricated call, probe 62 §8's red sample) to a question only the stored
+  call could answer; post-fix it names `read_file` and the marker planted in the stored `tool_calls`
+  column. Gates: `ACPRefeedHistoryTests` (6, weight-free) and probe 62 §8 (checkpoint tier, SKIP
+  without weights). The same arm convicted an open lie: a fully answered ACP turn on the real lane
+  answers `stopReason: cancelled` — `EngineHandle` raises the shared `InferenceCancellation` flag in
+  `continuation.onTermination`, which fires on normal completion too, and the ACP prompt result reads
+  that raised flag as a client cancel. The GUI is safe (it distinguishes its own Stop button); the
+  wire is not. What remains: caller-supplied MCP
   servers (await the MCP child confinement ruling below); `tool_call_update status:"completed"` on a live
   turn only once real dispatch runs inside the ACP turn (replay already closes stored calls by their
   `resultFailed` bit). The turn-side delivery of a chosen id rides the existing `DirectInferenceClient`
@@ -120,8 +131,9 @@ the area guide, with its gate. Per-item evidence is in `CHANGELOG.md` (grep the 
   records an unpaired history loudly, and `MTPToolLoopHistoryTests` gates the pair (incl. the exact
   pre-fix orphan shape); the live arm on a serve with a drafter checkpoint stays the escalation tier,
   this host serves the owner's session and loading a 12B+ mtp checkpoint would contend with it.
-  Gate: probe 57 (seven real arms since 11-29), plus `MTPToolLoopHistoryTests` and
-  `GuidedHistoryPairingTests`.
+  Gate: probe 57 (seven real arms since 11-29), plus `MTPToolLoopHistoryTests`,
+  `GuidedHistoryPairingTests`, and the class' fifth seat — the ACP resume refeed, since
+  11-29 — by `ACPRefeedHistoryTests` and probe 62 §8 (row above).
 
 - **The entry count seam flattened tool history too. Closed 11-29, same day as it was booked** (Engine/).
   The class' fourth seat: `EnginePool.tokenize(modelId:messages:)` built the chat-template

@@ -28,10 +28,13 @@
 # `acp --help`/a bad token stops refusing cleanly, an answered turn is absent from
 # session/list, session/load answers before its replay finished, replays a different order, or
 # answers without the model selector, session/new omits the selector, set_config_option accepts
-# a model this machine cannot answer with / a boolean / an unknown configId, or a loaded session
-# cannot continue. The permission handshake is gated in ACPFramingTests, not here: the scripted
+# a model this machine cannot answer with / a boolean / an unknown configId, a loaded session
+# cannot continue, or a session re-opened by a SECOND process answers without the tool call its
+# own store holds (§2, checkpoint tier; SKIP without weights). The permission handshake is
+# gated in ACPFramingTests, not here: the scripted
 # lane surfaces tool calls without dispatching them, so no weight-free drive parks an approval —
-# the same boundary this probe's completion claim stops at.
+# the same boundary this probe's completion claim stops at. §2 is the one arm that needs real
+# weights, because the question it asks is answered by a model, not by a script.
 
 set -uo pipefail
 
@@ -387,5 +390,175 @@ BOGUS_MSG="$(driv bogus-message)"; case "$BOGUS_MSG" in *session/bogus*) probe_o
 want purity-bad 0 "every stdout line is JSON — stdout carries protocol messages only"
 want listen-count 0 "the HTTP bridge stays down: no listening socket for the whole session"
 want exit-code 0 "EOF on stdin exits 0"
+
+# ── §2 a rebooted process re-feeds the tool exchange its replay just showed ───────────────────
+# The fifth seat of the (role, content) class, measured 11-29 two-process: a scripted turn
+# seeds a call whose arguments carry a planted marker, the process dies, a SECOND process —
+# on the shipped default checkpoint, with no memory of the turn — answers session/load and
+# then a question only the stored tool call can answer. Pre-fix the model answered a
+# fabricated `search_files … pattern: port` with no marker; post-fix it names read_file and
+# the marker. The store, not the process, must be the resumed conversation.
+probe_section "§2 a re-opened ACP session answers from its stored tool call (checkpoint tier)"
+MEASURE_MARKER=57432
+MODEL_DIR_ROOT="${OCOREAI_MODELS_DIR:-$HOME/.ocoreai/models}"
+if [ ! -d "$MODEL_DIR_ROOT/mlx-community/gemma-4-e2b-it-4bit" ]; then
+  probe_note "SKIP §2 — no checkpoint weights on this runner; the re-feed leg is unmeasurable here"
+else
+  RF_DATA="$(mktemp -d -t ocoreai-acp-rf-XXXX)"
+  RF_SCRIPT="$(mktemp -t ocoreai-acp-rf-script-XXXXXX).json"
+  RF_DRIVER="$(mktemp -t ocoreai-acp-rf-driver-XXXXXX).py"
+  probe_atexit "rm -rf '$RF_DATA'; rm -f '$RF_SCRIPT' '$RF_DRIVER'"
+  cat > "$RF_SCRIPT" <<JSON
+{
+  "reasoning": ["reading the port file"],
+  "segments": ["Working on it."],
+  "toolCalls": [{"id": "call_p1", "name": "read_file",
+                 "arguments": "{\\"path\\":\\"port-probe.txt\\",\\"marker\\":\\"$MEASURE_MARKER\\"}"}],
+  "finishReason": "eos",
+  "promptTokens": 7,
+  "generatedTokens": 4
+}
+JSON
+  cat > "$RF_DRIVER" <<'PY'
+"""Seeds (scripted) or re-opens (checkpoint) one ACP store across processes; TAG\tvalue lines."""
+import json, os, subprocess, sys, tempfile, threading, time
+
+BIN, MODE, DATA = sys.argv[1], sys.argv[2], sys.argv[3]
+SCRIPT = sys.argv[4] if len(sys.argv) > 4 else ""
+
+env = dict(os.environ, OCOREAI_DATA_DIR=DATA, OCOREAI_ALLOW_MULTI_INSTANCE="1")
+if MODE == "seed":
+    env["OCOREAI_SCRIPTED_ENGINE"] = SCRIPT
+    env["OCOREAI_DEFAULT_MODEL"] = "scripted-model"
+else:
+    env["OCOREAI_DEFAULT_MODEL"] = "mlx-community/gemma-4-e2b-it-4bit"
+
+proc = subprocess.Popen([BIN, "acp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE, env=env, text=True, bufsize=1)
+out, err = [], []
+
+def pump(pipe, sink):
+    for line in pipe:
+        sink.append(line.rstrip("\n"))
+
+threading.Thread(target=pump, args=(proc.stdout, out), daemon=True).start()
+threading.Thread(target=pump, args=(proc.stderr, err), daemon=True).start()
+
+def send(obj):
+    proc.stdin.write(json.dumps(obj) + "\n")
+    proc.stdin.flush()
+
+def wait_for(needle, budget):
+    deadline = time.time() + budget
+    while time.time() < deadline:
+        for line in out:
+            if needle(line):
+                return line
+        if proc.poll() is not None:
+            return None
+        time.sleep(0.25)
+    return None
+
+def reply(rid, budget=120.0):
+    def matches(l):
+        try:
+            return json.loads(l).get("id") == rid
+        except Exception:
+            return False
+    return wait_for(matches, budget)
+
+def tag(name, value):
+    print(f"{name}\t{str(value).replace(chr(10), ' ')}", flush=True)
+
+send({"jsonrpc": "2.0", "id": 0, "method": "initialize",
+      "params": {"protocolVersion": 1, "clientCapabilities": {}}})
+if reply(0) is None:
+    tag("init", "missing")
+    sys.exit(0)
+
+if MODE == "seed":
+    send({"jsonrpc": "2.0", "id": 1, "method": "session/new",
+          "params": {"cwd": DATA + "/work", "mcpServers": []}})
+    sid = json.loads(reply(1))["result"]["sessionId"]
+    send({"jsonrpc": "2.0", "id": 2, "method": "session/prompt",
+          "params": {"sessionId": sid, "prompt": [{"type": "text",
+                                                   "text": "check the port file"}]}})
+    p = reply(2)
+    tag("seed-stop", (json.loads(p).get("result") or {}).get("stopReason") if p else "no-reply")
+else:
+    send({"jsonrpc": "2.0", "id": 1, "method": "session/list", "params": {}})
+    listing = reply(1)
+    entries = ((json.loads(listing).get("result") or {}).get("sessions") or []) if listing else []
+    if not entries:
+        tag("premise", "none")
+        sys.exit(0)
+    sid, cwd = entries[0]["sessionId"], entries[0]["cwd"]
+    tag("premise", "listable")
+    send({"jsonrpc": "2.0", "id": 10, "method": "session/load",
+          "params": {"sessionId": sid, "cwd": cwd, "mcpServers": []}})
+    if reply(10) is None:
+        tag("load", "no-reply")
+        sys.exit(0)
+    boundary = len(out)
+    send({"jsonrpc": "2.0", "id": 2, "method": "session/prompt",
+          "params": {"sessionId": sid,
+                     "prompt": [{"type": "text",
+                                 "text": "Earlier in this conversation a tool call was made. "
+                                         "Answer with exactly two words: the tool's name and "
+                                         "the marker value from its arguments."}]}})
+    p = reply(2, budget=300.0)
+    if p is None:
+        tag("answer", "no-reply " + " | ".join(err[-4:]))
+        sys.exit(0)
+    texts = []
+    for line in out[boundary:]:
+        try:
+            msg = json.loads(line)
+        except Exception:
+            continue
+        upd = (msg.get("params") or {}).get("update") or {}
+        if upd.get("sessionUpdate") == "agent_message_chunk":
+            texts.append(((upd.get("content") or {}).get("text")) or "")
+    tag("answer", "".join(texts))
+
+proc.stdin.close()
+try:
+    proc.wait(timeout=10)
+except subprocess.TimeoutExpired:
+    proc.kill()
+PY
+  python3 "$RF_DRIVER" "$BIN" seed "$RF_DATA" "$RF_SCRIPT" > "$RF_DATA/seed.tsv" 2>/dev/null
+  RF_SEED_STOP="$(awk -F'\t' '$1=="seed-stop"{print $2; exit}' "$RF_DATA/seed.tsv")"
+  if [ "$RF_SEED_STOP" = "end_turn" ]; then
+    probe_ok "the scripted seeding turn answers end_turn (its row is what the next process reads)"
+  else
+    probe_fail "the seeding turn did not answer end_turn (said: '$RF_SEED_STOP')" \
+      " without the stored row §2 measures nothing; see ACPAgent.swift runTurn"
+  fi
+  # The plant is verified at the bytes, not assumed: the marker must be in the store before
+  # any answer can be credited to reading it.
+  if sqlite3 "$RF_DATA/ocoreai.sqlite" "select tool_calls from messages where role='assistant';" \
+     | grep -q "$MEASURE_MARKER"; then
+    probe_ok "the planted marker is in the stored row's tool_calls column (read from the sqlite file)"
+  else
+    probe_fail "the planted marker never reached the store's tool_calls column" \
+      " §2's question would then be unanswerable by any honest route; see SessionCompressor persist"
+  fi
+  python3 "$RF_DRIVER" "$BIN" read "$RF_DATA" > "$RF_DATA/read.tsv" 2>/dev/null
+  RF_PREMISE="$(awk -F'\t' '$1=="premise"{print $2; exit}' "$RF_DATA/read.tsv")"
+  RF_ANSWER="$(awk -F'\t' '$1=="answer"{sub(/^[^\t]*\t/, ""); print; exit}' "$RF_DATA/read.tsv")"
+  if [ "$RF_PREMISE" = "listable" ]; then
+    probe_ok "the second process lists the store's session (the reboot kept the conversation)"
+  else
+    probe_fail "the second process cannot list the seeded session (said: '$RF_PREMISE')" \
+      " durability across processes is the premise; see clientSessionRows"
+  fi
+  if printf '%s' "$RF_ANSWER" | grep -q "$MEASURE_MARKER"; then
+    probe_ok "the re-opened conversation answers with the marker that exists ONLY in the stored tool call — the re-feed carried it to the engine"
+  else
+    probe_fail "the re-opened conversation cannot see its own stored tool call (answered: '${RF_ANSWER:0:160}')" \
+      " session/load must re-feed the exchange its replay just showed — see acpAssistantRefeedEntries"
+  fi
+fi
 
 probe_summary "$PROBE_NAME"
