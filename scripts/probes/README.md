@@ -586,10 +586,19 @@ Fails when: a numeric JSON-RPC id is refused or echoed as a string, `tools/list`
     client closes the connection itself) and a client that stayed gets no session; `tool_call`'s
     `rawInput` is the parsed object, not its escaped string. The permission handshake is gated in
     `ACPPermissionWireTests`, not here — the scripted lane surfaces tool calls without dispatching
-    them, so no weight-free drive parks an approval. Green 11-25, 26 passed. Fails when: stdout
+    them, so no weight-free drive parks an approval. §2 (since 11-29) is the probe's one
+    checkpoint-tier arm and its only two-process leg: a scripted turn seeds a tool call whose
+    arguments carry a planted marker, the process dies, and a SECOND process on the shipped default
+    checkpoint must answer — from its own store's `tool_calls` column — a question only that call
+    can answer, and must answer it with `end_turn`, not with the `cancelled` the pre-fix seat read
+    off the engine's stream-end flag (measured 11-29; the seed's marker is verified in the sqlite
+    file before any answer is credited, and each leg gets a fresh `OCOREAI_DATA_DIR` — the first
+    shared-directory run self-contaminated: the read turn's own reply wrote the marker back as
+    assistant text). 48 arms green 11-30. Fails when: stdout
     carries a non-JSON byte, the turn double-answers or loses `stopReason`, a foreign version is
-    refused instead of negotiated, the bridge opens a socket, EOF stops exiting 0, or a refusal goes
-    silent.
+    refused instead of negotiated, the bridge opens a socket, EOF stops exiting 0, a refusal goes
+    silent, a re-opened session cannot see its stored tool call, or a completed real-lane turn
+    answers `cancelled`.
 - `_lib.sh` — shared harness
 Fails when: —
 

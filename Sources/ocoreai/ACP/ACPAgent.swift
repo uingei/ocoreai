@@ -98,6 +98,10 @@ final class ACPAgent {
     private var sessions: [String: ACPSession] = [:]
     private var turnTasks: [String: Task<Void, Never>] = [:]
     private var turnCancellations: [String: InferenceCancellation] = [:]
+    /// The client's own stop word, one per turn, never passed to the engine. The request
+    /// token cannot answer "did the client cancel?" on its own: `EngineHandle` raises it in
+    /// `continuation.onTermination`, which also fires on a normal completion.
+    private var turnClientStops: [String: InferenceCancellation] = [:]
     /// Start order, so an approval question is put to the turn that actually asked for it.
     private var turnOrder: [String] = []
 
@@ -226,6 +230,8 @@ final class ACPAgent {
         turnTasks.removeAll()
         for cancellation in turnCancellations.values { cancellation.cancel() }
         turnCancellations.removeAll()
+        for stop in turnClientStops.values { stop.cancel() }
+        turnClientStops.removeAll()
         turnOrder.removeAll()
         for continuation in permissionContinuations.values {
             continuation.resume(
@@ -796,6 +802,8 @@ final class ACPAgent {
         }
         let cancellation = InferenceCancellation.cancellable()
         turnCancellations[sessionId] = cancellation
+        let clientStop = InferenceCancellation.cancellable()
+        turnClientStops[sessionId] = clientStop
         turnOrder.append(sessionId)
         // A loaded session's stored history rides on its first prompt; after that the
         // engine's own conversation is the history, so the refeed is consumed here.
@@ -804,7 +812,7 @@ final class ACPAgent {
         turnTasks[sessionId] = Task { [weak self] in
             await self?.runTurn(
                 id: id, sessionId: sessionId, text: text, cancellation: cancellation,
-                refeed: refeed)
+                clientStop: clientStop, refeed: refeed)
         }
     }
 
@@ -852,11 +860,12 @@ final class ACPAgent {
 
     private func runTurn(
         id: ACPID, sessionId: String, text: String, cancellation: InferenceCancellation,
-        refeed: [Message] = []
+        clientStop: InferenceCancellation, refeed: [Message]
     ) async {
         defer {
             turnTasks[sessionId] = nil
             turnCancellations[sessionId] = nil
+            turnClientStops[sessionId] = nil
             turnOrder.removeAll { $0 == sessionId }
         }
         guard let pool = OcoreaiEngine.shared.activeEnginePool else {
@@ -905,7 +914,7 @@ final class ACPAgent {
                 emit(sessionId: sessionId, chunk: chunk, record: &record)
                 if let error = chunk.error { engineWords = error }
                 if let reason = chunk.stopReason { finish = reason }
-                if Task.isCancelled || cancellation.isCancelled { break }
+                if Task.isCancelled || clientStop.isCancelled { break }
             }
             if let words = engineWords {
                 payload = ACPFraming.error(
@@ -914,8 +923,10 @@ final class ACPAgent {
                 payload = ACPFraming.response(
                     id: id,
                     result: ACPPromptResult(
+                        // Only the client's own stop word answers `cancelled`: the engine
+                        // raises the request flag at stream end, a completed turn included.
                         stopReason: ACPStopReason.map(
-                            finish, cancelled: cancellation.isCancelled || Task.isCancelled)))
+                            finish, cancelled: clientStop.isCancelled || Task.isCancelled)))
             }
         } catch {
             // The failure report carries the framework's own words, never a bare "turn failed".
@@ -1042,6 +1053,7 @@ final class ACPAgent {
             let sessionId = params.sessionId
         else { return }
         turnCancellations[sessionId]?.cancel()
+        turnClientStops[sessionId]?.cancel()
         turnTasks[sessionId]?.cancel()
     }
 

@@ -167,4 +167,28 @@ struct ACPRefeedHistoryTests {
             "the ACP refeed is back on (role, content) pairs instead of the DTO the engine consumes"
         )
     }
+
+    /// The stop word: `cancelled` may only come from the client's own stop, never from the
+    /// request token — `EngineHandle` raises that one in `continuation.onTermination`, which
+    /// fires on a normal completion too (measured 11-29: every completed real-lane turn
+    /// answered `cancelled`; probe 62 §2 holds the live leg). The scans bind the shape: the
+    /// verdict reads the dedicated stop token, the loop break reads it, and `session/cancel`
+    /// raises it.
+    @Test("the stop verdict reads the client's word, not the engine's stream-end flag")
+    func stopHonestyIsWired() throws {
+        let agent = try codeOnly(source("Sources/ocoreai/ACP/ACPAgent.swift"))
+        #expect(
+            matchCount("cancelled: cancellation\\.isCancelled", in: agent) == 0,
+            "the prompt result is back to reading the engine-raised request flag as a client cancel"
+        )
+        #expect(
+            matchCount("cancelled: clientStop\\.isCancelled", in: agent) >= 1,
+            "the stop verdict no longer reads the per-turn client stop token")
+        #expect(
+            matchCount("Task\\.isCancelled \\|\\| clientStop\\.isCancelled", in: agent) >= 1,
+            "the stream loop no longer breaks on the client's word")
+        #expect(
+            matchCount(#"turnClientStops\[sessionId\]\?\.cancel\(\)"#, in: agent) >= 1,
+            "session/cancel no longer raises the client stop token — nothing would say cancelled")
+    }
 }

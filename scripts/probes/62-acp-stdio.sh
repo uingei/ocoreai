@@ -29,8 +29,9 @@
 # session/list, session/load answers before its replay finished, replays a different order, or
 # answers without the model selector, session/new omits the selector, set_config_option accepts
 # a model this machine cannot answer with / a boolean / an unknown configId, a loaded session
-# cannot continue, or a session re-opened by a SECOND process answers without the tool call its
-# own store holds (§2, checkpoint tier; SKIP without weights). The permission handshake is
+# cannot continue, a session re-opened by a SECOND process answers without the tool call its
+# own store holds, or that re-opened turn answers `cancelled` though it answered completely
+# (§2, checkpoint tier; SKIP without weights). The permission handshake is
 # gated in ACPFramingTests, not here: the scripted
 # lane surfaces tool calls without dispatching them, so no weight-free drive parks an approval —
 # the same boundary this probe's completion claim stops at. §2 is the one arm that needs real
@@ -520,6 +521,7 @@ else:
         if upd.get("sessionUpdate") == "agent_message_chunk":
             texts.append(((upd.get("content") or {}).get("text")) or "")
     tag("answer", "".join(texts))
+    tag("stop", (json.loads(p).get("result") or {}).get("stopReason"))
 
 proc.stdin.close()
 try:
@@ -558,6 +560,17 @@ PY
   else
     probe_fail "the re-opened conversation cannot see its own stored tool call (answered: '${RF_ANSWER:0:160}')" \
       " session/load must re-feed the exchange its replay just showed — see acpAssistantRefeedEntries"
+  fi
+  # The stop word: a turn that answered completely must NOT arrive as `cancelled`. Measured
+  # 11-29 pre-fix: the engine raises the request's InferenceCancellation in
+  # continuation.onTermination — normal completion included — and the old seat read that
+  # raised flag as a client cancel, so every completed real-lane turn said cancelled.
+  RF_STOP="$(awk -F'\t' '$1=="stop"{print $2; exit}' "$RF_DATA/read.tsv")"
+  if [ "$RF_STOP" = "end_turn" ]; then
+    probe_ok "the completed real-lane turn answers end_turn, not the engine's stream-end flag misread as a cancel"
+  else
+    probe_fail "the completed turn answered stopReason '$RF_STOP'" \
+      " a client cannot tell its own cancel from a finished turn — see turnClientStops in ACPAgent.swift"
   fi
 fi
 
