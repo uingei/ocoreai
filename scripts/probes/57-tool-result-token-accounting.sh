@@ -49,6 +49,12 @@
 #      `unknown`). The three refusals and the two legal shapes follow sglang's shipped
 #      walker (`serving_chat.py:300-330`). Including its leniency that a run left
 #      open at the END is what the completion is asked to answer.
+#   7. The guided (grammar-constrained) lane renders AND bills the exchange too:
+#      `response_format: json_schema` over a tool-history turn bills the same as the
+#      ChatSession face, and a value planted inside the result surfaces in the constrained
+#      answer. Measured 11-29 pre-fix: 892 billed vs the engine's own 2 781, and the answer
+#      was blind to the block — the lane's pair form was `(role, content)`, and upstream
+#      `Chat.Message.Tool` hides its metadata from every reader outside its own package.
 #
 # Needs a real Metal device AND the default checkpoint's weights (this host holds
 # them at ~/.ocoreai/models; a runner without them takes the SKIP branch below).
@@ -243,5 +249,64 @@ check_refused "openai-mid-unanswered" /v1/chat/completions "$TMPD/bad_unanswered
 check_refused "anthropic-orphan" /v1/messages "$TMPD/bad_anth_orphan.json"
 check_accepted "openai-trailing-call" /v1/chat/completions "$TMPD/ok_trailing.json"
 check_accepted "anthropic-trailing-use" /v1/messages "$TMPD/ok_anth_trailing.json"
+
+# ── §7 the guided lane (grammar-constrained) renders AND bills the exchange ─────────
+probe_section "the guided lane renders and bills the tool exchange too"
+# Measured 11-29 before the fix: the SAME legal request billed 2 781 prompt tokens through
+# ChatSession and 892 through GuidedGenerationLoop — the lane's `(role, content)` pair form
+# dropped the assistant's calls and the result's id/name, and `usage` published the
+# flattened number because the lane's `.done` events carried none. Post-fix both faces bill
+# the same and a value planted inside the result comes back through the constrained answer.
+# The parity arms ride the log's route line: a checkpoint whose reasoning config fell
+# through to ChatSession would pass parity by silence, so the premise is checked, not assumed.
+python3 - <<'PY'
+import json, os
+res = os.environ["RESULT_BLOCK"]; pre = os.environ["PREAMBLE"]; model = os.environ["MODEL"]
+rows = res.split("\n"); rows[1] = "port: 57432"
+res_p = "\n".join(rows)
+call = {"id": "c1", "type": "function",
+        "function": {"name": "read_file", "arguments": "{\"path\":\"a.txt\"}"}}
+pair = [{"role": "user", "content": pre},
+        {"role": "assistant", "content": "", "tool_calls": [call]},
+        {"role": "tool", "content": res_p, "tool_call_id": "c1", "name": "read_file"},
+        {"role": "user",
+         "content": "What integer does the port field in the result hold? Answer with the structured object."}]
+tools = [{"type": "function", "function": {
+    "name": "read_file", "description": "Read a file",
+    "parameters": {"type": "object", "properties": {"path": {"type": "string"}},
+                  "required": ["path"]}}}]
+base = {"model": model, "messages": pair, "tools": tools, "max_tokens": 64, "temperature": 0}
+g = dict(base)
+g["response_format"] = {"type": "json_schema", "json_schema": {
+    "name": "report",
+    "schema": {"type": "object", "properties": {"port": {"type": "integer"}},
+              "required": ["port"]}, "strict": True}}
+json.dump(base, open(os.environ["TMPD"] + "/g57_std.json", "w"))
+json.dump(g, open(os.environ["TMPD"] + "/g57_guided.json", "w"))
+PY
+
+guided_before=$(grep -c "Routing through GuidedGenerationLoop" "$PROBE_LOG" || true)
+g_gd=$(prompt_tokens /v1/chat/completions "$TMPD/g57_guided.json")
+guided_after=$(grep -c "Routing through GuidedGenerationLoop" "$PROBE_LOG" || true)
+if [ "${guided_after:-0}" -le "${guided_before:-0}" ]; then
+  probe_fail "guided premise: the json_schema turn must route through GuidedGenerationLoop" \
+    " the lane fell through to ChatSession (a reasoning-config premise), so nothing about THIS lane was measured"
+fi
+g_std=$(prompt_tokens /v1/chat/completions "$TMPD/g57_std.json")
+g_diff=$(( g_gd - g_std )); [ "$g_diff" -lt 0 ] && g_diff=$(( -g_diff ))
+if [ "$g_diff" -le 16 ]; then
+  probe_ok "guided lane bills the tool exchange like ChatSession (guided $g_gd vs std $g_std, |delta| $g_diff) — the grammar prompt carries the exchange and `usage` says so"
+else
+  probe_fail "guided $g_gd vs std $g_std — the guided lane is back to flattening tool history (pre-fix shape: 892 vs 2 781)"
+fi
+
+# Behavior leg: the planted value exists ONLY inside the result block. It surfacing in the
+# constrained answer is proof the model read the block, not just the grammar shape.
+post_code /v1/chat/completions "$TMPD/g57_guided.json" >/dev/null
+if grep -q "57432" "$TMPD/resp.json"; then
+  probe_ok "guided answer carries the value planted in the tool result — the model saw the block"
+else
+  probe_fail "guided answer never carries the planted value: $(head -c 200 "$TMPD/resp.json") — the result never reached the prompt"
+fi
 
 probe_summary "57-tool-result-token-accounting"

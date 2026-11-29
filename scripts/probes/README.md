@@ -541,20 +541,25 @@ Fails when: a numeric JSON-RPC id is refused or echoed as a string, `tools/list`
     and its absence is a red naming the remedy — no tree passes by having no consumer. Green 11-11,
     15 passed. Fails when: the SDK rejects our shape, any byte drifts on either face, or the tool-turn
     blank face stops being blank.
-- `57-tool-result-token-accounting.sh` — does a posted tool result occupy the next prompt? Six
+- `57-tool-result-token-accounting.sh` — does a posted tool result occupy the next prompt? Seven
     real arms since the 11-16 fix: control (user-role text bills its length), the three tool faces
     (each must bill >= 400 for a ~2 500-token result; measured +2 307 each on the default
     checkpoint), cross-conversation KV (a forked resend sharing the leading user message must
     bill about its own length — it must NOT inherit a previous conversation's KV; +15 measured),
-    and malformed-pairing refusal (orphan / mismatch / mid-history unanswered are a named 400 on
+    malformed-pairing refusal (orphan / mismatch / mid-history unanswered are a named 400 on
     both faces — they answered 200/686 and 200/1033 before the boundary refusal — while the two
-    shapes sglang keeps legal, a run left open at the end, stay 200).
+    shapes sglang keeps legal, a run left open at the end, stay 200), and the guided lane (§7,
+    added 11-29): `response_format: json_schema` over a tool-history turn must bill what the
+    ChatSession face bills and a value planted inside the result must surface in the constrained
+    answer (pre-fix the same request billed **892 vs 2 781** through GuidedGenerationLoop — the
+    lane's `(role, content)` pair form dropped the calls and the result's id/name; the premise
+    is checked against the route log so a fall-through cannot pass it by silence).
     The defect it prices was the std-reasoning lane's `(role, content)` snapshot erasing
     `tool_calls` before the template (delta was **5**); the dig also killed the pool's
     "ChatSession reconciles" belief (it appends) — see the CHANGELOG round and `SessionPool.swift`
     at the release site. Needs weights; a runner without them SKIPs. Fails when: a tool result
-    stops reaching the prompt, a turn is pooled with a KV it cannot account for, or an unpaired
-    tool history is served as a 200 again.
+    stops reaching the prompt, a turn is pooled with a KV it cannot account for, an unpaired
+    tool history is served as a 200 again, or the guided lane stops rendering/billing the exchange.
 - `58-anthropic-stream-error.sh` — does a failed `/v1/messages` stream SAY it failed? Weight-free:
     a scripted script with an unknown `finishReason` yields `.error` after real text, which is the
     shape an engine failure takes on this face. Read 11-21 the handler logged that event, ran its

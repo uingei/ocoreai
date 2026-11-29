@@ -106,15 +106,37 @@ the area guide, with its gate. Per-item evidence is in `CHANGELOG.md` (grep the 
   ledger on the word that "ChatSession reconciles it against its own transcript"; it APPENDS, so
   the next `anon:`-key conversation inherited the old KV (measured 3 092 vs a true 736). The
   release site now discards a turn that cannot account for its own KV; probe 57 arm 5 pins it
-  (+15). Residuals: (a) guided-gen flattens history the same way. Same class, unquoted, so
-  named-not-guarded; (b) the MTP loop still never re-appends its own assistant tool-call turn;
+  (+15). Residuals: (a) closed 11-29, quoted the same day: the guided lane flattened its
+  history to `(role, content)` pairs, and one legal tool-loop turn billed 892 through
+  GuidedGenerationLoop against the engine's own 2 781, with the constrained answer blind to
+  the block (a value planted inside it never came back). The lane now builds its history from
+  the wire DTO (`guidedGenPairs`/`guidedChatMessages`, `GuidedHistoryPairingTests`) and every
+  `.done` carries the prepared prompt's size, so the lane cannot bill a smaller number than
+  it prefilled; probe 57 §7 holds the parity arm and the planted-value arm live;
+  (b) the MTP loop still never re-appends its own assistant tool-call turn;
   (c) a tool loop pays cold prefills from turn two, bought against warm-and-wrong (the append is
   measured; the duplicate-loop shape is inference). (b) closed 11-17: the MTP tool loop now enters the
   calling assistant turn before any result (upstream `ChatSession.swift:1959` shape), the boundary
   records an unpaired history loudly, and `MTPToolLoopHistoryTests` gates the pair (incl. the exact
   pre-fix orphan shape); the live arm on a serve with a drafter checkpoint stays the escalation tier,
   this host serves the owner's session and loading a 12B+ mtp checkpoint would contend with it.
-  Gate: probe 57, five real arms, plus `MTPToolLoopHistoryTests`.
+  Gate: probe 57 (seven real arms since 11-29), plus `MTPToolLoopHistoryTests` and
+  `GuidedHistoryPairingTests`.
+
+- **The entry count seam flattens tool history too: it billed 892 for a 2 781-token prompt** (Engine/, Handlers/).
+  The fourth seat of the same `(role, content)` class: `EnginePool.tokenize(modelId:messages:)`
+  builds the chat-template dicts as `["role","content"]` only — no `tool_calls`, no
+  `tool_call_id`/name — so the template cannot correlate a tool exchange and the count drops
+  it. Measured 11-29 on gemma-4-e2b-it: the same legal OpenAI request billed 892 at the seam
+  and 2 781 at the engine's own prefill (which is what the ChatSession lane bills on the wire,
+  and what the guided lane bills since 11-29). What the seam number still feeds: the Phase-3
+  `promptTokenCount`, the Phase-3.5 context-window wall, `ContextStatusStore` (the
+  `get_context_remaining` budget), the engine's own max-context pre-flight, and both
+  `count_tokens` faces — so an over-cap tool history slips the wall under-counted. (Inference,
+  re-derive by running: the Anthropic face's tool_result may ride user text rather than
+  `role:"tool"`, which would be why the 11-27 seam parity measured equal; the OpenAI face is
+  measured unequal.) The carrier dicts must hold the pairing the way the engine feed does;
+  no owner call — it is a measurement that under-reads, not a promise to shape.
 - **Durability is priced twice, and the second price indicts the mechanism, not the message** (Tools/, eval/),
   the pre-write gate (refuses valid→broken syntax, keeps old bytes: **110/110 corruptions stopped, zero silent
   damage**) cost the frozen set **2.17 tasks/52 (p=0.0146)** at bare reason, and still **1.83 (p=0.0266)** with the

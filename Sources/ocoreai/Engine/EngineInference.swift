@@ -3182,9 +3182,11 @@ extension EnginePool {
                     }
                     log.info("Routing through GuidedGenerationLoop with grammar constraint")
                     try await handleGuidedGeneration(
-                        messagePairs: mlxMessages.map {
-                            (role: $0.role.rawValue, content: $0.content)
-                        },
+                        // Built from the wire DTOs, not off `mlxMessages`: the DTOs are
+                        // Sendable and still carry the tool-call metadata, which upstream
+                        // `Chat.Message` hides from every reader outside its own package.
+                        messagePairs: guidedGenPairs(
+                            from: nonSystemMessages, toolNamesByID: toolNamesByID),
                         instructions: systemInstructions,
                         grammarSchema: schema,
                         maxTokens: effectiveMaxTokens,
