@@ -548,12 +548,14 @@ Fails when: a numeric JSON-RPC id is refused or echoed as a string, `tools/list`
     bill about its own length — it must NOT inherit a previous conversation's KV; +15 measured),
     malformed-pairing refusal (orphan / mismatch / mid-history unanswered are a named 400 on
     both faces — they answered 200/686 and 200/1033 before the boundary refusal — while the two
-    shapes sglang keeps legal, a run left open at the end, stay 200), and the guided lane (§7,
-    added 11-29): `response_format: json_schema` over a tool-history turn must bill what the
-    ChatSession face bills and a value planted inside the result must surface in the constrained
-    answer (pre-fix the same request billed **892 vs 2 781** through GuidedGenerationLoop — the
-    lane's `(role, content)` pair form dropped the calls and the result's id/name; the premise
-    is checked against the route log so a fall-through cannot pass it by silence).
+    shapes sglang keeps legal, a run left open at the end, stay 200), and the two flat-feed
+    seats (§7, added 11-29): the entry count seam (the "Assembled prompt" line that feeds the
+    context wall) must count the tool exchange like the engine bills it; `response_format:
+    json_schema` over a tool-history turn must bill what the ChatSession face bills; and a
+    value planted inside the result must surface in the constrained answer (pre-fix the same
+    request read **892 vs 2 781** at the flattening feeds — the lane's pair form and the
+    count's dict form were `(role, content)` and dropped the calls and the result's id/name;
+    the premise is checked against the route log so a fall-through cannot pass it by silence).
     The defect it prices was the std-reasoning lane's `(role, content)` snapshot erasing
     `tool_calls` before the template (delta was **5**); the dig also killed the pool's
     "ChatSession reconciles" belief (it appends) — see the CHANGELOG round and `SessionPool.swift`

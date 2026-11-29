@@ -1,17 +1,17 @@
 // Copyright © 2026 uingei@163.com.
 // Licensed under MIT.
 //
-// GuidedHistoryPairingTests. Gates the guided lane's history: the wire DTO's tool-call
-// pairing must survive into the prompt that lane prepares.
+// GuidedHistoryPairingTests. Gates the two seats that flattened tool-call history to
+// `(role, content)` after the 11-16 std-lane fix: the guided lane's prompt pair, and the
+// count seam's template dict.
 //
-// Why a gate here: the lane flattened its history to `(role, content)` pairs, and a legal
-// tool-loop turn reached the grammar-constrained prompt without the assistant's calls and
-// without the tool result's id/name. Measured 11-29 on gemma-4-e2b-it: the same request
-// billed 2 781 prompt tokens through ChatSession and 892 through this lane, and the model
-// answered about a result it had never seen. The pair is now built from the wire DTOs and
-// carries the tool fields; these tests assert each field the pair must carry and the shape
-// the rebuild lands on. The live legs (billing parity and a value planted in the result)
-// are probe 57 §7, this host's checkpoint tier.
+// Why a gate here: a legal tool-loop turn reached the grammar-constrained prompt without
+// the assistant's calls and without the tool result's id/name, and the entry count read the
+// same loss. Measured 11-29 on gemma-4-e2b-it: 2 781 prompt tokens at the engine, 892 at
+// both flattened feeds, and the constrained answer was about a result it had never seen.
+// These tests assert each field the pair and the dict must carry, the shapes they land on,
+// and the seats that build them. The live legs (parity arms and a planted value) are
+// probe 57 §7, this host's checkpoint tier.
 
 import Foundation
 import Testing
@@ -252,5 +252,74 @@ struct GuidedHistoryPairingTests {
         #expect(
             matchCount("messagePairs: mlxMessages\\.map", in: host) == 0,
             "the flattened pair map is back — history would lose tool metadata again")
+    }
+
+    // MARK: - The count seam (same class, fourth seat)
+
+    /// The count seam's dict is the key the chat template reads. Measured 11-29: the count's
+    /// `(role, content)`-only dict billed a 2 781-token tool exchange at 892, because the
+    /// template could not correlate the calls to their result. The key set here mirrors the
+    /// engine feed's `MessageGenerator.addToolMetadata` exactly — arguments as an object,
+    /// `tool_call_id`/`name` on the result — asserted as raw values so a dropped key is red.
+    @Test("the count-seam dict carries the pairing the template correlates on")
+    func countDictCarriesToolFields() {
+        let names = ["call_1": "read_file"]
+        let assistant = countTemplateDict(
+            Message(
+                role: "assistant", content: nil,
+                toolCalls: [dtoCall("call_1", "read_file", #"{"path":"a.txt"}"#)]),
+            flattened: "", toolNamesByID: names)
+        #expect(assistant["role"] as? String == "assistant")
+        #expect(assistant["content"] as? String == "")
+        let calls = assistant["tool_calls"] as? [[String: any Sendable]]
+        #expect(
+            calls?.count == 1, "the count dict must carry the call or the template drops the run")
+        let fn = calls?.first?["function"] as? [String: any Sendable]
+        #expect(fn?["name"] as? String == "read_file")
+        #expect(
+            (fn?["arguments"] as? [String: any Sendable])?["path"] as? String == "a.txt",
+            "arguments ride as a parsed object, the feed's shape, not the raw string")
+
+        let result = countTemplateDict(
+            Message(role: "tool", content: .text("ok"), toolCallID: "call_1"),
+            flattened: "ok", toolNamesByID: names)
+        #expect(result["tool_call_id"] as? String == "call_1")
+        #expect(result["name"] as? String == "read_file", "the correlation rung names the result")
+
+        // A plain turn stays exactly role+content — no keys the template never reads.
+        let plain = countTemplateDict(
+            Message(role: "user", content: "hi"), flattened: "hi", toolNamesByID: [:])
+        #expect(Set(plain.keys) == ["role", "content"])
+    }
+
+    /// `mLXToolCall` (engine) and `countTemplateDict` (count) now share one arguments parser.
+    /// An args string that is not a JSON object must yield an empty object, never trap — a
+    /// count that crashes on malformed bytes is worse than one that under-reads.
+    @Test("shared arguments parser: object in, empty object on non-object, no trap")
+    func sharedArgsParser() {
+        let ok = sendableJSONArguments(from: #"{"n":3,"deep":{"k":[1,2]}}"#)
+        // `n` lands as a Double, not an Int: JSONSerialization returns NSNumber and the
+        // Double rung is checked first — this parser's exact pre-existing order, shared
+        // verbatim with the engine feed so count and engine cannot disagree.
+        #expect(ok["n"] as? Double == 3)
+        #expect((ok["deep"] as? [String: any Sendable]) != nil)
+        #expect(sendableJSONArguments(from: "not json").isEmpty)
+        #expect(
+            sendableJSONArguments(from: "[1,2]").isEmpty,
+            "a top-level array is not an argument object")
+    }
+
+    /// The count path must route through the tool-aware dict builder, not reflatten to
+    /// `(role, content)` — the exact regression that took the count from 2 781 back to 892.
+    @Test("the count path builds tool-aware dicts, not the flattened pair")
+    func countPathIsWired() throws {
+        let pool = try codeOnly(source("Sources/ocoreai/Engine/EnginePool.swift"))
+        #expect(
+            matchCount("countTemplateDict\\(", in: pool) >= 1,
+            "EnginePool.tokenize no longer builds tool-aware dicts")
+        #expect(
+            matchCount(#"\["role": msg\.role, "content": text\]"#, in: pool) == 0,
+            "the count seam is back to the flattened `[role, content]` dict — tool history would under-count"
+        )
     }
 }

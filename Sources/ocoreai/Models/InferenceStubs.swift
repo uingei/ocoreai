@@ -442,10 +442,10 @@ final class StreamingDetokenizer: @unchecked Sendable {}
 
 protocol TokenizerProvider: Sendable {
     var name: String { get }
-    func tokenize(messages: [[String: String]]) async throws -> [Int32]
+    func tokenize(messages: [[String: any Sendable]]) async throws -> [Int32]
     func detokenize(tokenIds: [Int32]) async throws -> String
     func streamingDetokenizer() -> StreamingDetokenizer
-    func countTokens(messages: [[String: String]]) async throws -> Int
+    func countTokens(messages: [[String: any Sendable]]) async throws -> Int
     /// Content-only token count for one raw string. See `DirectTokenizer.countContentTokens`.
     /// Kept on the stub protocol so the pool's call site compiles on both sides of the gate.
     func countContentTokens(text: String) async throws -> Int

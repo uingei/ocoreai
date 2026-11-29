@@ -49,11 +49,13 @@
 #      `unknown`). The three refusals and the two legal shapes follow sglang's shipped
 #      walker (`serving_chat.py:300-330`). Including its leniency that a run left
 #      open at the END is what the completion is asked to answer.
-#   7. The guided (grammar-constrained) lane renders AND bills the exchange too:
-#      `response_format: json_schema` over a tool-history turn bills the same as the
-#      ChatSession face, and a value planted inside the result surfaces in the constrained
-#      answer. Measured 11-29 pre-fix: 892 billed vs the engine's own 2 781, and the answer
-#      was blind to the block — the lane's pair form was `(role, content)`, and upstream
+#   7. The tool exchange survives every counter, not only the engine feed: the entry count
+#      seam (the "Assembled prompt" line feeding the context wall) must count what the
+#      engine bills, the guided (grammar-constrained) lane must bill what ChatSession bills,
+#      and a value planted inside the result must surface in the constrained answer.
+#      Measured 11-29 pre-fix: the same legal request counted 892 at the seam and billed
+#      892 through GuidedGenerationLoop against the engine's own 2 781, and the answer was
+#      blind to the block — both feeds flattened history to `(role, content)`, and upstream
 #      `Chat.Message.Tool` hides its metadata from every reader outside its own package.
 #
 # Needs a real Metal device AND the default checkpoint's weights (this host holds
@@ -285,6 +287,29 @@ json.dump(base, open(os.environ["TMPD"] + "/g57_std.json", "w"))
 json.dump(g, open(os.environ["TMPD"] + "/g57_guided.json", "w"))
 PY
 
+g_std=$(prompt_tokens /v1/chat/completions "$TMPD/g57_std.json")
+
+# Seam parity (measured 11-29, the same class' fourth seat): the entry count — the
+# "Assembled prompt" line whose number feeds the Phase-3.5 context wall,
+# `get_context_remaining` and the max-context pre-flight — counted this history 892 while
+# the engine billed 2 781, because the count's template dicts dropped the pairing the
+# engine feed keys (upstream `MessageGenerator.addToolMetadata`). It must now agree with
+# what the lane bills, within template slack. The extraction floors itself: an unreadable
+# line is a FAIL, never a vacuous pass.
+seam_line=$(grep "Assembled prompt" "$PROBE_LOG" | tail -1)
+seam_n=$(printf '%s' "$seam_line" | sed -nE 's/.*promptTokens=([0-9]+).*/\1/p')
+if [ -z "$seam_n" ]; then
+  probe_fail "seam premise: no Assembled prompt line with promptTokens= in the boot log" \
+    " the instrument cannot see the entry count, so the parity verdict would be vacuous"
+else
+  s_diff=$(( seam_n - g_std )); [ "$s_diff" -lt 0 ] && s_diff=$(( -s_diff ))
+  if [ "$s_diff" -le 16 ]; then
+    probe_ok "the entry count seam counts the tool exchange like the engine bills it (seam $seam_n vs engine $g_std, |delta| $s_diff) — the context wall budgets against the real prompt"
+  else
+    probe_fail "seam $seam_n vs engine $g_std — the count seam is back to flattening tool history (pre-fix shape: 892 vs 2 781; the wall under-reads the turn)"
+  fi
+fi
+
 guided_before=$(grep -c "Routing through GuidedGenerationLoop" "$PROBE_LOG" || true)
 g_gd=$(prompt_tokens /v1/chat/completions "$TMPD/g57_guided.json")
 guided_after=$(grep -c "Routing through GuidedGenerationLoop" "$PROBE_LOG" || true)
@@ -292,7 +317,6 @@ if [ "${guided_after:-0}" -le "${guided_before:-0}" ]; then
   probe_fail "guided premise: the json_schema turn must route through GuidedGenerationLoop" \
     " the lane fell through to ChatSession (a reasoning-config premise), so nothing about THIS lane was measured"
 fi
-g_std=$(prompt_tokens /v1/chat/completions "$TMPD/g57_std.json")
 g_diff=$(( g_gd - g_std )); [ "$g_diff" -lt 0 ] && g_diff=$(( -g_diff ))
 if [ "$g_diff" -le 16 ]; then
   probe_ok "guided lane bills the tool exchange like ChatSession (guided $g_gd vs std $g_std, |delta| $g_diff) — the grammar prompt carries the exchange and `usage` says so"

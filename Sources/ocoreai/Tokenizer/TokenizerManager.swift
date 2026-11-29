@@ -203,7 +203,7 @@ final class DirectTokenizer: Sendable {
     /// A template that ignores `tools` renders the same text with or without them, so
     /// passing them is honest for both checkpoint classes.
     func tokenize(
-        messages: [[String: String]],
+        messages: [[String: any Sendable]],
         tools: [[String: any Sendable]]? = nil
     ) async throws -> [Int32] {
         let tokenIds = try _tokenizer.applyChatTemplate(messages: messages, tools: tools)
@@ -219,7 +219,7 @@ final class DirectTokenizer: Sendable {
         StreamingDetokenizer(tokenizer: _tokenizer)
     }
 
-    func countTokens(messages: [[String: String]]) async throws -> Int {
+    func countTokens(messages: [[String: any Sendable]]) async throws -> Int {
         let tokenIds = try await tokenize(messages: messages)
         return tokenIds.count
     }

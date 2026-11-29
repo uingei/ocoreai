@@ -123,20 +123,17 @@ the area guide, with its gate. Per-item evidence is in `CHANGELOG.md` (grep the 
   Gate: probe 57 (seven real arms since 11-29), plus `MTPToolLoopHistoryTests` and
   `GuidedHistoryPairingTests`.
 
-- **The entry count seam flattens tool history too: it billed 892 for a 2 781-token prompt** (Engine/, Handlers/).
-  The fourth seat of the same `(role, content)` class: `EnginePool.tokenize(modelId:messages:)`
-  builds the chat-template dicts as `["role","content"]` only — no `tool_calls`, no
-  `tool_call_id`/name — so the template cannot correlate a tool exchange and the count drops
-  it. Measured 11-29 on gemma-4-e2b-it: the same legal OpenAI request billed 892 at the seam
-  and 2 781 at the engine's own prefill (which is what the ChatSession lane bills on the wire,
-  and what the guided lane bills since 11-29). What the seam number still feeds: the Phase-3
-  `promptTokenCount`, the Phase-3.5 context-window wall, `ContextStatusStore` (the
-  `get_context_remaining` budget), the engine's own max-context pre-flight, and both
-  `count_tokens` faces — so an over-cap tool history slips the wall under-counted. (Inference,
-  re-derive by running: the Anthropic face's tool_result may ride user text rather than
-  `role:"tool"`, which would be why the 11-27 seam parity measured equal; the OpenAI face is
-  measured unequal.) The carrier dicts must hold the pairing the way the engine feed does;
-  no owner call — it is a measurement that under-reads, not a promise to shape.
+- **The entry count seam flattened tool history too. Closed 11-29, same day as it was booked** (Engine/).
+  The class' fourth seat: `EnginePool.tokenize(modelId:messages:)` built the chat-template
+  dicts as `["role","content"]` only, so the template could not correlate a tool exchange and
+  the count dropped it — measured on gemma-4-e2b-it: 892 at the seam vs the engine's own 2 781
+  for one legal request, which under-reads everything the number feeds (the Phase-3.5 context
+  wall, `ContextStatusStore`/`get_context_remaining`, the max-context pre-flight). Fixed via
+  the feed's own keying (`countTemplateDict`, mirroring upstream `MessageGenerator.addToolMetadata`;
+  arguments share `sendableJSONArguments` with `mLXToolCall`): post-fix the seam line and the
+  billed prompt read the same 2 781, and probe 57 §7 gates the parity against the log line.
+  The Anthropic-face question that stayed in the booking (was its tool_result riding user
+  text?) went moot for the gate: both faces share the one dict builder now.
 - **Durability is priced twice, and the second price indicts the mechanism, not the message** (Tools/, eval/),
   the pre-write gate (refuses valid→broken syntax, keeps old bytes: **110/110 corruptions stopped, zero silent
   damage**) cost the frozen set **2.17 tasks/52 (p=0.0146)** at bare reason, and still **1.83 (p=0.0266)** with the

@@ -95,56 +95,44 @@ nonisolated func toolResultNamesByID(in messages: [Message]) -> [String: String]
     return names
 }
 
-/// Convert ocoreai ``ToolCall`` to upstream MLXLMCommon ``ToolCall``.
-/// Top-level free function so it doesn't capture EnginePool self. Avoids
-/// Sendable taint in the inference body closure for WiredMemoryTicket.
-nonisolated func mLXToolCall(from tc: ToolCall) -> MLXLMCommon.ToolCall {
-    func parseArgs(_ args: String) -> [String: any Sendable] {
-        let data = args.data(using: .utf8) ?? Data()
-        guard
-            let obj = try? JSONSerialization.jsonObject(with: data, options: [])
-                as? [String: Any]
-        else {
-            return [:]
-        }
-        var result: [String: any Sendable] = [:]
-        for (key, value) in obj {
-            switch value {
-            case let s as String: result[key] = s
-            case let d as Double: result[key] = d
-            case let i as Int: result[key] = i
-            case let b as Bool: result[key] = b
-            case let dict as [String: Any]: result[key] = _convJSONDict(dict)
-            default: break
-            }
-        }
-        return result
+/// Wire-JSON tool arguments → plain `Sendable` JSON values, the object shape the chat
+/// template reads (`arguments` as an object, not a string). One home for both feeds: the
+/// engine lane reaches it through ``mLXToolCall``, the count seam through
+/// ``countTemplateDicts``. Unparseable input yields an empty object — a count never
+/// invents tokens for bytes it cannot read.
+nonisolated func sendableJSONArguments(from string: String) -> [String: any Sendable] {
+    func dict(_ obj: [String: Any]) -> [String: any Sendable] {
+        obj.mapValues(value)
     }
-    func _convJSONDict(_ dict: [String: Any]) -> any Sendable {
-        var result: [String: any Sendable] = [:]
-        for (k, v) in dict {
-            result[k] = _convJSON(v)
-        }
-        return result
-    }
-    func _convJSON(_ value: Any) -> any Sendable {
-        switch value {
+    func value(_ v: Any) -> any Sendable {
+        switch v {
         case let s as String: return s
         case let d as Double: return d
         case let i as Int: return i
         case let b as Bool: return b
-        case let dict as [String: Any]: return _convJSONDict(dict)
-        case let arr as [Any]:
-            let mapped = arr.map { _convJSON($0) }
-            // [any Sendable] conforms to Sendable
-            return mapped as any Sendable
+        case let nested as [String: Any]: return dict(nested)
+        case let arr as [Any]: return arr.map(value) as [any Sendable]
         default: return "null"
         }
     }
-    return MLXLMCommon.ToolCall(
+    let data = string.data(using: .utf8) ?? Data()
+    guard
+        let obj = try? JSONSerialization.jsonObject(with: data, options: [])
+            as? [String: Any]
+    else {
+        return [:]
+    }
+    return dict(obj)
+}
+
+/// Convert ocoreai ``ToolCall`` to upstream MLXLMCommon ``ToolCall``.
+/// Top-level free function so it doesn't capture EnginePool self. Avoids
+/// Sendable taint in the inference body closure for WiredMemoryTicket.
+nonisolated func mLXToolCall(from tc: ToolCall) -> MLXLMCommon.ToolCall {
+    MLXLMCommon.ToolCall(
         function: MLXLMCommon.ToolCall.Function(
             name: tc.function.name,
-            arguments: parseArgs(tc.function.arguments)
+            arguments: sendableJSONArguments(from: tc.function.arguments)
         ),
         id: tc.id
     )

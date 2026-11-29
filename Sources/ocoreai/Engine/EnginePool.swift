@@ -176,6 +176,40 @@ func contentToString(_ content: ContentPolymorphic?) -> (String, Int) {
     }
 }
 
+/// The chat-template dict the count seam renders for one wire message, keyed the way the
+/// engine feed keys it (upstream `MessageGenerator.addToolMetadata`). A `(role, content)`
+/// pair alone drops the tool pairing, and a template that correlates calls to results then
+/// renders no exchange at all: measured 11-29, 892 counted for a prompt the engine itself
+/// prefilled at 2 781. An assistant run adds `tool_calls` (arguments as the parsed object,
+/// the feed's shape); a result adds `tool_call_id`/`name` (caller name first, correlation
+/// rung below it — the same ladder `ToolResultNameTests` pins); plain turns stay exactly
+/// `role`+`content` so nothing else pays for keys the template never reads.
+nonisolated func countTemplateDict(
+    _ msg: Message,
+    flattened: String,
+    toolNamesByID: [String: String]
+) -> [String: any Sendable] {
+    var dict: [String: any Sendable] = ["role": msg.role, "content": flattened]
+    if let tcs = msg.toolCalls, !tcs.isEmpty {
+        dict["tool_calls"] = tcs.map { call -> [String: any Sendable] in
+            [
+                "type": "function",
+                "function": [
+                    "name": call.function.name,
+                    "arguments": sendableJSONArguments(from: call.function.arguments),
+                ] as [String: any Sendable],
+                "id": call.id,
+            ]
+        }
+    } else if msg.role == "tool", let tid = msg.toolCallID {
+        dict["tool_call_id"] = tid
+        if let name = msg.name ?? toolNamesByID[tid] {
+            dict["name"] = name
+        }
+    }
+    return dict
+}
+
 // MARK: - Engine Pool Actor
 
 /// Shared engine pool with ``actor`` isolation for mutable ``loadedModels``.
@@ -492,13 +526,14 @@ actor EnginePool {
         guard let provider = await tokenizerManager.getTokenizer(for: modelId) else {
             throw AppError.modelNotFound(modelId)
         }
-        let dicts: [[String: String]] = messages.map { msg -> [String: String] in
+        let toolNames = toolResultNamesByID(in: messages)
+        let dicts: [[String: any Sendable]] = messages.map { msg in
             let (text, dropped) = contentToString(msg.content)
             if dropped > 0 {
                 self.logger.warning(
                     "Dropped \(dropped) non-text content part(s) for \(msg.role) message")
             }
-            return ["role": msg.role, "content": text]
+            return countTemplateDict(msg, flattened: text, toolNamesByID: toolNames)
         }
         return try await provider.tokenize(messages: dicts, tools: tools)
     }
