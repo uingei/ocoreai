@@ -54,6 +54,13 @@ func anthropicMessagesHandler(
     logger: Logger,
     toolsSurfaceEnforced: Bool = false,
 ) async throws -> Response {
+    /// Required-field gate, before the numeric gate: `max_tokens` is required on this wire, so
+    /// its absence is refused by name before any engine work, never defaulted to a 200 the real
+    /// Anthropic API would not send.
+    if let error = request.requiredFieldError() {
+        throw error
+    }
+
     /// Numeric domain gate, first line. The Anthropic sibling of the one in
     /// ``chatCompletionsHandler``. Before this, a negative `max_tokens` on this wire reached
     /// the scheduler and trapped the process (measured 10-17); a spec-invalid value now comes

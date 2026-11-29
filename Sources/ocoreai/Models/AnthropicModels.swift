@@ -99,6 +99,18 @@ struct AnthropicMessageRequest: Decodable {
         case thinking, metadata
     }
 
+    /// A required field the client left out, or nil. Anthropic requires `max_tokens` on
+    /// `/v1/messages`: the real API answers `400 {"type":"invalid_request_error","message":
+    /// "max_tokens: field required"}`; Rapid-MLX (the MLX-route comparator) raises its own
+    /// "max_tokens is required on /v1/messages" (`rapid_mlx/api/anthropic_models.py`). The count pre-flight is
+    /// deliberately different; probe 37 §12(c) gates that asymmetry. The field stays `Int?`
+    /// because present-but-out-of-domain is another gate (``numericDomainError()``), and a
+    /// missing required field must not become a silent 200 on a default the real API rejects.
+    func requiredFieldError() -> AppError? {
+        guard maxTokens == nil else { return nil }
+        return .invalidRequest("max_tokens: field required")
+    }
+
     /// The first numeric spec violation on this wire, or nil. The Anthropic sibling of
     /// ``ChatCompletionRequest/numericDomainError()``. Rules in ``SamplingDomain``, this
     /// forwarder carries only Anthropic's own bounds: `temperature` is [0, 1] here (not

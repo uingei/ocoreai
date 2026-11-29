@@ -545,6 +545,13 @@ func buildRouter(
     routes.post("/v1/messages/count_tokens") { request, context in
         let countRequest = try await request.decode(
             as: AnthropicMessageRequest.self, context: context)
+        // `max_tokens` is DELIBERATELY not required here, unlike the `/v1/messages` route:
+        // Anthropic's count pre-flight accepts a body without it (live against
+        // api.anthropic.com, `openclaw .../code-mode.skills-discovery.live.test.ts:87` expects
+        // 200 on `{model, system, messages}`), and Rapid-MLX's count route fills a default
+        // rather than refusing (`rapid_mlx/routes/anthropic.py`; its
+        // `tests/test_anthropic_count_tokens_mllm_parity.py` posts no max_tokens and asserts
+        // 200). The counting half is a different contract from the generation half.
         let messages = try await buildAnthropicMessageList(
             request: countRequest, messageBuilder: messageBuilder)
         guard messages.contains(where: { !$0.textContent().isEmpty }) else {

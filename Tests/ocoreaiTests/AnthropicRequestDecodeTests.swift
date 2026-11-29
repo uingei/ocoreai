@@ -244,6 +244,49 @@ struct AnthropicMessageRequestKeyCoverageTests {
         #expect(unread.isEmpty, Comment(rawValue: verdict))
     }
 
+    /// `max_tokens` is required on `/v1/messages`. Absent must come back a named
+    /// `invalid_request_error`; present must clear. The gate that stops the face answering 200
+    /// on a default the real API refuses. The count pre-flight is NOT tested here on purpose —
+    /// it accepts the shorter body, and probe 02 + probe 37 §12(c) hold that asymmetry live.
+    @Test("absent max_tokens is a named required-field error; present is not")
+    func requiredFieldGate() throws {
+        let absent = try JSONDecoder().decode(
+            AnthropicMessageRequest.self,
+            from: Data(#"{"model":"m","messages":[{"role":"user","content":"hi"}]}"#.utf8))
+        #expect(absent.maxTokens == nil, "the field must decode as absent, not as a default")
+        switch absent.requiredFieldError() {
+        case .some(.invalidRequest(let message)):
+            #expect(message.contains("max_tokens"), "the refusal must name the field: \(message)")
+        case .none:
+            Issue.record("a request missing max_tokens must produce a required-field error")
+        case .some(let other):
+            Issue.record("expected invalidRequest, got \(other)")
+        }
+
+        let present = try JSONDecoder().decode(
+            AnthropicMessageRequest.self,
+            from: Data(
+                #"{"model":"m","max_tokens":8,"messages":[{"role":"user","content":"hi"}]}"#.utf8))
+        if let err = present.requiredFieldError() {
+            Issue.record("a request carrying max_tokens must clear the gate, got \(err)")
+        }
+    }
+
+    /// The gate is only real at the seat that serves the turn: a DTO method nothing calls is the
+    /// same lie as a decoded field nothing reads. The handler is that seat.
+    @Test("the required-field gate is wired at the /v1/messages handler seat")
+    func requiredFieldIsWired() throws {
+        let handler = try Self.codeOnly(try source(handlerSource))
+        // Comment(rawValue:), not a bare literal: the message is a concatenation, so it is a
+        // String and swift-testing's Comment is only literal-expressible.
+        #expect(
+            Self.matches("requiredFieldError\\(\\)", in: handler),
+            Comment(
+                rawValue: "AnthropicMessagesHandler no longer calls requiredFieldError() — a "
+                    + "missing max_tokens would slip past to a default and answer 200 where Anthropic "
+                    + "answers 400"))
+    }
+
     /// The property names declared by `AnthropicMessageRequest`'s own `CodingKeys`, read off
     /// the source (comments excluded, same convention as the `git grep` claim markers).
     private static func declaredKeys() throws -> [String] {

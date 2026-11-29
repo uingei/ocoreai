@@ -248,7 +248,13 @@ Fails when: a numeric JSON-RPC id is refused or echoed as a string, `tools/list`
     breaks its idle contract (§11, added 11-11: an advertised path never read live; the catalog's own
     predicate `ready` ↔ `activeSessions=0`, a current stamp and `loadedModels` parity with `/v1/stats`
     are judged; the busy face is untestable on this lane by construction — the scripted lane resolves
-    turns with no resident model, so the gauge has nothing to count).
+    turns with no resident model, so the gauge has nothing to count) — or the Anthropic
+    required-field contract slips (§12, added 11-29, weight-free because the refusal fires before
+    scheduling): `/v1/messages` answering 200 to a body that omits the spec-required `max_tokens`
+    (a compatibility lie the real API refuses, and Rapid-MLX's MLX-route comparator refuses too —
+    `rapid_mlx/api/anthropic_models.py` raises "max_tokens is required on /v1/messages"),
+    refusing a body that carries it, or refusing a `/v1/messages/count_tokens` body missing it —
+    that pre-flight genuinely takes the shorter body, so the asymmetry is gated, not incidental).
 
 - `38-reasoning-effort-honesty.sh` — does a demanded `reasoning_effort` reach the checkpoint, or only the log?
     Two tiers, because only one runs without weights. §1 (scripted lane, CI seat, no Metal, no download):

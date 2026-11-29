@@ -34,6 +34,11 @@
 #      generating), a current timestamp, and `loadedModels` parity with `/v1/stats` from the same
 #      boot. The busy face is structurally scripted-dark. The lane resolves turns with no resident
 #      model, so there is nothing for the gauge to count, and stays the checkpoint tier's to witness.
+#  12. Anthropic required-field contract, the asymmetric pair: `max_tokens` absent on
+#      `/v1/messages` is refused 400 `invalid_request_error` naming the field (the real API
+#      rejects it; defaulting it is a compatibility lie), present → 200, and absent on
+#      `/v1/messages/count_tokens` is still 200 (Anthropic's count pre-flight accepts that body,
+#      live against api.anthropic.com). The refusal happens before scheduling, so it needs no model.
 
 set -uo pipefail
 
@@ -405,6 +410,42 @@ else
   probe_fail "/ready says loadedModels=$READY_LOADED where /v1/stats says $STATS_L — both read" \
     "the same summary on this lane (nothing loads or unloads at idle), so a divergence is a DTO" \
     "mapping bug, not a racing load"
+fi
+
+# ── §12. Anthropic required-field contract (the asymmetric pair) ────────────────
+# Anthropic marks `max_tokens` required on `/v1/messages` but NOT on its count pre-flight. This
+# is a weight-free contract claim: the refusal fires before scheduling, so the scripted lane
+# decides it. It stays off the checkpoint tiers on purpose — a default applied to a request the
+# real API rejects is a compatibility lie that costs no model to expose.
+probe_section '§12 — `max_tokens` is required on /v1/messages, not on /v1/messages/count_tokens'
+
+# (a) missing on the generation face -> 400 invalid_request_error naming max_tokens.
+probe_api POST /v1/messages '{"model":"scripted-model","messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}]}'
+if [ "${PROBE_STATUS:-0}" = "400" ] \
+  && [ "$(probe_json "$PROBE_BODY" 'error.type')" = "invalid_request_error" ] \
+  && printf '%s' "$PROBE_BODY" | grep -q 'max_tokens'; then
+  probe_ok "missing max_tokens on /v1/messages -> 400 invalid_request_error naming max_tokens"
+else
+  probe_fail "missing max_tokens on /v1/messages -> ${PROBE_STATUS:-0} body $(printf %.200s "$PROBE_BODY")" \
+    " (expected 400 invalid_request_error naming the field)"
+fi
+
+# (b) present -> 200. The control: the gate must refuse the missing field, not all small bodies.
+probe_api POST /v1/messages '{"model":"scripted-model","max_tokens":16,"messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}]}'
+if [ "${PROBE_STATUS:-0}" = "200" ]; then
+  probe_ok "max_tokens present on /v1/messages -> 200 (the gate is field-presence, not over-refusal)"
+else
+  probe_fail "valid /v1/messages body (max_tokens present) -> ${PROBE_STATUS:-0}: $(printf %.200s "$PROBE_BODY")"
+fi
+
+# (c) missing on the COUNT face -> 200. The asymmetry is the point: Anthropic's pre-flight accepts
+# a body without it (live against api.anthropic.com), so a future "share the gate" edit lands here.
+probe_api POST /v1/messages/count_tokens '{"model":"scripted-model","messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}]}'
+if [ "${PROBE_STATUS:-0}" = "200" ]; then
+  probe_ok "missing max_tokens on /v1/messages/count_tokens -> 200 (the count pre-flight does not require it)"
+else
+  probe_fail "/v1/messages/count_tokens without max_tokens -> ${PROBE_STATUS:-0}: $(printf %.200s "$PROBE_BODY")" \
+    " (Anthropic's count face accepts this body; refusing it is the regression this leg guards)"
 fi
 
 probe_summary "$PROBE_NAME"
