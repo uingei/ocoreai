@@ -3,6 +3,25 @@
 > Material `AGENTS.md` § *Open* used to carry prose for although it was resolved, retracted or
 > judged a phantom gap. An open item is one that can still change a decision; a verdict is
 > history, and history kept in the injected layer costs every session.
+- **"A scan should floor out accepted-but-never-read wire fields." Declined 11-29 on its own sampled red.** Ran
+  the scan (four request DTOs — `ChatCompletionRequest` 32 props, `CompletionRequest` 26, `ModelSamplingPatch` 19,
+  `AnthropicMessageRequest` 12; member-access grep over `Sources`, own-file hits excluded, control names proving
+  the matcher does not match everything): HEAD reports **0**, and the run is revision-parameterized so it could be
+  sampled against the commit that fixed this very defect. At `a624c2af^` it names **4 of the 6** fields that commit
+  refused by name — `logprob_token_ids`, `include_stop_str_in_output`, `min_tokens`, `skip_special_tokens` — and
+  both misses were traced, not assumed. Its one HEAD candidate was a false alarm the same way: `outputConfig` is
+  read inside its own file (`AnthropicModels.swift:1270`), which the own-file exclusion drops — so the scan both
+  cries wolf and stays silent, on the same rule. `suffix` false-cleans because `String.suffix` is everywhere in `Sources`
+  (`CompositeSampler.swift:263` and friends at that commit), and `echo` false-cleans because it really *was* read
+  there (`CompletionsHandler.swift:566` `let wantsEcho = request.echo`): the read fed nothing, which is the actual
+  defect class, and "a member access exists" cannot see a read that goes nowhere. So the scan is blind to the shape
+  the real bug had and invents a clean for a stdlib name — a green from it means less than the six exact-value
+  assertions that already exist. The axis has two homes and both are stronger than the scan: the live instrument
+  that found it (byte-identical response bodies against one `serve`, measured 10-31, recorded at
+  `CompletionRequest.unkeptPromise`), `CompletionsEndpointTests.unkeptPromiseNamesTheField` (each refused wire name
+  asserted, plus the clean-defaults arm that must stay silent) and probe 48 `completions-promise-honesty`. Third
+  home, weaker instrument: declined.
+
 - **"A warm re-send of an identical anonymous conversation bills the server's own previous turn". Closed 11-26, measured on both reachable stateless paths at HEAD.** Measured 11-10 against a live serve: three `/v1/messages` re-fires of ONE stateless conversation read cold `input=899, cache_read=0` then warm `input=59, cache_read=908` and `cache_read=970` — the whole (`input + cache_read`) grew per re-send against an 899-token render, the std lane's `:anon:` slot reading a re-send as a continuation so its own previous answer's KV rode into the next request's account. The shape is gone: re-fired 11-26 at HEAD, three identical tool-traffic fires (probe 07 warm-trap arm) bill the same `whole=909`, `cache_read=0`; three identical no-tools fires read `input=689`, `cache_read=0`. Two mechanisms, one per lane: a tool/media turn is refused at the pool's release site (`SessionPool.swift:1083`, "the prompt the ledger cannot describe") so it never enters the cache, and a no-tools turn routes through the reasoning path, which "holds nothing between turns" (its `KV residency` reads `not_observed` by construction, the fact probe 19 already pins). Both paths measured here; the only lane that still pools is a real GUI continuation, where re-sending the answer as history is correct. The `:anon:`-sharing owner question this row carried is not load-bearing for the defect: neither anonymous lane pools. Trap: probe 07 §"warm re-send", green 16/16 11-26 (gemma-4-e2b-it-4bit); a regressed discard reads a suffix input beside a grown cache_read and the three fires stop agreeing.
 
 - **The root's comment rule contradicted the tree's dated evidence anchors (11-24, owner routed the call into the maintainer round, root line edited).** The root line said a comment carries "no dates and no bug history, that is the commit message", while 416 `Sources/` comment lines deliberately carry a `measured <date>` or `read at reference HEAD <date>` anchor, whose point is that the quoted number was re-checkable at a named point (invariant 1). The whole-repo sweep 11-23 declined the bulk strip the old wording implied and recorded the contradiction; the resolution edited the rule, not the evidence: root § How we work now forbids bug narrative only and names the anchor as staying. Behaviour verdict for the injected layer: a session obeying the new line will not strip the anchors, and the ≤3-lines and no-narrative halves keep their force; the no-comments phase kept every anchor and cut only `ThinkTagParser.promptEndsInsideReasoning`'s constraint comment, which the compiler enforces.
