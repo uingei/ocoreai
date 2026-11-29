@@ -181,6 +181,59 @@ hold them, because a second home for a decision is the thing this corpus keeps c
   diff. Ours had decided nothing; it splices now (`FileTools.Endings`, `LineEndingFidelityTests`;
   the incident and its pre-fix quotes: CHANGELOG 11-10).
 
+## How much scaffold a loop needs. Two lineages, one measured split (read 11-29)
+
+Re-derive (three reads, no instrument yet; § Why not an axis says why not):
+
+```
+sed -n '19,24p'   ~/references/SWE-agent/README.md
+sed -n '38,50p'   ~/references/mini-swe-agent/README.md
+sed -n '88,158p'  ~/references/mini-swe-agent/src/minisweagent/agents/default.py
+```
+
+- **The tree that invented the interface retired it.** `SWE-agent/README.md:19-24` sends its own readers to
+  mini-swe-agent: it "matches the performance of SWE-agent, while being much simpler", and
+  `mini-swe-agent/README.md:38-39` states the cause in the same team's words — in 2024 they "placed a lot of
+  emphasis on tools and special interfaces for the agent", and one year later, with a stronger model, "a lot of
+  this is not needed at all to build a useful agent". The retired half is the ACI half: mini ships **no tool
+  except bash and does not use the model's tool-calling interface at all** (`README.md:42`), keeps a
+  **completely linear history** where the trajectory *is* the message list (`:45`, and `add_messages` is a bare
+  `extend`, `agents/default.py:69-72`), and runs each action as an independent process rather than a stateful
+  shell (`README.md:48-50`, `:75`).
+- **What the surviving loop actually is** (`agents/default.py`, all lines read 11-29): `step()` is
+  `execute_actions(query())` (`:126-128`) and nothing else; the `while True` exits **only** when the last message
+  carries `role == "exit"` (`:122-123`); every exit is a *named* status the judge reads off the trajectory —
+  `LimitsExceeded` on step or cost limit, `TimeExceeded` on wall clock (both checked **before** the call,
+  `:132-147`), `RepeatedFormatError` after N consecutive parse failures (`:104-112`), and an uncaught exception
+  that is logged as an exit *and* re-raised (`:117-119`). The trajectory is written to disk in `finally`, after
+  every step, not at the end (`:120-121`), and the rendered prompt is handed the live budget it is spending —
+  `n_model_calls`, `model_cost`, `elapsed_seconds` are template variables (`:52-64`).
+- **The four mechanisms worth taking are not the interesting ones.** Named exit status, per-step persistence,
+  limits checked before spend, budget numbers inside the prompt: no architecture, no dependencies, and three of
+  the four are what an eval harness and a debugging human read first. Whether each already exists here was not
+  read at this writing, so this bullet claims nothing about us; it names what the next pass owes a read per
+  mechanism (`finish_reason` covers part of the first on the wire, not the trajectory).
+- **Not consensus, and the shape of the disagreement.** SWE-agent and mini are one Princeton/Stanford lineage
+  (`README.md:19`, `:31`), so two agreements here are one lineage agreeing with itself: precedent, not the field.
+  The interactive-CLI lineage went the other way and is at least as influential — `codex` carries an approval,
+  elicitation, collaboration-mode, sandbox-level and dynamic-tool protocol on its client/agent queue
+  (`codex-rs/protocol/src/protocol.rs:1-40`, read at its import surface only, so this states what that protocol
+  *names*, not how each piece behaves). The split is over who pays for scaffold: an interactive CLI buys UX with
+  tokens a subscription absorbs, and a local host with fixed RAM and a slow prefill pays in seconds and KV.
+- **What this decides for us.** Our own scoreboard measured the same curve from the inside: 40 tools handed to
+  the turn instead of 6 cost −18.8 pp, and a 21.5 KB `AGENTS.md` injection cost −22.2 pp with a −19.7 pp
+  replicate (`long-horizon-goal.md` § The ladder 5). The field reading adds nothing to that number and removes a
+  suspicion from it: the loss is not an artefact of our board, it is the finding the lineage that built the
+  tool-interface school ended on. So registration stays capped and the open item that says
+  "the tool surface is ungated against the loaded model" (`open-items.md`) moves up on the strength of both
+  measures, not on the strength of this prose.
+- **Why not an axis.** This file's own ACP record (`AXES`, the `speaks ACP` comment) is three failed shape
+  patterns that all *printed plausible counts*, and the fix was to score on something a reader can check by
+  name. "Minimal scaffold" is an absence-of-machinery claim, which is the least grep-decidable thing in this
+  corpus: a pattern for it would match a comment or a config key and score the trees that grew the machinery as
+  clean. It stays a dated read with three commands until someone can state a pattern whose false positive they
+  have actually looked at.
+
 ## The harness side is already built, on their side
 
 Re-derive: the axis `wires a third-party coding agent to itself (code)`, serve segment (its in-segment list is
