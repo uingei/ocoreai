@@ -99,6 +99,11 @@ enum V1EndpointCatalog {
             method: "POST", path: "/v1/steer",
             note: "Mid-turn steer: tool boundary of the live turn, else head of the next"),
         RouteSpec(
+            method: "POST", path: "/v1/responses",
+            note:
+                "Responses face (typed output items, caller-executed function tools; non-stream today, and `stream` / `store` / `background` / `previous_response_id` refused by name)"
+        ),
+        RouteSpec(
             method: "POST", path: "/v1/chat/completions",
             note:
                 "Chat completion (stream + non-stream, tools, structured output; audio_url is heard to text or refused, never dropped)"

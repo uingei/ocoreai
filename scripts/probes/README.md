@@ -599,6 +599,30 @@ Fails when: a numeric JSON-RPC id is refused or echoed as a string, `tools/list`
     refused instead of negotiated, the bridge opens a socket, EOF stops exiting 0, a refusal goes
     silent, a re-opened session cannot see its stored tool call, or a completed real-lane turn
     answers `cancelled`.
+- `63-responses-face.sh` — does `/v1/responses` answer the contract it publishes, and refuse the rest by name?
+    Weight-free (scripted lane, probe 37's tier: the refusals fire before scheduling, so the whole
+    verdict costs no Metal and no download). Green 12-01: **29 passed, 0 failed, 5 measured** on one
+    live server — `engineBackend: scripted` asserted first, `/v1/responses` present in
+    `/v1/capabilities` `endpoints[]` (agents are a channel they cannot find), the two-key body
+    answered 200 rather than 404, and the turn shaped value by value: `object=response`,
+    `status=completed`, `output_text` byte-equal to the script's text, output items
+    `reasoning,message,function_call` in that order, the `function_call` item carrying the `call_id`
+    its result must return on, and `usage` 7/12/19 — the declared counts, adding up. A paired
+    `function_call` + `function_call_output` replay is accepted as a history (that loop is the
+    contract: the caller runs the tool). Fourteen refusals each answer 400 with the caller's own
+    field in `error.param` and a remedy in the message: `store`, `background`, `stream`,
+    `previous_response_id`, `prompt`, `include`, `tools[].type`, `text.format.type`,
+    `input[].encrypted_content`, `input[].type` (×3: an `item_reference`, a `compaction`, a replayed
+    hosted call), `input[].call_id`, `max_output_tokens`, `temperature` — the last one proving the
+    numeric gate blames the Responses spelling and not chat's `max_tokens`. §6 asserts
+    `GET /v1/responses/{id}` is **404** and says why in its own PASS line: nothing is stored, so the
+    assertion goes red the day a store lands, which is the point of writing it. §7 re-runs the
+    minimal turn after all fourteen refusals (the probe-09 rule: a refusal must not take the server).
+    Fails when: the route 404s or leaves `endpoints[]`, an item loses its type/order/`call_id`,
+    `usage` publishes an estimate or a total that does not add, a paired replay is refused, a refusal
+    arrives without its field name or without an exit, the stored-state family starts answering
+    while `store:true` is still refused, or a refused request stops the next one.
+
 - `_lib.sh` — shared harness
 Fails when: —
 

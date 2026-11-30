@@ -543,6 +543,29 @@ func buildRouter(
         )
     }
 
+    // MARK: OpenAI Responses API
+
+    /// `POST /v1/responses`. The door to the Codex class of clients: 16 of the 21
+    /// client/server trees in `~/references` speak it and codex parses only this dialect.
+    /// One synchronous turn today; `stream:true` and every server-held-state field are
+    /// refused by name with the exits that exist (`ResponsesWire`).
+    routes.post("/v1/responses") { request, context in
+        let responsesRequest = try await request.decode(
+            as: ResponsesRequest.self, context: context)
+        return try await responsesHandler(
+            request: responsesRequest,
+            enginePool: enginePool,
+            scheduler: scheduler,
+            metrics: metrics,
+            sessionCompressor: sessionCompressor,
+            semanticSearch: semanticSearch,
+            messageBuilder: messageBuilder,
+            logger: logger,
+            toolsSurfaceEnforced: SettingsStore.shared.toolsSurfaceEnforce,
+            memoryRecallEnabled: SettingsStore.shared.memoryRecallEnabled,
+        )
+    }
+
     /// `POST /v1/messages/count_tokens`. Anthropic's context-budget pre-flight.
     ///
     /// Anthropic SDKs call this before sending a conversation. Live 10-13 it
