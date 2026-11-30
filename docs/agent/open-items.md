@@ -741,6 +741,13 @@ the area guide, with its gate. Per-item evidence is in `CHANGELOG.md` (grep the 
   unkeyed in the pool, so a refused family could route on another family's drafter. Keying is
   compile-enforced; the wire proof wants two checkpoints live. Owner call.
 
+- **Whether to clamp an inherited context window to what this machine can hold** (Engine/, Scheduler/). Declaring
+  a 131 072-token model arms compaction and the 400 wall at that size; `Scheduler/` budgets admissions in MB and
+  never sizes the window, so no memory-based clamp exists today. The resolution is human-visible and adjustable
+  (Params sheet, watermark); the sizing policy on top is the open half. That number is deliberately not invented
+  in `ContextWindowPolicy`. Owner call (reserved in CHANGELOG 10-12, 有效上下文窗口; moved out of the file header
+  into this ledger 11-30).
+
 - **Memory read is now consented, not ambient. Adjudicated and shipped 11-30** (SQLite/, Handlers/).
   The asymmetry this closes: writes into `memory_events` are consented per request (`self_correction:true`),
   while the read side had no seat at all — every turn of every caller carried recalled text through two

@@ -2,84 +2,26 @@
 // Licensed under MIT.
 /// DegenerateMarginProbe.swift. Measure *why* a collapsed turn answers EOS.
 ///
-/// ### The question this exists to answer
-/// `DegenerateTurn` detects the shape (1 token + `.eos` under a budget that asked for more) but
-/// cannot say what the model was choosing between. Two survivors remain after seven
-/// single-variable experiments and two dead mechanism stories (`scripts/probes/30-repeated-prompt
-/// -delivery.sh` carries that record):
-///   • a near-tie at slot 2 between EOS and the next candidate, resolved by numerics that are
-///     fixed per process. Expected margin of order 1e-2…1e-1;
-///   • the delivered input differs from what the accounting claims. Expected margin ≥ 5.
-/// Those two are separated by **one number**: the log-probability margin between the chosen EOS
-/// and the best non-EOS candidate at the step where the collapse happened.
+/// `DegenerateTurn` detects the shape (1 token + `.eos` under a budget that asked for more);
+/// this probes the log-probability margin between the chosen EOS and the best non-EOS candidate
+/// at the collapse step. The measurement record — regimes, corrections, retractions — lives in
+/// `CHANGELOG.md` (arm E, 10-23) and the dead mechanism stories in probe 30; quote from there.
 ///
-/// ### Why it cannot ride the chat face
-/// `ChatSession` contains zero references to `logProbabilities` or `LogProbabilityTokenLoopHandler`
-/// (verified against the built checkout at the pinned revision), and `.probability` events exist
-/// only on `LogProbabilityTokenLoopHandler` (`LogProbabilityTokenLoopHandler.swift:9`). Assigning
-/// `chatSession.generateParameters.logProbabilities` would therefore be a silent no-op. Exactly
-/// the class AGENTS.md forbids (a knob that is accepted but never reaches the engine; a
-/// substitution must be detectable at runtime). So this probe re-enters upstream's own
-/// observability seam instead: `TokenIterator` + `generateLoopTask` wrapped in
-/// `LogProbabilityTokenLoopHandler`, per `Documentation.docc/generation-observability.md`.
+/// It cannot ride the chat face: `ChatSession` has no `logProbabilities` path at the pinned
+/// revision, so that knob would be a silent no-op. It re-enters upstream's observability seam
+/// instead — `TokenIterator` + `generateLoopTask` inside `LogProbabilityTokenLoopHandler`, with
+/// `includeStopToken: true` (the terminating step is otherwise structurally invisible).
 ///
-/// ### Fidelity, and how a wrong reconstruction announces itself
-/// The prompt is assembled the way `ChatSession` assembles it, `UserInput(chat:)` through
-/// `ModelContainer.prepare(input:)`, with instructions on the leading `.system` message, and the
-/// probe reports `fidelity` by comparing *its own* `promptTokenCount` against the number the
-/// failed turn recorded. A reconstruction that silently dropped the injected instructions would
-/// report `fidelity=UNVERIFIED`, and its margins must then be read as nothing.
-///
-/// ### What the reconstruction carries, stated as a set (corrected 10-23)
-/// `instructions` + `role/content` messages + `tools`. The third member is new: until 10-23 this
-/// probe called `UserInput(prompt:processing:additionalContext:)` with **no `tools:`**, so on a
-/// turn that declared tools it re-prepared a conversation the live turn never fed, and its
-/// `promptHash` covered no schema byte at all while the log line still read like a verdict on the
-/// request. Every "identical prompt bytes" reading taken from a *tool* turn before this paragraph
-/// was written is void: the hash could not see the difference it claimed to have ruled out
-/// (AGENTS.md invariant 2. The surface never claims more than the engine delivered). The probe now
-/// carries the same `[ToolSpec]` the std path handed `ChatSession.tools`
-/// (`EngineInference.swift:3281`) and prints `toolsCarried=N` on its line, so a reader can tell a
-/// schema-carrying hash from a blind one. Media stays out of scope: `hasMedia` skips the turn
-/// rather than half-reconstruct it.
-///
-/// ### Cost and default
-/// One extra short generation, gated by the caller: by default it fires only on a turn already
-/// judged degenerate (`OCOREAI_MARGIN_PROBE=1`), so healthy turns pay nothing.
-/// `OCOREAI_MARGIN_PROBE=all` widens that gate to every turn on the standard path, which is the
-/// only way to read a margin *against* an outcome. Collapse-only mode has no healthy comparison
-/// in the same build, so it can never test "small margin ⇒ collapse".
-///
-/// ### What arm E measured (10-23, 12 cold boots, one content, greedy, `all` mode)
-/// Identical prompt bytes landed in **four discrete step-1 logprob regimes**, and the outcome
-/// tracked the regime with zero overlap: collapsed turns sat at lp −0.0111 / −0.0094 (margin
-/// 5.5677 / 5.8204), healthy turns at −0.0278 / −0.0222 (margin 4.4361 / 4.6290). So the
-/// collapse is preceded by *more* certainty at the first sampled token, not by a near-tie, and
-/// a margin width cannot be the mechanism, since the collapsed margins are the wider ones.
-/// "Collapsed turns record no step 2" was an artifact of *this* instrument, not a fact about the
-/// model, and is corrected here (10-23, 95 probe turns): upstream routes a terminating stop token
-/// through `onStopToken` only when the handler asks for it, and hands that step its log
-/// probabilities only when `includeStopToken` is true. Both default to false, so the step that
-/// ends the turn was structurally invisible to a probe that left them at default. The probe now
-/// passes `includeStopToken: true`, and that is what makes the discriminating step readable: at
-/// step 2 a healthy turn takes `'\n'` at lp −0.5905 over `'<turn|>'` (this model's EOS) at
-/// −0.808, a margin of **0.2172 nats**. The collapse therefore sits on a near-tie at the
-/// newline/turn-end boundary, and this probe is the instrument that can read the losing side of it.
-/// Retracted by this run: a previously recorded "0.0466 nats at slot 2" does not appear in any
-/// of these reconstructions (step-2 margin here is 0.2172–0.8533), so it was a one-off reading
-/// of one reconstruction and must not be quoted as the margin at the collapse. Reconstruction
-/// still ≠ live turn. It re-prepares without the session's KV, which is why the regime, not
-/// any single margin, is the number worth chasing.
-///
-/// ### What `firstTokenMs` is not, and what the collapse therefore is not
-/// `firstTokenMs` is stamped at the first output chunk (`EngineInference.swift:4635`), and on the
-/// standard non-stream path that chunk arrives when the generation completes: a healthy turn
-/// reported `firstTokenMs=4671.26` against `overallMs=4672.66` for 200 tokens, and 200 tokens do
-/// not decode in 1.4 ms. So `firstTokenMs` on this path is whole-turn latency, and the
-/// "healthy 4.7–7.5 s vs collapsed 0.12–0.22 s" split carries no independent signal. It is 200
-/// tokens against 1. Two points at the same 713-token prompt put the fixed cost at ≈124–176 ms
-/// and decode at ≈44 tok/s, which kills the prefill story in both directions: a collapsed turn
-/// pays what a prefill plus one token costs, exactly like a healthy one.
+/// Contract:
+/// - Re-prepares the prompt the way `ChatSession` does — instructions on the leading `.system`
+///   message, plus the same `[ToolSpec]`s the failed turn carried — and checks `fidelity` against
+///   the turn's own `promptTokenCount`. `fidelity=UNVERIFIED` ⇒ its margins read as nothing.
+/// - Prints `toolsCarried=N` so a schema-carrying `promptHash` is tellable from a blind one.
+///   Media-bearing turns are skipped, not half-reconstructed.
+/// - `OCOREAI_MARGIN_PROBE=1` fires it on already-degenerate turns; `all` fires it every std
+///   turn, the only mode that can read a margin against a healthy outcome.
+/// - Reconstruction ≠ live turn: no session KV, so the step-1 *regime* across boots is the
+///   number worth chasing, never one margin.
 
 import Foundation
 import Logging

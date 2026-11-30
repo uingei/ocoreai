@@ -4,21 +4,12 @@
 //! when no tokenizer is loaded.
 //!
 //! ### Why one home
-//! Measured 10-21 (`git grep` at `5c13f6a`): **17** sites in **9** files answered it with
-//! **three** formulas. The CJK-aware byte rule was copy-pasted five times (`ChatHandler`,
-//! `AnthropicMessagesHandler`, `CompletionsHandler`, `EngineInference`,
-//! `ConversationCompaction`); plain "length / 4" ran eleven times, `utf8.count / 4` in
-//! `SchedulerActor`, which decides whether a request is admitted, and ten perception-budget
-//! sites in `PerceptionEngine`/`PerceptionContext` dividing *characters* by 4; and
-//! `utf16/3` once, in the GUI's `ChatState`. The number the composer's context meter shows.
-//! Same text, different answers depending on which circuit asked, and those numbers are what
-//! clients budget on (`/v1/count-tokens` publishes this heuristic), what admission spends, and
-//! what history compaction prunes against.
-//!
-//! The `utf16/3` variant was the dangerous one: its own doc comment called itself CJK-aware
-//! while counting one UTF-16 unit per CJK character, so "你好世界" read as **1** token on the
-//! composer's context meter where this rule says **4**. Under-reporting is the direction that
-//! hurts. It tells a user there is room in the window when there is not.
+//! Measured 10-21 (`git grep` at `5c13f6a`): **17** sites in **9** files with **three**
+//! formulas — same text, different answers depending on which circuit asked, while clients
+//! budget on the published one (`/v1/count-tokens`), admission spends it, compaction prunes
+//! against it. The `utf16/3` variant was the dangerous one: it called itself CJK-aware while
+//! reading "你好世界" as **1** token where this rule says **4** — under-reporting tells a user
+//! there is room when there is not. Full per-site inventory: CHANGELOG 10-21.
 //!
 //! ### The rule
 //! CJK-heavy text (average > 1.5 UTF-8 bytes per character) divides bytes by 3, otherwise

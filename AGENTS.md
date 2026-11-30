@@ -17,8 +17,11 @@
   with two homes drifts through one.
 - The same ruling retires the old default "one-pass in this thread, no sub-agent": delegates run as
   `poteto-agent`s under pstack's routing, and the owner still reviews every commit.
-- Replies, commits and prose follow pstack's unslop / technical-writing; a comment says the *why*
-  the code cannot, ≤3 lines, no bug narrative (that is the commit message). A `measured <date>` or
+- Replies, commits and prose follow pstack's unslop / technical-writing; an inline comment says the
+  *why* the code cannot, ≤3 lines, no bug narrative (that is the commit message) — upstream's own bar
+  (mlx-swift-lm `CLAUDE.md`, re-read at its checkout 11-30). A `///` contract/reference (invariant,
+  wire/algorithm shape, thread duties) may run long as upstream's do; investigation narrative lives
+  only in CHANGELOG/open-items, never in a file header (ruled 11-30). A `measured <date>` or
   `read at reference HEAD <date>` anchor stays: the date marks where its quote can be re-checked
   (invariant 1, ruled over the sweep's count 11-24).
 - What pstack cannot own and this file must: the two invariants, the repo rules below, and every
