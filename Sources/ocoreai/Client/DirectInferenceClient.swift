@@ -300,6 +300,8 @@ extension DirectInferenceClient {
             userSystemPrompt: request.systemPrompt,
             tools: request.tools,
             sessionId: request.sessionId ?? _sessionlessKey,
+            // Fast Path is the same operator's setting as the wire lanes: one seat, both faces.
+            memoryRecallEnabled: SettingsStore.shared.memoryRecallEnabled,
         )
         let fullMessages = try await messageBuilder.buildMessages(context: context)
 
@@ -693,6 +695,8 @@ extension DirectInferenceClient {
             userSystemPrompt: request.systemPrompt,
             tools: request.tools,
             sessionId: request.sessionId ?? _sessionlessKey,
+            // Fast Path is the same operator's setting as the wire lanes: one seat, both faces.
+            memoryRecallEnabled: SettingsStore.shared.memoryRecallEnabled,
         )
         let fullMessages = try await messageBuilder.buildMessages(context: context)
 

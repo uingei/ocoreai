@@ -71,7 +71,10 @@ actor SummarizerActor {
             ],
             userSystemPrompt: nil,
             tools: nil,
-            sessionId: "summarizer"
+            sessionId: "summarizer",
+            // `memoryRecallEnabled` stays at its default false BY CONSTRUCTION: a background
+            // summary turn carries no user consent, so it must not widen the recall's reach
+            // beyond the lanes that hold the operator's setting.
         )
         let fullMessages = try await messageBuilder.buildMessages(context: context)
 

@@ -539,6 +539,7 @@ func buildRouter(
             messageBuilder: messageBuilder,
             logger: logger,
             toolsSurfaceEnforced: SettingsStore.shared.toolsSurfaceEnforce,
+            memoryRecallEnabled: SettingsStore.shared.memoryRecallEnabled,
         )
     }
 
@@ -574,8 +575,12 @@ func buildRouter(
         // rather than refusing (`rapid_mlx/routes/anthropic.py`; its
         // `tests/test_anthropic_count_tokens_mllm_parity.py` posts no max_tokens and asserts
         // 200). The counting half is a different contract from the generation half.
+        // Same consent as the `/v1/messages` turn this body would make: a count that ignored
+        // the flag would under-report a recall-consented server's real prompt by the memory
+        // section, breaking the parity this endpoint's contract is built on.
         let messages = try await buildAnthropicMessageList(
-            request: countRequest, messageBuilder: messageBuilder)
+            request: countRequest, messageBuilder: messageBuilder,
+            memoryRecallEnabled: SettingsStore.shared.memoryRecallEnabled)
         guard messages.contains(where: { !$0.textContent().isEmpty }) else {
             throw AppError.invalidRequest(
                 "Nothing to count: `messages`/`system` carry no text "
@@ -680,6 +685,7 @@ func buildRouter(
             messageBuilder: messageBuilder,
             logger: logger,
             toolsSurfaceEnforced: SettingsStore.shared.toolsSurfaceEnforce,
+            memoryRecallEnabled: SettingsStore.shared.memoryRecallEnabled,
         )
     }
 
@@ -752,6 +758,7 @@ func buildRouter(
             messageBuilder: messageBuilder,
             logger: logger,
             toolsSurfaceEnforced: SettingsStore.shared.toolsSurfaceEnforce,
+            memoryRecallEnabled: SettingsStore.shared.memoryRecallEnabled,
         )
     }
 

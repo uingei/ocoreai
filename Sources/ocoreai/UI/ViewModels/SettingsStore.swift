@@ -200,6 +200,16 @@ final class SettingsStore {
         set { defaults.set(newValue, forKey: Key.midTurnSteerEnabled.rawValue) }
     }
 
+    /// Memory-recall injection opt-in (**default false**). Until 11-30 recall ran on every
+    /// turn with no seat: writes are consented per request (`self_correction:true`), reads were
+    /// not. Measured on this host the table held 0 recallable rows, so the off default matches
+    /// the measured reality; ON re-arms both injection faces (`MessageBuilder` Phase 2 and the
+    /// wire lane's recalled-context message). Open-items § memory carries the disclosure note.
+    var memoryRecallEnabled: Bool {
+        get { defaults.bool(forKey: Key.memoryRecallEnabled.rawValue) }
+        set { defaults.set(newValue, forKey: Key.memoryRecallEnabled.rawValue) }
+    }
+
     /// Enforcement of the measured tool-surface negative (default **false**): ON refuses a
     /// declaring /v1 request against a `prose_only` model. Flip needs the owner's call
     /// (open-items § tool-surface). See `ToolCallWire.surfaceRefusal`.
@@ -690,6 +700,9 @@ final class SettingsStore {
 
         // tool-surface 拒绝（ToolCallWire.surfaceRefusal opt-in，默认 false）
         case toolsSurfaceEnforce = "settings.toolsSurface.enforce"
+
+        // memory 召回注入（默认 false；读侧 consent 的门，写侧仍由 self_correction 逐请求同意）
+        case memoryRecallEnabled = "settings.memory.recall.enabled"
 
         // App
         case appLocale = "settings.app.locale"

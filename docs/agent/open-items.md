@@ -741,7 +741,22 @@ the area guide, with its gate. Per-item evidence is in `CHANGELOG.md` (grep the 
   unkeyed in the pool, so a refused family could route on another family's drafter. Keying is
   compile-enforced; the wire proof wants two checkpoints live. Owner call.
 
-- **Memory is read by every request, written only behind `self_correction`** (SQLite/), `ChatHandler.swift:944` reads, `addMemory` writes. Owner call: publish the flag, or gate the recall.
+- **Memory read is now consented, not ambient. Adjudicated and shipped 11-30** (SQLite/, Handlers/).
+  The asymmetry this closes: writes into `memory_events` are consented per request (`self_correction:true`),
+  while the read side had no seat at all — every turn of every caller carried recalled text through two
+  injection faces (`MessageBuilder` phase 2's `## Recalled Memory`, `ChatHandler`'s P1-5 system row).
+  Shipped one opt-in flag, `settings.memory.recall.enabled`, default **OFF** — the continuation of measured
+  reality (this host's DB held 0 recallable rows, read 11-30), not a behavior change for anyone today.
+  It gates both faces at both HTTP lanes, the GUI Fast Path (`DirectInferenceClient`) and the
+  `/v1/messages/count_tokens` pre-flight (same flag there ⇒ the count stays the count of what the turn
+  actually pays). `SummarizerActor` stays false BY CONSTRUCTION: a background summary turn carries no
+  consent. Injecting is now logged (`ocoreai.message-builder.memory`), so a live serve answers "did this
+  prompt carry memory" by grep, not inference. Disclosed while open-by-choice: turning ON re-arms both
+  faces; the P1-5 face stays non-stream-only (the stream lane never injected it, symmetry not added
+  this round). Gates: `MemoryRecallConsentTests` — seeded 0.9-confidence row, consent absent (omitted
+  field and explicit false) injects nothing, consent present injects the marker on both faces, the knob's
+  raw string and default-OFF pinned in a scratch suite, plus two pinned scans (5 `MessageBuilderContext`
+  construction sites, each named at the flag; the P1-5 call sits inside `if memoryRecallEnabled`).
 
 - **Loaded-host reds rotate cast; wall-clock is one class, the anchor another** (Tests/). Magnitudes
   11-02(106), 11-03(3). ① wall-clock bounds bet on the ~618-suite cooperative pool;

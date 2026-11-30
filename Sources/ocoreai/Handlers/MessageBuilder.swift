@@ -7,7 +7,7 @@
 ///
 /// ### Responsibilities:
 /// 1. Inject system prompt from SystemPromptBuilder
-/// 2. Recall permanent memory from SessionCompressor
+/// 2. Recall permanent memory from SessionCompressor (consented per context, off by default)
 /// 3. Inject tool definitions as markdown
 /// 4. Inject adaptive reasoning scaffold (三思而后行)
 ///
@@ -20,6 +20,10 @@
 
 import Foundation
 import Logging
+
+/// Names a memory injection in the serve log, so "did this turn's prompt carry recalled
+/// memory" is answerable from a live log line rather than by inference from the builder's code.
+private let memoryBuilderLogger = Logger(label: "ocoreai.message-builder.memory")
 
 // MARK: - Message Builder Context
 
@@ -40,6 +44,13 @@ struct MessageBuilderContext {
 
     /// Session identifier (for memory + complexity tracking)
     let sessionId: String
+
+    /// Consent for Phase 2's permanent-memory recall, threaded from the lane that owns the
+    /// user's setting (`SettingsStore.memoryRecallEnabled`). Default **false**: writes into
+    /// `memory_events` are consented per request (`self_correction:true`), and until 11-30 the
+    /// read side rode every turn of every caller with no seat at all. A summarizer or any lane
+    /// that does not carry the consent gets no injection by construction.
+    var memoryRecallEnabled: Bool = false
 }
 
 // MARK: - Instruction-role extraction
@@ -201,24 +212,31 @@ actor MessageBuilder {
         let builtSystemPrompt = await systemPromptBuilder.buildSystemPrompt(
             hasTools: hasToolsThisTurn)
 
-        // Phase 2: Recall permanent memory (non-fatal)
+        // Phase 2: Recall permanent memory (non-fatal). The read is consented, not ambient:
+        // consent lives on the context (`MessageBuilderContext.memoryRecallEnabled`), never on
+        // an unread environment read here. Log on injection so a live serve can be grepped for
+        // whether the prompt a model saw carried memory text (probe precedent: log-line arms).
         var memoryContext = ""
-        do {
-            let recalled = try await sessionCompressor.recallPermanentMemory(limit: 10)
-            if !recalled.isEmpty {
-                let summaries = recalled.map {
-                    "**[\($0.memoryType.rawValue)]** \($0.cause) → \($0.result)"
-                }.joined(separator: "\n")
-                memoryContext = """
+        if context.memoryRecallEnabled {
+            do {
+                let recalled = try await sessionCompressor.recallPermanentMemory(limit: 10)
+                if !recalled.isEmpty {
+                    let summaries = recalled.map {
+                        "**[\($0.memoryType.rawValue)]** \($0.cause) → \($0.result)"
+                    }.joined(separator: "\n")
+                    memoryContext = """
 
-                    ## Recalled Memory
-                    The following structured knowledge from past sessions is relevant:
+                        ## Recalled Memory
+                        The following structured knowledge from past sessions is relevant:
 
-                    \(summaries)
-                    """
+                        \(summaries)
+                        """
+                    memoryBuilderLogger.info(
+                        "memory: injected \(recalled.count) recalled events into the system prompt")
+                }
+            } catch {
+                // Memory recall failure is non-fatal. Proceed without it
             }
-        } catch {
-            // Memory recall failure is non-fatal. Proceed without it
         }
 
         // Phase 3: Compose final system prompt (priority: user > workspace/project
