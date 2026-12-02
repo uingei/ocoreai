@@ -319,7 +319,7 @@ if [ "${guided_after:-0}" -le "${guided_before:-0}" ]; then
 fi
 g_diff=$(( g_gd - g_std )); [ "$g_diff" -lt 0 ] && g_diff=$(( -g_diff ))
 if [ "$g_diff" -le 16 ]; then
-  probe_ok "guided lane bills the tool exchange like ChatSession (guided $g_gd vs std $g_std, |delta| $g_diff) — the grammar prompt carries the exchange and `usage` says so"
+  probe_ok "guided lane bills the tool exchange like ChatSession (guided $g_gd vs std $g_std, |delta| $g_diff) — the grammar prompt carries the exchange and 'usage' says so"
 else
   probe_fail "guided $g_gd vs std $g_std — the guided lane is back to flattening tool history (pre-fix shape: 892 vs 2 781)"
 fi

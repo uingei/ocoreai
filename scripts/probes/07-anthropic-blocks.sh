@@ -380,7 +380,7 @@ if [ "${W1_STATUS:-}" != 200 ]; then
 elif [ "${W2_STATUS:-}" != 200 ] || [ "${W3_STATUS:-}" != 200 ]; then
   bad "a warm-trap re-send did not answer 200 (fire 2 HTTP ${W2_STATUS:-none}, fire 3 HTTP ${W3_STATUS:-none}) — a replayed anonymous conversation must stay answerable"
 elif [ "$W2_WHOLE" != "$W1_WHOLE" ] || [ "$W3_WHOLE" != "$W1_WHOLE" ]; then
-  bad "warm-trap whole tokens moved across identical re-fires ($W1_WHOLE → $W2_WHOLE → $W3_WHOLE): a fire is billed more than it renders — the 11-10 shape (the pool billing its own previous answer). The server log's `StdTurn … upstreamCached=` and `Not pooling session` lines name which premise broke."
+  bad "warm-trap whole tokens moved across identical re-fires ($W1_WHOLE → $W2_WHOLE → $W3_WHOLE): a fire is billed more than it renders — the 11-10 shape (the pool billing its own previous answer). The server log's 'StdTurn … upstreamCached=' and 'Not pooling session' lines name which premise broke."
 else
   ok "warm re-send: three identical fires bill the same whole $W1_WHOLE — the replay pays its own render, none of the server's history"
 fi
