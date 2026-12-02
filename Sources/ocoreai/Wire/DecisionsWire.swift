@@ -6,7 +6,7 @@
 /// The axis exists twice. `POST /v1/decisions` answers typed choice / score / yes-no questions
 /// by scoring single-token answer labels at the answer position and needs **no special
 /// checkpoint**. Any generation model with a chat template can answer
-/// (`sglang/docs/docs/supported-models/decision_models.mdx:5`), which is our
+/// (`sglang/docs/docs/supported-models/decision_models.mdx:3-6`), which is our
 /// situation exactly: open checkpoints on MLX. `POST /v1/systemone` is diffusion-native and needs
 /// a served canvas plus a diffusion checkpoint
 /// (`vllm/examples/features/structured_diffusion/README.md:10-13,47`); our registry
@@ -16,12 +16,15 @@
 /// ### What consistency is pinned to
 /// Field names, defaults, bounds, the non-blank rule, the option-name rule and the refuse-unknown-
 /// fields-by-name rule all mirror sglang's models at
-/// `sglang/python/sglang/srt/entrypoints/openai/protocol.py:1554-1700`, routed at
-/// `http_server.py:2048`; each rule below cites its line. The **status** is part of the contract:
+/// `sglang/python/sglang/srt/entrypoints/openai/protocol.py:1697-1821`, routed at
+/// `http_server.py:2079-2085`; each rule below cites its line, every number re-grepped at the
+/// current sglang checkout (read 12-02 — the window had already drifted once under the old
+/// numbers, and a cite nobody re-greps is a claim rotting in place). The **status** is part of
+/// the contract:
 /// sglang overrides FastAPI's default 422 to 400 on this route and keeps 422 only for
-/// `/v1/systemone` (`http_server.py:636-660`), so a schema failure here is a 400 and never a 500.
+/// `/v1/systemone` (`http_server.py:658-695`), so a schema failure here is a 400 and never a 500.
 /// Reason *wording* is ours. Pydantic's text carries Python internals, and sglang scrubs the
-/// same class of leak on `/v1/messages` for exactly that reason (`http_server.py:637-639`).
+/// same class of leak on `/v1/messages` for exactly that reason (`http_server.py:662-664,670-674`).
 ///
 /// ### What is deliberately absent
 /// Response DTOs. A probability requires logits published at the answer position, and only the
@@ -38,7 +41,7 @@ import Foundation
 
 /// A JSON value, held structurally so a blank check and an unknown-key refusal see what the
 /// client actually sent. sglang types a decision string as `str | dict | list`
-/// (`protocol.py:1583`) and treats an empty container as blank (`:1554-1555`), so this is a tree
+/// (`protocol.py:1725-1726`) and treats an empty container as blank (`:1554-1555`), so this is a tree
 /// rather than a `String`, and it is `Equatable` so a test can assert an exact value.
 enum DecisionJSON: Sendable, Equatable, Decodable {
     case null
@@ -70,7 +73,7 @@ enum DecisionJSON: Sendable, Equatable, Decodable {
         }
     }
 
-    /// `str | dict | list`, the only shapes a decision field may hold (`protocol.py:1583`).
+    /// `str | dict | list`, the only shapes a decision field may hold (`protocol.py:1725-1726`).
     var isDecisionText: Bool {
         switch self {
         case .string, .array, .object: return true
@@ -78,7 +81,7 @@ enum DecisionJSON: Sendable, Equatable, Decodable {
         }
     }
 
-    /// Mirrors `is_blank_decision_text` (`protocol.py:1554-1555`): a string is blank when its
+    /// Mirrors `is_blank_decision_text` (`protocol.py:1697-1704`): a string is blank when its
     /// trim is empty, a container when it holds nothing. `null` and a number are not text at all,
     /// and the caller refuses those as the wrong type instead of calling them blank.
     var isBlankDecisionText: Bool {
@@ -131,14 +134,14 @@ enum DecisionJSON: Sendable, Equatable, Decodable {
 
 /// Bounds and key sets of `/v1/decisions`, one line cite each.
 enum DecisionsContract {
-    /// Options are labeled A–Z in order, so at most 26 (`protocol.py:1614`).
+    /// Options are labeled A–Z in order, so at most 26 (`protocol.py:1759`).
     static let maxChoiceOptions = 26
-    /// Score levels are labeled 0–9 in order, so at most 10 (`protocol.py:1634`).
+    /// Score levels are labeled 0–9 in order, so at most 10 (`protocol.py:1777`).
     static let maxScoreLevels = 10
-    /// Both families floor at two labels: one label is not a decision (`protocol.py:1614,1634`).
+    /// Both families floor at two labels: one label is not a decision (`protocol.py:1759,1777`).
     static let minLabels = 2
 
-    /// Top-level keys, from `DecisionRequest`'s fields (`protocol.py:1653-1666`). Unknown keys are
+    /// Top-level keys, from `DecisionRequest`'s fields (`protocol.py:1796-1809`). Unknown keys are
     /// refused by name, because `model_config = ConfigDict(extra="forbid")` exists so a silently
     /// dropped knob cannot change the answers while looking honored (`:1654`).
     static let requestKeys: Set<String> = [
@@ -146,9 +149,9 @@ enum DecisionsContract {
         "prompt_format_version", "return_prompt_token_ids", "images",
     ]
 
-    /// Per-question keys, from the three question models (`protocol.py:1609-1648`). Each also
+    /// Per-question keys, from the three question models (`protocol.py:1745-1793`). Each also
     /// carries `extra="forbid"`: "misspelled keys inside a question would otherwise answer a
-    /// different question" (`systemone/protocol.py:34`).
+    /// different question" (`systemone/protocol.py:35-36`).
     static let questionKeys: [String: Set<String>] = [
         "choice": ["id", "type", "question", "options"],
         "score": ["id", "type", "question", "levels"],
@@ -159,7 +162,7 @@ enum DecisionsContract {
 // MARK: - Validation error
 
 /// Every reason a body fails the contract, collected in one pass. sglang answers a schema failure
-/// with the whole detail list rather than the first complaint (`http_server.py:636-660`), so a
+/// with the whole detail list rather than the first complaint (`http_server.py:658-695`), so a
 /// client fixing a request learns all of it at once.
 struct DecisionsValidationError: Error, CustomStringConvertible {
     let reasons: [String]
@@ -171,7 +174,7 @@ struct DecisionsValidationError: Error, CustomStringConvertible {
 /// One answer label a caller offered, with what it renders as in the prompt.
 struct DecisionOption: Sendable, Equatable {
     let name: String
-    /// `description` is optional text (`protocol.py:1606`); nil means the name alone is the line.
+    /// `description` is optional text (`protocol.py:1749`); nil means the name alone is the line.
     let description: DecisionJSON?
 }
 
@@ -214,14 +217,14 @@ enum DecisionQuestion: Sendable, Equatable {
 struct DecisionsRequest: Sendable, Equatable {
     let input: DecisionJSON
     let questions: [DecisionQuestion]
-    /// Optional with a server-side default upstream (`protocol.py:1666`); nil defers to the
+    /// Optional with a server-side default upstream (`protocol.py:1809`); nil defers to the
     /// served default model, exactly as a chat request that omits `model` does.
     let model: String?
-    /// `1.0` when absent; scales option probabilities only, never label mass (`protocol.py:1660`).
+    /// `1.0` when absent; scales option probabilities only, never label mass (`protocol.py:1803`).
     let temperature: Double
     let chatTemplateKwargs: [String: DecisionJSON]
     /// Pins the server-owned prompt wording; a served version that differs is refused
-    /// (`protocol.py:1664-1665`). nil means "whatever this server serves".
+    /// (`protocol.py:1807`). nil means "whatever this server serves".
     let promptFormatVersion: Int?
     let returnPromptTokenIds: Bool
     let images: [DecisionJSON]
@@ -261,7 +264,7 @@ struct DecisionsRequest: Sendable, Equatable {
 
         var temperature = 1.0
         if let value = fields["temperature"] {
-            // `gt=0, allow_inf_nan=False` (`protocol.py:1660`): 0 divides later, and a NaN or
+            // `gt=0, allow_inf_nan=False` (`protocol.py:1803`): 0 divides later, and a NaN or
             // infinity would answer with a probability no client can compare against another.
             if let candidate = value.doubleValue {
                 if candidate > 0 && candidate.isFinite {
@@ -332,7 +335,7 @@ struct DecisionsRequest: Sendable, Equatable {
         )
     }
 
-    /// `questions` is a list with `min_length=1`, discriminated on `type` (`protocol.py:1658,1649`).
+    /// `questions` is a list with `min_length=1`, discriminated on `type` (`protocol.py:1801,1790-1793`).
     private static func decodeQuestions(
         _ field: DecisionJSON?, into reasons: inout [String]
     ) -> [DecisionQuestion] {
@@ -372,7 +375,7 @@ struct DecisionsRequest: Sendable, Equatable {
                 continue
             }
             // Question ids are the answer map's keys, so a repeat would answer two questions with
-            // one entry (`protocol.py:1672-1680`).
+            // one entry (`protocol.py:1811-1821`).
             if seenIDs.contains(id) {
                 reasons.append("question id '\(id)' repeats another question")
                 continue
@@ -415,7 +418,7 @@ struct DecisionsRequest: Sendable, Equatable {
         return questions
     }
 
-    /// `options` is 2…26 entries of `{name, description?}` (`protocol.py:1602-1625`).
+    /// `options` is 2…26 entries of `{name, description?}` (`protocol.py:1752-1767`).
     private static func decodeOptions(
         _ field: DecisionJSON?, id: String, into reasons: inout [String]
     ) -> [DecisionOption]? {
@@ -448,7 +451,7 @@ struct DecisionsRequest: Sendable, Equatable {
             {
                 reasons.append("question '\(id)': option 'description' must be non-blank text")
             }
-            // `check_option_names` (`protocol.py:1564-1579`): names become one prompt line each,
+            // `check_option_names` (`protocol.py:1707-1722`): names become one prompt line each,
             // so a blank name, a control character, or two names that fold together would make
             // the rendered lines ambiguous. Case and edge whitespace are not part of a name.
             let folded = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -473,7 +476,7 @@ struct DecisionsRequest: Sendable, Equatable {
         return options
     }
 
-    /// `levels` is 2…10 non-blank texts, labeled 0–9 in order (`protocol.py:1627-1635`).
+    /// `levels` is 2…10 non-blank texts, labeled 0–9 in order (`protocol.py:1772-1782`).
     private static func decodeLevels(
         _ field: DecisionJSON?, id: String, into reasons: inout [String]
     ) -> [DecisionJSON]? {
@@ -493,7 +496,7 @@ struct DecisionsRequest: Sendable, Equatable {
         return raw
     }
 
-    /// Unicode categories Cc, Zl and Zp (`protocol.py:1572-1576`): C0/C1 controls, line
+    /// Unicode categories Cc, Zl and Zp (`protocol.py:1715`): C0/C1 controls, line
     /// separator, paragraph separator. A newline in a name would end the option's prompt line.
     private static func containsLineBreakingControl(_ text: String) -> Bool {
         for scalar in text.unicodeScalars {

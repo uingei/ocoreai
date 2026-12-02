@@ -4,7 +4,7 @@
 ///
 /// ### What a decision answer is, so the refusal below is checkable
 /// sglang routes this API with the words *"scoring single-token answer labels through the scoring
-/// API, without generation"* (`sglang/python/sglang/srt/entrypoints/http_server.py:2050`),
+/// API, without generation"* (`sglang/python/sglang/srt/entrypoints/http_server.py:2081`),
 /// so an answer is not generated text to parse: it is the probability of each offered label read at
 /// the answer position, then normalized. That is the same primitive as A2 loglikelihood. Score a
 /// prompt against a forced continuation, which this repo already ports copy-first from
@@ -25,7 +25,7 @@
 /// item 5), so no path here can produce a probability without a read.
 ///
 /// ### Why the contract is enforced before the refusal
-/// sglang validates the body before the server touches a model (`http_server.py:2048-2052`), and
+/// sglang validates the body before the server touches a model (`http_server.py:2079-2085`), and
 /// that order is what makes this route useful today: a client integrating against the API learns
 /// its request is malformed (400, every reason at once) even on a build that cannot score, and
 /// learns what is missing (501) only once the body is right.
