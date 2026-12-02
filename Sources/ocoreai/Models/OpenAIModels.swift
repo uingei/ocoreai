@@ -1,24 +1,8 @@
 // Copyright © 2026 uingei@163.com.
 // Licensed under MIT.
-/// openai_models.swift. OpenAI-compatible request/response DTOs + error types
-///
-/// ### Request Models:
-/// - ``ChatCompletionRequest``: Main inference request (supports tool calling, sessions, JSON mode)
-/// - ``ModelSamplingPatch``: Partial hot-swap config update
-/// - ``CountTokensRequest``: Token counting utility
-///
-/// ### Response Models:
-/// - ``ChatCompletion``: Non-stream response
-/// - ``ChatCompletionChunk``: SSE stream delta
-/// - ``ModelSamplingResponse``: Runtime config inspection
-///
-/// ### Tool Calling:
-/// Full support for function calling / tool calling aligned with OpenAI/Anthropic API.
-/// Tools flow: ``ChatCompletionRequest/tools`` → generation → ``Message/toolCalls`` → assistant response.
-///
-/// ### Errors:
-/// ``AppError`` implements ``LocalizedError`` + ``CustomStringConvertible`` for structured
-/// HTTP error responses with proper status codes and descriptions.
+/// openai_models.swift. The `/v1/chat/completions` wire DTOs (request, response, SSE chunk,
+/// sampling patch) and ``AppError`` — the one structured HTTP error envelope every face
+/// answers with. Field-level contracts live on each field; the spec is `openai-openapi`.
 
 import Foundation
 import Hummingbird
@@ -553,13 +537,14 @@ struct AnyCodable: Codable, Equatable, @unchecked Sendable {
         }
     }
 
-    /// 递归包装任意 JSON 兼容值（`Any` 叶子 + 任意深度 `[Any]` / `[String: Any]`），
-    /// 供 `ToolDef`/`FunctionDef`/`JSONSchemaRequest` 等动态 schema 构造路径使用。
+    /// Recursively wrap any JSON-compatible value (`Any` leaves, nested `[Any]` /
+    /// `[String: Any]` at any depth) for the dynamic-schema construction paths
+    /// (`ToolDef`, `FunctionDef`, `JSONSchemaRequest`).
     ///
-    /// 背景：`encode(to:)` 的 cast 只认 `AnyCodable` 容器。直接塞 `[String: Any]`
-    /// 会 cast 失败落入 `encodeNil`，整段 schema 被静默吞掉（API 载荷里字段消失，
-    /// 但值仍在 struct 里，值测试看不出来）。本方法在构造处统一规范化，
-    /// 杜绝该静默丢失面。
+    /// Why: `encode(to:)` casts only `AnyCodable` containers. A raw `[String: Any]`
+    /// fails the cast and falls into `encodeNil`, silently swallowing the whole schema —
+    /// the field disappears from the API payload while the value still sits in the struct,
+    /// invisible to value tests. Normalizing at construction closes that silent-loss face.
     static func wrap(_ v: Any) -> AnyCodable {
         if let nc = v as? AnyCodable { return nc }  // 已是包装值
         if let o = v as? [String: Any] { return AnyCodable(o.mapValues { wrap($0) }) }  // NSDictionary 亦桥接至此
@@ -577,7 +562,7 @@ struct AnyCodable: Codable, Equatable, @unchecked Sendable {
         case let a as [AnyCodable]: try container.encode(a)
         case let o as [String: AnyCodable]: try container.encode(o)
         default:
-            // NSNull / 未预包的 JSON 兼容容器在此兜底（NSNull 是类型模式）。
+            // Backstop for NSNull / not-pre-wrapped JSON-compatible containers (NSNull is a type pattern).
             if value is NSNull {
                 try container.encodeNil()
             } else if let a = value as? [Any] {
@@ -2093,8 +2078,8 @@ func decodeStopUnion<K: CodingKey>(
 ///   "ended on a stop sequence" is `"stop"`: OpenAI's `finish_reason` enum is
 ///   `stop | length | tool_calls | content_filter`, and vllm/sglang report `stop` for
 ///   stop-string termination. `stop_sequence` is Anthropic's word. This repo already
-///   translates it to `"stop"` on the way IN (`AnthropicModels.swift:850`), so emitting
-///   it on the OpenAI wire was the same fact spelled two ways.
+///   translates it to `"stop"` on the way IN (`AnthropicModels`), so emitting it on the
+///   OpenAI wire was the same fact spelled two ways.
 func stopReasonToString(_ reason: StopReason?) -> String? {
     guard let reason else { return nil }
     switch reason {
@@ -2107,19 +2092,14 @@ func stopReasonToString(_ reason: StopReason?) -> String? {
 }
 #else
 /// Convert ``StopReason`` to OpenAI-compatible finish_reason string.
-///\n
+///
 /// - Parameter reason: Stop reason from inference engine
 /// - Returns: "stop", "length", "cancelled", "error", or nil. The word for
 ///   "ended on a stop sequence" is `"stop"`: OpenAI's `finish_reason` enum is
 ///   `stop | length | tool_calls | content_filter`, and vllm/sglang report `stop` for
 ///   stop-string termination. `stop_sequence` is Anthropic's word. This repo already
-///   translates it to `"stop"` on the way IN (`AnthropicModels.swift:850`), so emitting
-///   it on the OpenAI wire was the same fact spelled two ways.
-///\n
-/// P1-1 fix: The previous stub always returned "stop", which lost semantic
-/// distinction between eos, max_tokens, cancellation, and error terminations.
-/// This caused downstream consumers (ChatHandler, ChatView) to treat OOM/errors
-/// as normal completion, preventing retry logic and KV-cache cleanup.
+///   translates it to `"stop"` on the way IN (`AnthropicModels`), so emitting it on the
+///   OpenAI wire was the same fact spelled two ways.
 func stopReasonToString(_ reason: StopReason?) -> String? {
     guard let reason else { return nil }
     switch reason {
@@ -3103,7 +3083,7 @@ func unsatisfiedToolChoice(
 /// Keyed to "tools present", a plain message arriving on a face that declares the whole
 /// registry but cannot express a demand gets a calls-only grammar, and a question with no
 /// sensible tool for it must still resolve into a call, to whichever registry tool the
-/// grammar happens to prefer, twice running it was two different ones (CHANGELOG 10-18 续4).
+/// grammar happens to prefer, twice running it was two different ones (CHANGELOG 10-18 part 4).
 ///
 /// So constraining follows a DEMAND, never the presence of a declaration: `tool_choice`
 /// = `required`/pinned function (the client asked for a call), or a JSON
@@ -3133,9 +3113,10 @@ func shouldConstrainOutput(
 /// root with per-tool namespaced keys (<tool>__<def>) and $refs are rewritten
 /// to match. Preventing dangling pointers that cause xgrammar compilation failure.
 /// (Mirrors upstream commit 1032402)
-/// 递归扁平化 AnyCodable 嵌套 → JSON 原生 Any。
-/// JSONSerialization 遇 AnyCodable struct (__SwiftValue) → NSException
-/// (ObjC 异常不是 Swift Error,try? 接不住,进程死)。全深度递归剥壳。
+/// Recursively flatten nested AnyCodable down to JSON-native `Any`.
+/// JSONSerialization meets an AnyCodable struct boxed as `__SwiftValue` and raises an
+/// NSException — an ObjC exception, not a Swift Error, so `try?` cannot catch it and the
+/// process dies. Strip at every depth.
 func flattenJSONValue(_ v: Any) -> Any {
     if let c = v as? AnyCodable {
         return flattenJSONValue(c.value)
@@ -3199,8 +3180,8 @@ func buildGrammarSchema(
     responseFormat: ResponseFormat? = nil,
     toolChoice: String? = nil
 ) -> String? {
-    // 递归剥壳见 `flattenJSONValue`(共享: grammar 与 tool-spec 两条路都必须
-    // 把 AnyCodable 换成 JSON 原生 Any, 两处各写一份迟早漂移)。
+    // Recursive stripping: see `flattenJSONValue` (shared — both the grammar and the
+    // tool-spec path must convert AnyCodable to JSON-native Any; two copies would drift).
 
     let toAny: ([String: AnyCodable]) -> [String: Any] = { dict in
         (flattenJSONValue(dict) as? [String: Any]) ?? [:]
