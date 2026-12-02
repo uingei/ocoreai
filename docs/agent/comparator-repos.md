@@ -11,8 +11,14 @@
 > yours to notice. Coupling re-derives two ways, both printed: `git grep -lE '`<tree>`|references/<tree>'`
 > counts **cite coupling**, the loose `git grep -l <tree>` counts **name mentions** and is
 > substring-naive both ways (`-w` lesson: consensus § What the corpus did not know, bullet 5).
-> A **pin** is a build input (`Package.swift:43`); everything else is a comparator. The field-wide
-> context-economy table (§ *How to use* 4): consensus § The injected ruleset.
+> A **pin** is a build input (`Package.swift:43`); everything else is a comparator. Owner ruling 12-02, the
+> corpus's one purpose sentence: its job is to let us **understand the field, find the problems genuinely
+> unsolved, and pick a better route** — never a route to copy. The one class exception is the **standard**
+> (openai-openapi, MCP, nginx, HIG): there conformance *is* the correct stance, because the compat boundary
+> prices deviation onto us. And none of the three jobs runs on the clones alone: they run through this file's
+> rows, the problem map, the consensus denominator, and our own board — without those layers the corpus
+> degrades to a prevalence ledger (§ *How to use* 5). The field-wide context-economy table (§ *How to use* 4):
+> consensus § The injected ruleset.
 
 Each entry is one clone under `~/references/`: what it holds, the axis worth borrowing, how far the audit got.
 
