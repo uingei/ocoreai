@@ -1,23 +1,7 @@
 // Copyright © 2026 uingei@163.com.
 // Licensed under MIT.
-// SessionPool.swift. ChatSession pooling for KV cache reuse across turns
-//
-// Provides per-conversation ChatSession pooling with LRU eviction and TTL-based expiry.
-// On-disk KV cache persistence enables session resume across pool evictions.
-//
-// ### Architecture:
-// - **SessionPoolConfig**: Pool configuration (always compiled, trait-agnostic)
-// - **MLXSessionPool** (actor): Owns the session pool map, handles eviction,
-//  acquire/create, on-disk cache save/restore, and hit-rate metrics.
-// - **PooledChatSession** (struct): Metadata wrapper around a ChatSession
-//  with last-access timestamp for LRU tracking.
-//
-// ### Integration:
-// - EnginePool delegates to SessionPool via acquire/release
-// - When a pooled session is reused, the KV cache (prompt context) is preserved.
-// - TTL expiry + LRU cap prevent unbounded memory growth.
-// - On eviction, KV cache is persisted to disk via ChatSession.saveCache(to:).
-// - On cold pool miss, loadPromptCache(url:) restores from disk if available.
+// SessionPool.swift. Per-conversation ChatSession pooling: LRU + TTL eviction, on-disk KV
+// snapshots so a cold miss can restore what eviction persisted. Layer placement: ARCHITECTURE.md.
 
 import CoreGraphics
 import Foundation
@@ -92,11 +76,9 @@ struct SessionPoolConfig {
 /// ``SessionPoolConfig/enabled`` is the product's switch. `OCOREAI_SESSION_POOL=0`
 /// (also `false` / `off` / `no`) forces pooling off for one run, and it exists so the
 /// unpooled lane is reachable *on demand*: the other way into it is the HardwareRouter
-/// degrading a turn under memory pressure, which nobody can schedule. That lane matters
-/// because every pooled release path is a no-op without a pool, and until 10-20 the
-/// video ledger recorded only inside one of them, so an answered video turn on this lane
-/// left `/v1/models` publishing `not_observed` for a model that had just named the
-/// colour of a clip (AGENTS.md invariant 2 runs both ways). Live gate: probe 17.
+/// degrading a turn under memory pressure, which nobody can schedule. Every pooled release
+/// path is a no-op without a pool, so the unpooled lane must record the observation ledger
+/// itself (invariant 2 runs both ways). Live gate: probe 17.
 enum SessionPoolPolicy {
     /// Escape hatch naming this switch on the wire of the process environment.
     static let environmentVariable = "OCOREAI_SESSION_POOL"
@@ -655,21 +637,21 @@ actor MLXSessionPool {
                 // Refusing to *answer* from this cache is not the same as throwing it away,
                 // and the two questions have different answers. The rule above says no,
                 // correctly: these KV rows describe the conversation before this caller
-                // replaced part of it. Upstream's `fork(history:)`
-                // (ChatSession.swift:1741 at pin 991266ad3) answers the other question. May
+                // replaced part of it. Upstream's `fork(history:)` in `ChatSession`
+                // answers the other question. May
                 // the cache be rewound onto the conversation the caller did send?, with a
                 // session that holds that transcript and "keeps only the part of the cache
                 // that its prompt starts with, and prefills the rest". Its boundary is the
                 // token-level common prefix, and upstream verifies the trim landed before
-                // trusting it (the verify-and-downgrade block that opens at
-                // ChatSession.swift:1285). Editing a past turn is the most common state change a
+                // trusting it (upstream's verify-and-downgrade block in `ChatSession`).
+                // Editing a past turn is the most common state change a
                 // anchor:mlx-swift-lm Libraries/MLXLMCommon/ChatSession.swift Verify and downgrade to a rebuild
                 // coding-agent UI makes, and every such turn used to re-prefill everything:
                 // measured 10-21 (probe 27, gemma-4-e2b-it-4bit, one session) a warm
                 // appended turn reused 734 of 758 tokens while the edited resend reused 0.
                 //
                 // The fork cannot be performed here: `Chat.Message` is not `Sendable`
-                // (Chat.swift:14. It carries `UserInput.Image`, UserInput.swift:131), so a
+                // (`Chat.swift`; it carries `UserInput.Image`), so a
                 // transcript cannot cross into this actor. That is also why this file matches
                 // conversations on `MessageHistoryKey` rather than on messages. So the pool
                 // hands the caller the resumable session plus the boundary, and the caller
@@ -1067,9 +1049,8 @@ actor MLXSessionPool {
         // ChatSession appends the new transcript after the old conversation rather than
         // reconciling it (measured 11-16: a forked resend billed 3 092 tokens. The
         // previous conversation's 2 500-token tool result plus its own 736. Against a
-        // true prompt of 736). The claim "ChatSession reconciles it against its own
-        // transcript" is what this site believed until that measurement; it is false.
-        // The session is discarded, so the next turn starts clean. The cost every
+        // true prompt of 736). ChatSession does not reconcile a forked resend against its
+        // own transcript. The session is discarded, so the next turn starts clean. The cost every
         // tool-history turn already paid on the bypassing lane.
         var entryToPool = pooled
         entryToPool.residentKVBytes = residentBytes
