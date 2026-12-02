@@ -6,7 +6,7 @@ ocoreai's own code is MIT (see LICENSE). This product additionally ships:
 
 - Verbatim license text: `Apple-coreai-models.txt`, byte-compared against upstream `apple/coreai-models`' `LICENSE` by `scripts/collect-third-party-licenses.sh` whenever that clone is reachable.
 - 50 files under `Sources/` retain Apple's copyright notice together with its verbatim "BSD-3-clause ... can be found in the LICENSE file" header. Detection: `git grep -l "Copyright 2026 Apple Inc" -- Sources`.
-- Of those, 36 name `coreai-models` in the header; the rest are Apple-authored files from other Apple trees (e.g. the XGrammar C bridge under `Sources/lib/CXGrammar/`), covered by the same BSD-3 text. `git grep -il coreai-models -- Sources` is deliberately NOT used as the count: 62 hits include files that only mention the reference repo in a comment.
+- Of those, 38 name `coreai-models` in the header; the rest are Apple-authored files from other Apple trees (e.g. the XGrammar C bridge under `Sources/lib/CXGrammar/`), covered by the same BSD-3 text. `git grep -il coreai-models -- Sources` is deliberately NOT used as the count: 64 hits include files that only mention the reference repo in a comment.
 - The repo root `LICENSE` is MIT and covers only ocoreai's own code; here the BSD-3 conditions live in `NOTICES.md` + `Apple-coreai-models.txt`, next to this file. In the shipped app the folder sits at `ocoreai.app/Contents/Resources/THIRD-PARTY-LICENSES/`, and the GUI renders it under Settings → About → Third-Party Notices.
 
 ## 2. Linked SwiftPM dependencies
@@ -43,10 +43,10 @@ ocoreai's own code is MIT (see LICENSE). This product additionally ships:
 | swift-service-lifecycle | 2.11.0 | Apache-2.0 | swift-service-lifecycle.txt |
 | swift-syntax | 603.0.2 | Apache-2.0 | swift-syntax.txt |
 | swift-system | 1.8.0 | Apache-2.0 | swift-system.txt |
-| swift-transformers | 1.3.3 | Apache-2.0 | swift-transformers.txt |
+| swift-transformers | 1.4.0 | Apache-2.0 | swift-transformers.txt |
 | xgrammar | 0.2.2 | Apache-2.0 | xgrammar.txt |
 | yams | 5.4.0 | MIT | yams.txt |
-| yyjson | 0.12.0 | MIT | yyjson.txt |
+| yyjson | 0.13.0 | MIT | yyjson.txt |
 
 ## 3. Vendored headers under `Sources/lib/`
 
