@@ -6,11 +6,9 @@
 /// Fast Path: SwiftUI → DirectInferenceClient → EnginePool (zero HTTP).
 /// Single source of truth for engine readiness: OcoreaiEngine.shared.engineReady.
 ///
-/// ### Persistence (Phase 1 P0-1 fix):
-/// - Every user/assistant message is persisted to SQLite via SessionCompressor.
-/// - Session is created/reused per (modelId) pair.
-/// - On `start()`, historical messages for the last-used session are loaded from SQLite.
-/// - On `resetConversation()`, the session is cleared and a new one is created.
+/// Persistence: every user/assistant message lands in SQLite via SessionCompressor; one
+/// session per modelId, its history loaded on `start()`, cleared and recreated on
+/// `resetConversation()`.
 
 import Foundation
 import Logging
@@ -18,9 +16,6 @@ import Observation
 import SwiftUI
 
 // MARK: - Chat Message
-
-// Note: HFModelInfo and MSModelInfo have been replaced by HFHubModel and MSHubModel
-// from HuggingFaceSearchClient and ModelScopeSearchClient respectively.
 
 /// ChatMessage. UI-layer message type with optional structured content.
 ///
@@ -233,13 +228,14 @@ final class ChatState {
         Self.logger.info("Steering flush: \(leftovers.count) message(s) back to composer")
     }
 
-    /// Turn-end 停语音 seam:生产绑 `AudioIO.shared.stopSpeaking`（幂等）,
-    /// 测试可覆盖为 spy 闭包断言「turn 终结 ⇒ 停 TTS」, 不依赖 AVFoundation。
+    /// Turn-end speech-stop seam: production binds `AudioIO.shared.stopSpeaking`
+    /// (idempotent); tests override with a spy to assert "turn ends ⇒ TTS stops", no AVFoundation.
     internal var turnEndVoiceStopHook: @MainActor () -> Void = { AudioIO.shared.stopSpeaking() }
 
-    /// Turn-end 审批回路闭合 seam（codex `Abort → TurnAborted` 同语义：停止 = 挂起裁决
-    /// 一律 deny 清场）。生产默认 no-op。真实清场走下方 `clearApprovalSession()`;
-    /// 测试可覆盖为 spy 断言「stop/resend/switch/reload ⇒ 审批回路关闭」, 不依赖 broker。
+    /// Turn-end approval-closure seam (codex `Abort → TurnAborted` semantics: a stop denies
+    /// every pending decision and clears). Production default is a no-op; the real clear runs
+    /// through `clearApprovalSession()` below; tests spy "stop/resend/switch/reload ⇒ approval
+    /// loop closed", no broker.
     internal var turnEndApprovalClosureHook: @MainActor () -> Void = {}
 
     var messages: [ChatMessage] = []
@@ -469,14 +465,15 @@ final class ChatState {
         _cancelledByUI = true
         currentCancellation?.cancel()
         currentCancellation = nil
-        // Turn-end 停 TTS（openclaw d6afb1109a9 同形: "cancel narration requests when their turn ends"）。
-        // stop/reset/switch/reload/resend 6 条路径都 funnel 进本函数,
-        // 之前只 cancel 推理流、从不 stopSpeak, 语音层把整段回复念完。
-        // @MainActor 同步执行; 生产默认绑 AudioIO.shared.stopSpeaking（幂等）,
-        // 测试可注入 spy 断言, 不依赖 AVFoundation。
-        // 审批回路闭合：停止 = turn 终结 ⇒ 挂起审批一律 deny 清场（codex `Abort` 语义）。
-        // 无副作用安全网：broker 缺席时 `clearApprovalSession()` 静默 no-op（与既有约定同形）；
-        // `Task` 内 async 清场不阻塞同步 path。测试 spy 可断言触发次数（同 TTS seam 先例）。
+        // Turn-end TTS stop (openclaw d6afb1109a9 shape: "cancel narration requests when
+        // their turn ends"). All six stop/reset/switch/reload/resend paths funnel through
+        // here; pre-fix they cancelled the inference stream and never stopSpeak, so the
+        // voice layer read the whole reply aloud. @MainActor synchronous; production binds
+        // AudioIO.shared.stopSpeaking (idempotent), tests inject a spy, no AVFoundation.
+        // Approval closure: a stop ends the turn ⇒ every pending decision is denied and
+        // cleared (codex `Abort`). Absent broker, `clearApprovalSession()` stays silent; the
+        // async clear inside a `Task` never blocks the synchronous path. Tests spy call
+        // counts (same TTS-seam precedent).
         turnEndApprovalClosureHook()
         Task { [weak self] in
             await self?.clearApprovalSession()
@@ -749,7 +746,7 @@ final class ChatState {
                 let chronMessages = dbMessages.reversed().map { fromMessageModel($0) }
                 messages = chronMessages
                 inferenceSessionId = "chat-\(UUID().uuidString.prefix(8))"
-                // Recover 片 1：切换/重载会话 → 恢复该会话的任务态快照（空 = 清面板）
+                // Recover slice 1: session switch/reload → restore that session's task-state snapshot (empty = clear the panel)
                 if let sid = sessionId {
                     await PlanTaskStore.shared.rehydrate(sessionID: sid)
                 }
@@ -809,7 +806,7 @@ final class ChatState {
             // multiple chat() calls. ThinkingBudget adaptive calibration requires
             // a consistent key to accumulate quality multipliers.
             inferenceSessionId = "chat-\(UUID().uuidString.prefix(8))"
-            // Recover 片 1：新会话激活 → hydrate 其任务态（空会话 = 清面板）
+            // Recover slice 1: new session activated → hydrate its task state (empty session = clear the panel)
             if let sid = sessionId {
                 await PlanTaskStore.shared.rehydrate(sessionID: sid)
             }
@@ -1548,9 +1545,10 @@ final class ChatState {
         // Worktree session: a reset chat must not keep the previous session's
         // worktree as its working directory (codex: blank session = fresh binding).
         SessionWorkspace.clear()
-        // 会话终结 = 审批会话终结（codex 语义：批准是 session-scoped）：
-        // 挂起裁决全部 `.denied("session-ended")` + 会话级放行清空，防跨会话免审批泄漏；
-        // 顺带清 UI banner（否则 reset 后旧审批卡仍可 resolve 复活已死 call）
+        // Session end = approval-session end (codex semantics: approvals are session-scoped):
+        // every pending decision becomes `.denied("session-ended")` and the session-level grant
+        // cache clears, so nothing stays approved across sessions. The UI banner clears too —
+        // otherwise a stale card could resolve after reset and resurrect a dead call.
         Task { [weak self] in
             await self?.clearApprovalSession()
         }
@@ -1558,10 +1556,10 @@ final class ChatState {
         AppState.shared.undoAction = { [weak self] in self?.undoReset() }
     }
 
-    /// 会话级审批清场（`resetConversation()` 调用）：broker 挂起行全部
-    /// `.denied("session-ended")` + 会话放行缓存清空 + UI banner 清空。
-    /// broker 缺席（未启动）→ 仍清 banner，静默 no-op（与 `AppState`
-    /// 「broker 缺席 → 静默 no-op」约定同形）。
+    /// Session-level approval clear (called by `resetConversation()`): every broker pending row
+    /// becomes `.denied("session-ended")`, the session grant cache and the UI banner clear.
+    /// With no broker started the banner still clears and the rest is a silent no-op (the
+    /// `AppState` "absent broker → silent no-op" convention).
     func clearApprovalSession() async {
         await OcoreaiEngine.shared.activeApprovalBroker?.cancelAll()
         AppState.shared.pendingApprovals.removeAll()
