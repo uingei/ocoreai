@@ -26,6 +26,11 @@ hand-written sweep in one pass: it missed `mlx` and reported `coreai-models` as 
 row shares a bullet with `mlx-swift-lm` (`comparator-repos.md`) and the naive regex reads one name per
 bullet. Row added; the script runs green.
 
+**Re-measured 12-02: disk 60, and the gate caught both arrivals the day they landed.** `tokenspeed`
+(datacenter agentic-workload engine, no Apple backend: zero `metal`/`mps`/`apple` in its READMEs, grep) and
+`openai-openapi` (the wire standard itself, this round's spec authority). The script went red naming both;
+both rows landed the same day, zero unread-window this time.
+
 ## Field-solved here (open. The six findings that change something; the fifth is an absence)
 
 1. **`foundation-models-utilities` is a consumer channel we already satisfy and never advertise.**
@@ -174,6 +179,8 @@ detail; "registry (dated)" there means the problem statement is that row's, not 
 | Qwen3.8-Flash-Next | what the next year runs on | **yes; pin cannot load it** | registry (dated); QSA re-measured 11-20 |
 | nginx | what a forwarded header canonically means | consumed as authority | registry (dated) |
 | cursor-plugins | none; the owner's own tooling repo | n/a | new row, measured 11-20 |
+| tokenspeed | datacenter-class agentic serving; KV/lifecycle safety moved to compile time | no; Metal-only engine, axis only | new row, measured 12-02 |
+| openai-openapi | the wire standard's source of truth | yes; consumed as spec, cited by the 12-02 refusals | new row, measured 12-02 |
 
 ## What this map changes, and its gate
 

@@ -730,6 +730,32 @@ Borrow: axis only. Our board scores its own workspace's tasks; a shared corpus n
 Contains/Borrow: not a comparator, never will be. It is the tooling § How we work runs on; the row exists
   so "the registry answers for every clone on disk" keeps no hole.
 
+- `tokenspeed`. `lightseekorg/tokenspeed`, a datacenter inference engine "designed for **agentic
+  workloads**, with TensorRT-LLM-level performance and vLLM-level usability" (`README.md:7`, read at
+  `fc603378` 12-02; clone arrived the same day and the coverage sweep registered it the same day).
+  Non-profit-backed (LightSeek Foundation) with NVIDIA/AMD support; its receipts board runs Blackwell,
+  GB300 and MI355X (`README.md` News section, 05–11 2026).
+Contains: the load-bearing idea is **split planes**. A C++ control plane encodes request lifecycle, KV-cache
+  ownership and overlap timing as a finite-state machine whose resource safety the type system enforces at
+  compile time, over a Python execution plane kept off the request path (README "Core components"; the PyTorch
+  ecosystem-landscape post quotes the same differentiator). Kernels are a first-class subsystem behind a
+  portable public API plus a centralized registry, with a plugin seam for heterogeneous accelerators.
+Borrow: axis only, priced by a measured absence. Zero `metal`/`mps`/`apple` in either README (word grep,
+  12-02), so it is not a Mac comparator and its TPS numbers never enter our consensus denominators. The one
+  axis with our shape is **compile-time KV/lifecycle safety**: our scheduler enforces the same invariant at
+  runtime (`SchedulerActor`, `MemoryTracker`, `OOMGuard`). Read before any proposal to move that enforcement
+  into types, not after.
+
+- `openai-openapi`. `openai/openai-openapi`, the wire standard's source of truth (HEAD `14222d8c` 12-02,
+  clone arrived that day, registered by the same sweep). A **standard**, not a comparator: the corpus's
+  second environment-authority after `nginx`, consumed the way § Upstream 4 consumes the HIG.
+Contains: the spec text itself. Reading mechanics that cost a wrong claim when guessed: path keys drop the
+  `/v1` prefix, enums live in `components/schemas`; `CreateChatCompletionRequest` composes the response
+  properties through `allOf`.
+Borrow: consumed as spec. Every 12-02 refuse-by-name field on chat/completions, completions, messages and
+  responses was sampled against it (`UnsupportedFeatureRefusalsTests`); memory never states the spec's
+  content, this file does, with a `file:line`.
+
 ## How to use this file
 
 1. Where a tree has the answer, cite `file:line` rather than authoring a local variant, and land the change
