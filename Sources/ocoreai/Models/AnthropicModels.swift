@@ -1,24 +1,9 @@
 // Copyright © 2026 uingei@163.com.
 // Licensed under MIT.
-/// AnthropicModels.swift. Anthropic Messages API compatible DTOs
-///
-/// Anthropic API format differs from OpenAI:
-/// - ``system`` is a top-level field, not a message role
-/// - Stop reasons differ: "end_turn", "max_tokens", "stop_sequence", "tool_use"
-/// - Usage tracking with `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`
-/// - Tool definitions use Anthropic schema format
-///
-/// ### Mapping Strategy:
-/// - Anthropic request → internal ``ChatCompletionRequest`` → existing inference handler
-/// - Internal response → Anthropic response envelope
-///
-/// Key differences from OpenAI format:
-/// | Field | OpenAI | Anthropic |
-/// |-------|--------|-----------|
-/// | System prompt | messages[role:"system"] | request.system (top-level) |
-/// | Finish reason | finish_reason | stop_reason |
-/// | Tool calls | message.tool_calls | content[{"type":"tool_use"}] |
-/// | Response format | choices[].message | content[] array |
+/// AnthropicModels.swift. Anthropic Messages API DTOs: the face maps its request onto the
+/// internal ``ChatCompletionRequest`` and answers in the Anthropic envelope. Each wire-shape
+/// difference from OpenAI is pinned at its own field's contract below and gated by the
+/// `/v1/messages` probes.
 
 import Foundation
 
@@ -1000,11 +985,9 @@ struct AnthropicStreamEvent: Encodable {
 ///
 /// The `message_delta` event's delta is the exception to the `type` discriminator: the
 /// standard carries `{stop_reason, stop_sequence}` there with **no `type`** (live
-/// api.anthropic.com; sglang `sgl-router/src/protocol/anthropic/stream.rs:268-271`, vllm
-/// `entrypoints/anthropic/serving.py:1165-1171` — both omit it, and vllm keeps
-/// `stop_sequence` even when null). This struct used to write its event name into that
-/// slot, the same shape the 10-19 `text_delta` fix convicted; ``encode(to:)`` below drops
-/// it and keeps `stop_sequence` present-as-null.
+/// api.anthropic.com; sglang's anthropic `stream.rs` and vllm's anthropic `serving.py` both
+/// omit it, vllm keeping `stop_sequence` present-as-null). ``encode(to:)`` below drops
+/// `type` and keeps `stop_sequence` present-as-null.
 struct AnthropicStreamDelta: Encodable {
     let type: String
     let partialJson: String?
