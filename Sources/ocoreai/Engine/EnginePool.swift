@@ -1,14 +1,8 @@
 // Copyright © 2026 uingei@163.com.
 // Licensed under MIT.
-/// EnginePool.swift. Orchestration actor for the engine pool
-///
-/// Extracted from EngineManager.swift (was 1424 lines).
-/// This file contains only the actor's state, initialization,
-/// model loading, session acquisition/release, tokenization,
-/// inspection, and shutdown.
-///
-/// Inference execution was moved to EngineInference.swift
-/// (actor extension) to keep responsibilities separate.
+/// EnginePool.swift. The engine-pool orchestration actor: state, initialization, model
+/// loading, session acquire/release, tokenization, inspection, shutdown. Inference execution
+/// is the same actor's extension in `EngineInference.swift`.
 
 import Atomics
 import Foundation
