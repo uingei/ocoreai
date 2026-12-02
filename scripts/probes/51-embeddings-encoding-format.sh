@@ -224,7 +224,7 @@ fi
 
 # ── 4) floor ───────────────────────────────────────────────────────────────────────────
 probe_section "4) floor — every leg counted its own subjects"
-for row in "control:1:$CTRL_PASSED" "refusals:4:$REFUSALS_PASSED""$([ "$SHAPES_RAN" = 1 ] && printf 'shapes:3:%s' "$SHAPES_PASSED" || printf 'shapes:skipped')"; do
+for row in "control:1:$CTRL_PASSED" "refusals:4:$REFUSALS_PASSED" "$([ "$SHAPES_RAN" = 1 ] && printf 'shapes:3:%s' "$SHAPES_PASSED" || printf 'shapes:skipped')"; do
   name="${row%%:*}"; rest="${row#*:}"
   if [ "$rest" = "skipped" ]; then
     probe_note "$name leg skipped with its reason printed above (§3) — not counted, not passed"
