@@ -98,6 +98,10 @@ both rows landed the same day, zero unread-window this time.
    (`MLX_METAL_GPU_ARCH`, a `getenv` sweep), so our memory-pressure route (`MemoryTracker`, `OOMGuard`) has
    no upstream env rung to ride either. Consequence: a kernel-class ceiling is ours to decide, and this row
    is read before any custom-kernel spend, not after.
+   **Closed as predicted, 12-02.** The gap shut through upstream `mlx-swift-lm`, not the core and not our
+   own model code: `a390d50` #818 added `qwen4_exp` (QSA + n-gram PLE) 11-30, and the pin followed main to
+   `f6b6bfe3f` the same day this round measured it. Model code is present pin-wide (measured in the resolved
+   checkout); an actual load stays inference until a real checkpoint runs.
 6. **`harbor` is the benchmark the field publishes to, and its receipt is a versioned format.** Measured
    11-26 at `cf4bd004`: the official Terminal-Bench-2.0 harness, whose corpus README says all frontier
    agent builders use it to track progress and compare (`../references/terminal-bench/README.md:6`, read
@@ -176,7 +180,7 @@ detail; "registry (dated)" there means the problem statement is that row's, not 
 | nanochat | one-knob training reference | no; out of stack | registry (dated) |
 | llm.c | pretraining reference (dormant) | no; out of stack | registry (dated) |
 | Qwen3.8 | what the family promises (wire words) | feeds § Open thinking row | registry (dated) |
-| Qwen3.8-Flash-Next | what the next year runs on | **yes; pin cannot load it** | registry (dated); QSA re-measured 11-20 |
+| Qwen3.8-Flash-Next | what the next year runs on | **yes; model code on the pin since the 12-02 bump (#818); weights still not on host** | registry row rewritten 12-02, measured in resolved checkout |
 | nginx | what a forwarded header canonically means | consumed as authority | registry (dated) |
 | cursor-plugins | none; the owner's own tooling repo | n/a | new row, measured 11-20 |
 | tokenspeed | datacenter-class agentic serving; KV/lifecycle safety moved to compile time | no; Metal-only engine, axis only | new row, measured 12-02 |

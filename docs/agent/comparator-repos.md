@@ -471,16 +471,18 @@ top-k indices across draft steps (mean accepted length **4.06** at four steps, T
 at rung 3's acceptance gap); +51B N-gram embedding tables prefetched from host memory. The capacity route
 unified memory is built for, rung 4's wedge made concrete; 256K native (`../references/Qwen3.8-Flash-Next/README.md:115`);
 and a NoPE ablation whose post-training endless-generation rate jumps (§2.1.1). The field's stalls are
-trained-in, one more datum on the terminal-word call. At the current pin `bf5a5d438` (all three sites re-read 11-26): the factories
-register `qwen3_5|qwen3_5_moe|qwen3_8|qwen3_8_moe` onto `Qwen35` (`GatedDeltaNet`, `HybridAttentionSchedule`)
-and `Qwen35MTP` (`Libraries/MLXVLM/Models/Qwen35MTP.swift`); QSA, N-gram, `indexer` and `ple_layer` appear
-**zero** times pin-wide
-⇒ the flagship will not load there (inference by absence, not run); dense `Qwen3.8-27B-4bit`
-(`VLMModelFactory.qwen3_8_27B_4bit`) does; the on-disk `Jundot` `…-mtp` cache entries are KB README stubs
-(8 KB over 2 files, re-measured 11-26). Entry presence, not weight presence.
+trained-in, one more datum on the terminal-word call. The load gap **closed at the 12-02 bump** (pin
+`bf5a5d438 → f6b6bfe3f`, `a390d50` #818 "Add Qwen3.8-Flash-Next (qwen4_exp)" 11-30 crossed): the LLM factory
+now registers `"qwen4_exp"` and its `Models/Qwen4Exp.swift` header states the shape in upstream's own words,
+"qwen3_next with QSA sparse attention, hyper-connections and an n-gram embedding (PLE)" (measured in the
+resolved checkout: `qsa`, `indexer`, n-gram and PLE code present; the old pin's zero-occurrence verdict,
+measured 11-26, is superseded, not re-typed here). What that closes is **model code presence**, not a run:
+no Flash-Next weights on this host (the `Jundot` `…-mtp` entries stayed KB README stubs, re-measured 11-26),
+and "our engine loads it" stays inference from the factory route until a real checkpoint answers. The
+`Qwen35`/`Qwen35MTP` registrations and dense `Qwen3.8-27B-4bit` remain as before.
 Borrow: the priced shape the board's one-checkpoint curve aims at (§ Open in `open-items.md`); what it cannot
-price is exactly what this family is: MTP acceptance, GDN cache economics, 256K tool calls. Closing it is an
-owner download decision plus an upstream QSA/N-gram port, not gate work.
+price is exactly what this family is: MTP acceptance, GDN cache economics, 256K tool calls. The upstream port
+half is **done by #818**; what remains is the owner's download and one board arm.
 
 - `Qwen3.8`. The **series umbrella** (`QwenLM/Qwen3.8`, five tracked files: README, LICENSE, two issue forms,
   `inactive.yml`; HEAD `2ea10dc`, 08-17, 0 commits in 14 d). Registered 11-04 because the tree has been cloned
@@ -697,9 +699,10 @@ Contains: the allocator and scheduler (`allocator.h:53` `Allocator::malloc` is t
   backends returns one runtime variable, `MLX_METAL_GPU_ARCH`, so upstream pressure policy is API, not env.
 Borrow: axis, no consumption, priced by two measured absences. `qsa`, `ngram`, `MTP` and `speculative` are
   zero times in the whole clone (grep, 0 files each, 11-25), so the Qwen3.8-Flash-Next load gap does **not**
-  close by consuming the core; and the knob sweep says our `MemoryTracker`/`OOMGuard` route has no upstream
-  env rung to ride. This is where a kernel-class ceiling is decided, so it is read before any custom-kernel
-  spend is proposed, not after.
+  close by consuming the core, and the prediction held: it closed 12-02 in the Swift model layer of
+  `mlx-swift-lm` (#818), the core never moved on it; and the knob sweep says our `MemoryTracker`/`OOMGuard`
+  route has no upstream env rung to ride. This is where a kernel-class ceiling is decided, so it is read
+  before any custom-kernel spend is proposed, not after.
 
 - `oh-my-pi`, `can1357/oh-my-pi` (Stencil Labs, **a fork of `pi`**; HEAD `63bfb67d16` 11-20), registered
   11-20 on the owner's deep-research read. Named once by `Strata`'s row as a hosted harness, never read
