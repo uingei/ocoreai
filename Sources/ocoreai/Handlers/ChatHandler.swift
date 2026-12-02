@@ -1,31 +1,10 @@
 // Copyright © 2026 uingei@163.com.
 // Licensed under MIT.
-/// chat_handler.swift. OpenAI-compatible chat completions handler
-///
-/// DEFENSIVE: Full OpenAI API compat layer (chat completions, SSE streaming,
-/// tool calling, usage tracking). If CoreAI ships an official OpenAI-compatible
-/// server backend, this entire file can be replaced. Until then, this is the
-/// best available interface layer on the CoreAI stack.
-/// See ROADMAP.md for replacement triggers.
-///
-/// ### Inference Pipeline:
-/// 1. Scheduler submit (OOMGuard + priority queue) → 2. Acquire engine session
-/// 3. Tokenize messages → 4. Apply 3-layer param fallback
-/// 5. Dispatch stream/non-stream → 6. Incremental decode → 7. Tool call detection
-/// 8. Scheduler complete (memory release + lifecycle done)
-///
-/// ### Streaming:
-/// SSE NDJSON with prefix-preserving incremental decode.
-/// Full accumulation → detokenize → diff extraction (aligned with Apple `respondVanilla`).
-///
-/// ### Tool Calling:
-/// Full function/AGI tool call support. Model requests tool invocation,
-/// client executes, sends follow-up with tool role messages, model integrates results.
-///
-/// ### Parameter Fallback Chain (v9):
-/// 1. Request body (highest priority)
-/// 2. Model runtime defaults (PATCH endpoint)
-/// 3. System hard-coded defaults
+/// chat_handler.swift. The OpenAI-compatible `/v1/chat/completions` face: request decode,
+/// scheduler admission, session acquire, tokenization, the three-layer parameter fallback
+/// (request body > model runtime defaults > system defaults), stream/non-stream dispatch with
+/// prefix-preserving incremental decode, and tool-call detection. The turn runs as the labeled
+/// phases 1→4 below, in order.
 
 import Foundation
 import HTTPTypes
@@ -521,8 +500,9 @@ func chatCompletionsHandler(
         /// the `get_context_remaining` budget (see `ContextWindowPolicy`).
         let resolvedWindow = await enginePool.effectiveContextWindow(modelId: modelId)
         let modelContextCap = resolvedWindow.tokens
-        // 写当前活跃上下文供 get_context_remaining 工具读(codex `invocation.session` 真值)。
-        // used = 本轮 prompt 占满上下文的 token 数;limit = 该模型有效窗口(可能 nil→unknown)。
+        // Publish the live context window for get_context_remaining to read (the truth codex
+        // takes from `invocation.session`). used = tokens this turn's prompt occupies; limit =
+        // the model's effective window (nil → unknown).
         await ContextStatusStore.shared.set(
             usedTokens: promptTokenCount, windowLimit: modelContextCap)
         // Post-compaction floor, carried to the wall when compaction removed ≥1
