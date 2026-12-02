@@ -2,8 +2,6 @@
 // Licensed under MIT.
 /// Central tool registry. Actor-isolated, concurrent-safe registration and dispatch.
 ///
-/// P95 lookup: ~3μs (1 actor hop + O(1) dict).
-/// Memory: ~64KB for 256 tools.
 /// Security: checkFn preflight with TTL cache. Loop detection keys on process-local
 /// `String.hashValue` for both the arguments and the answer, in-process identity only,
 /// never persisted, never a security boundary (see `checkLoop`).
@@ -11,7 +9,7 @@
 import Foundation
 import Logging
 
-/// P0-3 whitelist surface: filter produced tool specs down to the client-
+/// Whitelist surface: filter produced tool specs down to the client-
 /// declared names. OpenAI wire semantics, `tools[]` in the request IS the
 /// tool whitelist for that call, so the advertised surface must be exactly
 /// those names. A declared name that is not registered simply stays absent
@@ -100,15 +98,14 @@ func declaredToolSpecs(fromJSON json: String?) -> [[String: any Sendable]] {
 /// assistant content became the corrective text). The wire default is now
 /// ZERO tools; agentic clients declare their surface explicitly.
 ///
-/// A declared name this server cannot execute is still **declared to the model**,
-/// using the caller's own schema (`declaredSpecs`). Dropping it. What this
-/// choke did until 10-18. Meant a client declaring `get_weather` got a prompt
-/// with no tool block at all, so no call was possible and the answer came back
-/// as prose with `finish_reason: stop` (measured that day on
-/// `mlx-community/gemma-4-e2b-it-4bit`, zero signal anywhere). OpenAI wire
-/// semantics put the caller in charge of executing what the caller declared
-/// (vllm/sglang never execute at all), so the surface is the declaration and
-/// `localNames`. The subset this server can run. Is what decides dispatch.
+/// A declared name this server cannot execute is still **declared to the model**, using
+/// the caller's own schema (`declaredSpecs`). Dropping it — this choke's pre-10-18 shape —
+/// leaves a client that declared `get_weather` with no tool block at all: no call is
+/// possible, and the answer comes back as prose with `finish_reason: stop` and zero
+/// signal (measured 10-18, `mlx-community/gemma-4-e2b-it-4bit`). OpenAI wire semantics
+/// put the caller in charge of executing what the caller declared (vllm/sglang never
+/// execute at all), so the surface is the declaration; `localNames` — the subset this
+/// server can run — is what decides dispatch.
 /// Declaration, grammar and validation keep to one truth set; execution
 /// ownership is a separate axis, not a reason to hide the declaration.
 ///
@@ -705,8 +702,8 @@ actor ToolRegistry {
             // chokepoint every dispatch goes through. Native ChatSession loop, MTP loop,
             // direct GUI calls and external MCP `tools/call`, so "did this turn change any
             // file" is answered here and nowhere else. A shell call is not a witnessed write
-            // (`WriteEvidence.unobserved`): a turn of read-only `curl`s used to fill the
-            // mutation set and silence the honesty line under a fabricated "file created".
+            // (`WriteEvidence.unobserved`): a read-only-`curl` turn must not claim a mutation
+            // and silence the honesty line.
             let evidence = ToolMutationLedger.writeEvidence(
                 name: name, isReadOnly: isReadOnly(name))
             if evidence == .reported {
@@ -1009,8 +1006,7 @@ actor ToolRegistry {
         zeroGain = zeroGain.filter { $0.value.last.duration(to: now) < ladderMemory }
         zeroGainOrder = zeroGainOrder.filter { zeroGain[$0] != nil }
         while zeroGainOrder.count > zeroGainCapacity {
-            // Oldest first, unconditionally: an entry dropped here re-enters fresh on its
-            // next call, which is the same fresh-then-climbing life it had the first time.
+            // Oldest first, unconditionally: a dropped entry re-enters fresh on its next call.
             let dropped = zeroGainOrder.removeFirst()
             zeroGain[dropped] = nil
         }
@@ -1104,11 +1100,12 @@ actor ToolRegistry {
                 properties[paramName] = propSchema(param)
             }
             var params: [String: any Sendable] = ["type": "object", "properties": properties]
-            // 有显式 required 子集(MCP inputSchema.required 忠实透传)→ 用子集: 调用方写序属于请求
-            // 本身, 已确定, 不动。
-            // 无声明(built-in 惯例: 全声明=required)→ **排序**合成: Dictionary 的迭代序由每进程随机的
-            // 哈希种子决定, 原样进 prompt 就是 10-23(8) 那一类(同一请求换进程就换字节)。
-            // 判据与理由见 ToolSchemaCanonical; 活测 = 探针 33(跨冷启比字节)。
+            // Explicit required subset (MCP inputSchema.required, passed through faithfully)
+            // wins: the caller's ordering belongs to the request and stays untouched.
+            // No declaration (built-in convention: every property required) → synthesize in
+            // SORTED order. Dictionary iteration order rides a per-process hash seed, so raw
+            // order changes bytes across restarts (the 10-23 class). Rule and reasoning:
+            // ToolSchemaCanonical; live gate: probe 33 (byte compare across cold starts).
             if let req = entry.schema.required {
                 params["required"] = req
             } else if !entry.schema.parameters.isEmpty {
