@@ -75,6 +75,15 @@ the area guide, with its gate. Per-item evidence is in `CHANGELOG.md` (grep the 
   sensitivity for `MCPStderrDiagnosisTests`/`EngineBusyAdmission`/`SleepSteerWake`. Owner call: a serial
   lane or a raised budget for those suites, and only after a red-sampled reproduction — an unproven flake
   is not a gate, and raising a budget without one is hiding a claim.
+  12-01 added a red-sampled timing member: a full run lost both wall-clock arms of `EnginePoolLoadingGateTests`
+  (6.271 s and 6.422 s wakes against their `elapsed < 5.0` bound — the arm's own comment claims the loose bound
+  survives a loaded box, and the run pierced it), filtered 5/5 green, and green again in the very next full run
+  the same day — convoy character, intermittent under suite-wide load; its sibling `ModelLoadProgressHonestyTests`
+  fixture (same species: throughput needs two samples inside the store's 5 s window, one starved sleep pruned
+  the pair) was reseeded the same day and its arm went green in the next full run (round in `CHANGELOG.md`).
+  The family's shape: a wall-clock bound asserts wake latency, and full-run starvation passes any fixed bound —
+  these arms assert release-vs-deadline ORDER, so their fix rung must keep the order claim (a clock seam or a
+  reseed like the fixture's), not a wider number.
 
 
 - **The nameless `tool_reference` still exits by silent drop; the availability claim closed 11-26**
@@ -159,6 +168,18 @@ the area guide, with its gate. Per-item evidence is in `CHANGELOG.md` (grep the 
   larger checkpoint where repair-by-rewrite may not be load-bearing, or close the trade. Patches + both verdicts +
   the 15-test suite: `scripts/eval/proposals/syntax-regression-gate{,-v2}.patch|.md`; ledgers `20261108-230722`,
   `20261109-001350`.
+- **The board's largest measured gain sits reverted, and the veto that killed it was itself convicted by trace**
+  (scripts/eval/), `verify-order-before-done` ("before you call a change finished, run it with `exec_command`"):
+  ledger `20261114-162118` is void (the variant arm was a CLT-debug binary, 174 MB vs a 95 MB release base), and the
+  one clean k=6 pair `20261114-170902` moved **27.83 → 34 of 52, McNemar b=11 c=45, p≈0** — then reverted on the
+  strict veto (`make-failing-test-pass` 6/6→2/6, `edit-rename-key-keep-value` 6/6→3/6). The veto's stated mechanism
+  ("an unbounded run invites exec storms") is false on the trace: `edit-rename-key-keep-value` dispatched **exec=0
+  in every run, pass and fail alike**, and the two flips trace to `python` not existing on this host — the named
+  remedy `exec-notfound-path-hint` then measured p=0.66 (`20261115-123645`), and the narrowed
+  `verify-rerun-command` lost the gain outright (p=1.0, `20261114-205247`). So: one clean +6-class result, n=1 run
+  at k=6, killed by an explanation the same round disproved, tracked nowhere until this row. Next rung is a re-run
+  on the current binary with the `python`/`python3` confound closed — and under the LFM3 baseline (owner, 11-30)
+  every figure above is a different checkpoint anyway, so it is re-measurement, not resumption.
 - **The loop can now price a build; the base it trusts is still the operator's** (scripts/eval/),
   `HYPOTHESIS_AXIS = ("binary",)` is granted only when both arms state the same commit (gates: `_autoab_selftest.py`
   scenario 14, 18/18 mutations), so a base root written before 11-09 is refused, not trusted; the loop still takes
@@ -661,7 +682,14 @@ the area guide, with its gate. Per-item evidence is in `CHANGELOG.md` (grep the 
   in a second home, and would move Codex not at all, since it has no chat wire to switch to.
   Owner call (a public promise, so not root's): build the Responses face as a translator over the existing chat pipeline —
   ollama's shape, which is the only rung here that does not add an engine path — or record that Codex-class harnesses are
-  out of scope, and stop counting them in the adoption plan.
+  out of scope, and stop counting them in the adoption plan. **Landed, 12-01:** the face is exactly that translator
+  (`ResponsesWire` only maps; kernel commit 1e3ac914 + the `response.*` stream emitter same day), and the 404 in the
+  quote above is now a served turn — probe 63 live **37 passed / 0 failed**, stream arms included (contiguous
+  `sequence_number`, opened=closed per item, deltas concatenate to the terminal, terminal carries items/usage/`call_id`).
+  What this row still holds open, each by name and with a probe arm that would go red if it lied: the stored/background
+  family (`store`, `previous_response_id`, `/responses/{id}`, `background` — refused, and §7's 404 is the tripwire), and
+  the **end-to-end codex measurement**: the 11-28 experiment has not been re-run against the built face, so "codex can
+  now reach us" is inference from the contract, not a measured green until someone drives `codex-cli` once on this host.
 
 - **`/v1/embeddings` had no probe seat; its declared fields have one now** (Handlers/, Engine/),
   measured 11-05 against the cached canonical embedder with real weights, on a live server. What is sound:
