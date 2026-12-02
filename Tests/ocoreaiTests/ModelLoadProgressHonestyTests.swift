@@ -45,8 +45,20 @@ struct ModelLoadProgressHonestyTests {
         store.start(modelId: id)
         store.updateBytes(completed: completed, total: total, for: id)
         if advancing {
-            try await Task.sleep(for: .milliseconds(250))
-            store.updateBytes(completed: completed + 4_000_000, total: total, for: id)
+            // Reseeded, not just slept: the store prunes samples outside its 5 s rolling
+            // window (`throughputWindow`), and this suite's measured timer-wake tail (11-27,
+            // see `clockIsClockedAtTheSlot`) once starved the sleep past it — a full-set run
+            // 12-01 spent 6.366 s here, the first sample was pruned before the second
+            // arrived, and "fixture did not produce a measured rate" redded with nothing
+            // broken. Three seeded pairs cost a starved run seconds and still red on a real
+            // rate defect; the rate assertion at each call site stays the verdict.
+            var reported = completed
+            for _ in 0 ..< 3 {
+                try await Task.sleep(for: .milliseconds(250))
+                reported += 4_000_000
+                store.updateBytes(completed: reported, total: total, for: id)
+                if store.progress(for: id)?.throughputBytesPerSec != nil { break }
+            }
         }
         return store
     }

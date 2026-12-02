@@ -43,7 +43,10 @@ else
   bad "$n path(s) uncommitted — the round is neither reviewable nor pushed:"
   printf '%s\n' "$dirty" | head -12 | sed 's/^/        /'
   say "remedy: commit the slice (one logical change per commit). Never clear this red with"
-  say "`git stash` in a shared checkout — a later pop lands another session's work on a newer"
+  # The backtick above was once inside DOUBLE quotes and ran as command substitution: the
+  # warning executed `git stash` and swept the operator's dirty tree into the stash (measured
+  # 12-01, restored from the stash commit). Single quotes here are load-bearing.
+  say "\`git stash\` in a shared checkout — a later pop lands another session's work on a newer"
   say "HEAD (measured here); an invisible heap is how 2 days of work escaped CI."
 fi
 
