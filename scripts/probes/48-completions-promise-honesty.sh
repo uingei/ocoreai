@@ -21,7 +21,10 @@
 # Legs:
 #   1) positive control. A plain request is answered, so a later 400 means a refusal;
 #   2) refusal. Each un-honoured parameter comes back 400 `invalid_request_error`, with `param`
-#      naming the field the client sent and `value` its value (probe rule 7: assert the field);
+#      naming the field the client sent and `value` its value (probe rule 7: assert the field).
+#      Nine shapes since 12-02: the original six, plus `best_of` (>1), `logit_bias`, and a
+#      token-id `prompt`, whose 400 names the shape rather than reporting a non-empty prompt as
+#      "must be a non-empty string";
 #   3) the two directions the refusal must NOT fire, `repetition_context_size` (a real knob:
 #     200, threaded to its own sampler slot) and `logprobs` (its own honest answer: A2 scoring
 #      where CoreAI exists, 501 `logitsUnsupported` where it does not), plus `echo` *with*
@@ -59,7 +62,13 @@ CASES = {
     "include_stop": {"include_stop_str_in_output": True},
     "min_tokens": {"min_tokens": 40},
     "skip_special": {"skip_special_tokens": False},
+    # Added 12-02: two more spec fields that change the answer and nothing acts on them.
+    "best_of": {"best_of": 3},
+    "logit_bias": {"logit_bias": {"50257": 1.0}},
+    # A token-id prompt: the spec's other `prompt` shape, refused naming the shape, not as "empty".
+    "token_id_prompt": {"prompt": [1, 2, 3]},
     # Must NOT be refused: a knob this route threads, and the two loglikelihood shapes.
+    "best_of_one": {"best_of": 1},
     "repetition_context": {"repetition_context_size": 12},
     # A penalty window the client asked for: threaded, so legal, so never refused.
     "presence_window": {"presence_penalty": 1.5, "presence_context_size": 200},
@@ -110,10 +119,12 @@ REFUSED=0
 # Body-file label → the wire field the client actually wrote. Spelled out rather than derived,
 # because the assertion is about the name on the wire: reusing the label here is how the first
 # run of this probe found nothing (it blamed the server for the probe's own shorthand).
-for shape in echo suffix logprob_token_ids include_stop min_tokens skip_special; do
+for shape in echo suffix logprob_token_ids include_stop min_tokens skip_special best_of logit_bias token_id_prompt; do
   case "$shape" in
     include_stop) field='include_stop_str_in_output' ;;
     skip_special) field='skip_special_tokens' ;;
+    # The token-id prompt's wire field is `prompt` itself, not the label.
+    token_id_prompt) field='prompt' ;;
     *) field="$shape" ;;
   esac
   post_body "$shape"
@@ -166,6 +177,18 @@ for shape in repetition_context presence_window frequency_window; do
     probe_fail "$field → HTTP $PROBE_STATUS ($(printf '%s' "$PROBE_BODY" | head -c 120))"
   fi
 done
+
+# best_of:1 is the default and asks for exactly the one answer this route produces; refusing it
+# would cost every caller that spells the default the same turn a refusal costs.
+post_body best_of_one
+if [ "$PROBE_STATUS" = "200" ]; then
+  probe_ok "best_of:1 → 200 — the default is not a refusal; only a value nothing re-ranks is"
+elif [ "$PROBE_STATUS" = "400" ]; then
+  probe_fail "best_of:1 → 400 — the refusal over-fired onto the default, costing a caller that" \
+    " spelled the default a turn it did not ask to spend"
+else
+  probe_fail "best_of:1 → HTTP $PROBE_STATUS ($(printf '%s' "$PROBE_BODY" | head -c 120))"
+fi
 
 for shape in logprobs echo_with_logprobs; do
   post_body "$shape"
@@ -221,11 +244,11 @@ for shape in bad_repetition_window bad_presence_window bad_frequency_window; do
 done
 
 probe_section "5) floor — this leg counts its own subjects"
-if [ "$REFUSED" -ge 6 ]; then
-  probe_ok "$REFUSED/6 un-honoured parameters refused by name — §2 has subjects, so its green is" \
+if [ "$REFUSED" -ge 9 ]; then
+  probe_ok "$REFUSED/9 un-honoured parameters refused by name — §2 has subjects, so its green is" \
     " not a scan that matched nothing"
 else
-  probe_fail "only $REFUSED/6 parameters refused by name — the leg that counts these is not" \
+  probe_fail "only $REFUSED/9 parameters refused by name — the leg that counts these is not" \
     " measuring what it claims"
 fi
 if [ "$KNOBS_OK" -ge 3 ] && [ "$DENIED" -ge 3 ]; then

@@ -9,6 +9,32 @@ heading are when the work landed (measured from git).
 
 ## [Unreleased], 2026-09-05 → 2026-12-01
 
+**12-02 七面协议审查轮:改答案而本树无执行机制的 spec 字段一律按名拒绝,静默 200 出局**。改了什么:
+①`/v1/chat/completions`——spec 中会改答案、本树却没有执行机制的字段此前根本没解码,静默通过:`logprobs`/
+`top_logprobs` 现回 501 `logitsUnsupported`(与 completions 面同一引擎事实同一答案),`logit_bias`/
+`web_search_options`/`functions`/`function_call`/含 audio 的 `modalities`/`audio`/`verbosity` 回 400
+`invalid_request_error` 带 `param` 与出路,拒绝样式取 `ResponsesWire.unsupportedFeatureError` 的三件套
+(字段·引擎事实·出路)。②`/v1/completions`——`best_of`≠1 与 `logit_bias` 入 `unkeptPromise()` 拒绝族;
+spec 允许的 token-id `prompt`(`[int]`/`[[int]]`)不再被折成空提示挨 "must be a non-empty string" 的错位
+400,改为点名形状的 400;router 层与 handler 重复的 `prompt.isEmpty` 守卫删除——重复守卫正是抢跑 token-id
+拒绝的那一层(Attack the premise 的现场)。③`/v1/messages`——Anthropic provider 工具族(`tools[].type`
+带版本名,如 `web_search_20250305`)不再被重新解释为客户端 function(那会让调用方收到一个服务器根本没
+执行的 `tool_use`),按名拒绝,与 vllm Anthropic 路由 `protocol.py:143-157` 同族同理;`thinking.type` 补全
+vllm 映射:`adaptive`→思考开(请求了思考就不该拿到"模板默认关+无话可说"的静默形),`between_tools`→前置关。
+④`/v1/responses`——spec 的 `conversation` 绑定(服务器存历史)与 `previous_response_id` 同理按名拒绝,给出
+无状态出路。审结为合规、未动的面:`/v1/models`(list/检索/typed 404)、`/v1/embeddings`(float/base64-LE/
+dimensions 点名拒绝/空输入拒绝/`model` 报实际 embedder)、`/v1/decisions`(无公认标准:自身契约逐行锚
+sglang,501 只报缺口不发数)。⑤全量 `make test` 抓出一枚前一日遗留红:`990720d9` 给每个 `modelNotFound`
+补 `error_code=model_not_found` 时没跑全量套件(又是 `push-ready` 不含测试),10-07 写的
+`NotFoundEnvelopeWireTests` 边界断言「AppError 404 不带 error_code」当场对不上;断言改成两面共同的真实
+不变量:检索面与 sampling 面必须回**同一个** `model_not_found`,而中间件的 `route_not_found`+`details`
+签名不得出现在 handler 抛出的 404 上。本会话证明:新单测 `UnsupportedFeatureRefusalsTests` 8 测试绿、
+全量 `make test` **3765 tests / 659 suites** 绿;live 探针
+probe 37 新增 §15 四面拒绝+两控制体 **48 passed/0 failed**(CI seat)、probe 48 §2 扩到九形状且 `best_of:1`
+控件 200 **23 passed/0 failed**;回归 49/50/51/02/56/58/63 全绿;HEAD 基线复跑证明 probe 13(§5 内容块/steer)
+与 64(codex stdin)两枚红是既有 checkpoint/宿主漂移,非本轮引入。门:`UnsupportedFeatureRefusalsTests` +
+`AnthropicThinkingAndToolChannelTests`(adaptive 改钉 true)+ probe 37 §15 + probe 48 §2–§5。
+
 **12-02 收尾轮:`GET /v1/models/{model}` 按标准补齐、在途簇按单元落地、三枚探针假红定罪**。改了什么:①标准件 `openapi.json` 在 `/models/{model}` 上定义了 get(openapi.json:6929;sglang 已实现 `http_server.py:2089`,vllm 只发 list `models/api_router.py:20`),本树此前只有列表无检索。路由以尾接通配注册在所有 `/v1/models/**/<tail>` 具体路由之后(带斜杠 id 直穿),行取标准卡形:`resolvedPathModelId` 同一真源解析、未知 id 走 `modelNotFound`,且信封按 sglang 与标准的词补 `param:"model"` + `error_code:"model_not_found"`(404 type 仍走本树状态表的 `not_found_error`,那是既有整表裁决,不为单面破例);DELETE 不注册(标准把它限定给云端微调模型,本机无真源,注册即空头承诺)。目录行/`make openapi` 重渲染同笔。②把前一等作留在工作树的两块按单元落地:`/v1/responses` 流腿簇(emitter+handler+两枚重钉+probe 63/64+README 收编 64)一笔,`worktree-hygiene` 反引号曾真执行 `git stash` 与 `ModelLoadProgress` fixture 两枚 gate 修一笔,swift-transformers 1.4.0/yyjson bump 与 `collect-third-party-licenses.sh` 重收产物同行一笔(此前 `ThirdPartyNoticesTests` 两枚 pin-drift 红当场归绿);流簇里 `emitCall` 定义了零调用而 `.toolCall` 事件与流末兜底各内联一份逐字节同体——两处改调一处收口,24 行重复删除。③三枚探针假红定罪并修:`07`/`57` 的 bad/ok 消息串里反引号被 shell 当命令执行(`StdTurn: command not found` 在 battery 日志里就是现场),`51` 的 floor 因两词间少一个空格把 shapes 行粘进 refusals 行、每次运行必假红——修后 51 复跑 **9 passed / 0 failed**、shapes 腿按理由诚实注 skip。④本会话方法学两条入 memory:probe battery 必须串行(并发两个 `run.sh` 的 stale-reap 会互杀 boot 中的 server,现场=两枚全红重跑全绿),`run.sh` 会 cd 进 probes 目录故 `OCOREAI_BIN` 必须绝对路径。本会话证明:live 实测 `GET /v1/models/LiquidAI/LFM3-1.7B-MLX-4bit` 回该单行、带斜杠 id 原样回环、同 id 的 `/sampling` 尾路由仍先赢(通配注册序被活体证明)、未知 id 回 404 且 param/error_code 齐;`V1EndpointCatalogTests` 记号映射补尾接形后 catalog==registered 绿;scripted-lane 全量 battery 17 枚 probe 里 12 枚全绿、其余红均定罪在真模型腿(基线切至 LFM3 后的行为断言,open-items 既有家族),协议层零红。红门:probe 37 §14 三臂(检索回环/sampling 先赢/404 具名)、`V1EndpointCatalogTests` 集合相等、`ThirdPartyNoticesTests`(此前已红过)。全程主线程,零 subagent,`~/references` 只读。
 
 **12-02 七个 wire 面逐一对标准实测:required-and-nullable 成员一律 present-as-null 落地(OpenAI 三面 + Anthropic 两面 + 错误信封)**。改了什么:①判据全部从本地标准件现场读、带出处,不从记忆写(chat/completions choice required=`[finish_reason,index,message,logprobs]`、completions 含流式 chunk required=`[index,text,logprobs,finish_reason]`、错误对象 required=`[type,message,param,code]`、`Response` 尾 required 表 15 键含 `access_programs`、`OutputTextContent` required 含 `annotations`/`logprobs`;`~/references/openai-openapi/openapi.json`,`Response` 取 `ResponseProperties`+allOf 尾)。Anthropic 侧对照活体形状:`message_delta` 的内层 delta 只有 `{stop_reason, stop_sequence}`、**没有** `type`(sglang `sgl-router/src/protocol/anthropic/stream.rs:268-271`,vllm `entrypoints/anthropic/serving.py:1165-1171` 显式保留 null 的注释同判)。②scripted 面先量出六处实测偏差,逐处修:chat 非流 choice 无 `logprobs`;completions 非流与流式 choice 无 `logprobs`、delta 期 `finish_reason` 整个丢失;错误信封无 `param`;`/v1/messages` 非流与 `message_delta` 无 `stop_sequence`,且 delta 槽自造 `type:"message_delta"`(与 10-19 被定罪的 `text_delta` 同物种,旧测试把偏差钉成了合约);`AssistantMessage.content` 在纯 tool-call 轮若为 nil 会整键消失(required `[role,content]`),encode 缝封死。③`/v1/responses` 按 spec 尾表补齐 required:恒发的 `error/incomplete_details/instructions/previous_response_id`(null 也发)、请求回显块 `metadata/temperature/top_p/user/max_output_tokens/tool_choice`(string 保持 string)、`parallel_tool_calls` 与 `tool_choice` 按 vendor 默认、`completed_at` 只在真 completed 时给本机构实测秒、`access_programs` 恒 null(无此概念,不发明);`output_text` 块补 `annotations:[]`/`logprobs:[]`。echo 一处收口(`ResponseObject.echoing`),非流体与流终态帧不可能漂。本会话证明:改后活体复测全过——chat choice 键集含 logprobs(null)、completions choice 同、messages 带 `stop_sequence:null`、responses 200 对 15 键 required 零缺失、错误对象四键齐、`message_delta` delta 与 sglang 字节同形;`make test` 全量 3757/658 除三枚与本笔无关的红外通过(两枚 `ThirdPartyNoticesTests` pin-drift = 在途 swift-transformers bump 未重收许可,上一笔已具名、不许由本笔代交;一枚 `EnginePoolLoadingGateTests` timing 红为本会话并行跑探针挤兑,单跑 5/5 绿——与前两笔定罪同一物种);probe 37 新增 §13 三面 required 键活体扫 **35 passed / 0 failed**(presence 判定走解析键,`probe_json` 分不开缺失与 null,这一层必须存在);`swift build` exit 0。`/v1/models`(required `object/data` + 条目四键齐)与 `/v1/decisions`(契约体与当前 sglang 现场比对:options 2–26、levels 2–10、blank/option-name 校验、extra=forbid 全同;501 是 logits 未发布上的诚实降级,probe 49 复跑 25/0)本已合规,零改动。红门:`AnthropicSSEWireShapeTests`(delta 对为 `{stop_reason,stop_sequence}` 对、无 `type`)、`CompletionsEndpointTests`(chunk 两键 present-as-null)、`ResponsesWireTests`(15 键齐 + 空数组)、probe 37 §13、probe 63 的 required 扫(38/0)。全程主线程,零 subagent,`~/references` 只读。

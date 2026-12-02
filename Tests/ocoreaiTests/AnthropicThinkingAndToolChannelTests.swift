@@ -85,16 +85,22 @@ private func enabledThinking(_ budget: Int = 400) -> [String: Any] {
 @Suite("Anthropic thinking — the preference reaches the engine")
 struct AnthropicThinkingPreferenceTests {
 
-    /// `thinking.type` is the field that decides. Three states, because Anthropic
-    /// distinguishes "off" from "not stated", and mlx-swift-lm models it as
-    /// `thinkingEnabled: Bool?`.
+    /// `thinking.type` is the field that decides. Four recognized words, one fallback,
+    /// because Anthropic distinguishes "off" from "not stated", and mlx-swift-lm models it
+    /// as `thinkingEnabled: Bool?`. `adaptive` ("depth the model chooses") is ON, not nil: a
+    /// client that asked for thinking must not get a template default that is OFF for most
+    /// checkpoints and no word, the silent-200 shape. vllm's Anthropic route returns reasoning
+    /// for adaptive too (`AnthropicThinkingConfigAdaptive`, `vllm/entrypoints/anthropic/
+    /// protocol.py`). `between_tools` is OFF up front, vllm's own mapping.
     @Test(
-        "thinking.type resolves to the three-state reasoning preference",
+        "thinking.type resolves to the reasoning preference",
         arguments: [
             (#"{"type":"enabled","budget_tokens":400}"#, true),
+            (#"{"type":"adaptive"}"#, true),
             (#"{"type":"disabled"}"#, false),
+            (#"{"type":"between_tools"}"#, false),
             // An unrecognised type is never a guess that the client wanted thinking.
-            (#"{"type":"adaptive"}"#, nil),
+            (#"{"type":"speculative"}"#, nil),
         ] as [(String, Bool?)]
     )
     func typeDecides(thinkingJSON: String, expected: Bool?) throws {

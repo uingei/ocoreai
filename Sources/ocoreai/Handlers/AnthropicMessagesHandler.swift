@@ -65,6 +65,14 @@ func anthropicMessagesHandler(
         throw error
     }
 
+    /// A provider-executed tool (`tools[].type` a versioned Anthropic name) is refused by name
+    /// here, not re-declared as a function: a `tool_use` block for a call this server never ran
+    /// is the protocol-confusion shape, and vllm's Anthropic route refuses the same family.
+    /// Gate: `UnsupportedFeatureRefusalsTests` + probe 37 §anthropic-server-tool.
+    if let error = request.serverToolRefusal() {
+        throw error
+    }
+
     /// Numeric domain gate, first line. The Anthropic sibling of the one in
     /// ``chatCompletionsHandler``. Before this, a negative `max_tokens` on this wire reached
     /// the scheduler and trapped the process (measured 10-17); a spec-invalid value now comes

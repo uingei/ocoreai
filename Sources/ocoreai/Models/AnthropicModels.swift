@@ -111,6 +111,26 @@ struct AnthropicMessageRequest: Decodable {
         return .invalidRequest("max_tokens: field required")
     }
 
+    /// A provider-executed tool asked for by name, or nil. Anthropic's tool union carries
+    /// custom tools (`type` absent or `"custom"`) and Anthropic-defined tools (`web_search_*`,
+    /// `bash_*`, `text_editor_*`, `code_execution_*`, …); the second family runs on the
+    /// provider and answers with `server_tool_use` blocks. This server runs nothing it was not
+    /// given as a custom tool, and re-declaring a server tool as a function would hand the
+    /// caller a `tool_use` block for the call the protocol says the server performs. vllm's
+    /// Anthropic route refuses the same set with the same reason
+    /// (`vllm/entrypoints/anthropic/protocol.py:143-157`), and the block types a client would
+    /// have to parse are in ollama's read of the same wire (`anthropic/anthropic.go:118`).
+    func serverToolRefusal() -> AppError? {
+        guard let tool = tools?.first(where: { ($0.type ?? "custom") != "custom" }) else {
+            return nil
+        }
+        return .invalidParameter(
+            param: "tools[].type",
+            message:
+                "`\(tool.type ?? "")` is an Anthropic-defined tool the provider executes, and this server executes only the custom tools a caller declares and then runs itself. A `tool_use` block for it would read as a call this server made, which it did not. Declare a custom tool (no `type`, or `\"custom\"`) with an `input_schema` and execute it yourself.",
+            value: "\(tool.name)")
+    }
+
     /// The first numeric spec violation on this wire, or nil. The Anthropic sibling of
     /// ``ChatCompletionRequest/numericDomainError()``. Rules in ``SamplingDomain``, this
     /// forwarder carries only Anthropic's own bounds: `temperature` is [0, 1] here (not
@@ -1090,6 +1110,14 @@ struct AnthropicStreamUsage: Encodable {
 
 /// Anthropic tool definition
 struct AnthropicTool: Decodable {
+    /// Anthropic's tool union: a custom tool omits `type` (or sends `"custom"`), while every
+    /// Anthropic-defined tool (`web_search_20250305`, `bash_20250124`, `text_editor_*`,
+    /// `code_execution_*`, …) carries a versioned type and is **executed by the provider**.
+    /// Decoded so ``AnthropicMessageRequest/serverToolRefusal`` can refuse those by name:
+    /// re-interpreting one as a client-executed function would hand the caller a `tool_use`
+    /// block for the very call the protocol says the server performs. vllm's Anthropic route
+    /// refuses the same set the same way (`vllm/entrypoints/anthropic/protocol.py:143-157`).
+    let type: String?
     let name: String
     let description: String?
     let inputSchema: AnthropicToolInputSchema?
@@ -1105,7 +1133,7 @@ struct AnthropicTool: Decodable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case name, description
+        case type, name, description
         case inputSchema = "input_schema"
     }
 }
@@ -1238,17 +1266,27 @@ struct AnthropicThinkingConfig: Decodable {
     let type: String
     let budgetTokens: Int?
 
-    /// The three-state reasoning preference this field states: `enabled` → ON,
-    /// `disabled` → OFF, absent/unknown → no preference (the model template's own default
+    /// The reasoning preference this field states: `enabled`/`adaptive` → ON, `disabled`/
+    /// `between_tools` → OFF, absent/unknown → no preference (the model template's own default
     /// stays in force, which is what Anthropic's `disabled` vs omitted distinction means and
     /// what upstream mlx-swift-lm's `thinkingEnabled: Bool?` models).
+    ///
+    /// `adaptive` ("depth the model chooses") maps to ON, not to no-preference: a client that
+    /// asked for adaptive thinking asked for thinking, and leaving it to a template default
+    /// that is OFF for most checkpoints would answer the request with no thinking and no word,
+    /// the silent-200 shape this repo refuses elsewhere. vllm's Anthropic route also runs
+    /// adaptive with reasoning returned (`AnthropicThinkingConfigAdaptive`,
+    /// `vllm/entrypoints/anthropic/protocol.py`). `between_tools` maps to OFF up front because
+    /// vllm cannot force between-call progress notes either and maps it to disabled
+    /// (`AnthropicThinkingConfigBetweenTools`, same file); delivering no upfront thinking is
+    /// the honest reading of a request that explicitly deferred thinking to later.
     ///
     /// An unrecognised `type` is deliberately NOT treated as ON: guessing "they probably
     /// want thinking" would open a channel the client did not ask for.
     var reasoningEnabled: Bool? {
         switch type.lowercased() {
-        case "enabled": return true
-        case "disabled": return false
+        case "enabled", "adaptive": return true
+        case "disabled", "between_tools": return false
         default: return nil
         }
     }

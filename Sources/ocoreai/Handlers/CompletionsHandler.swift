@@ -22,7 +22,10 @@
 /// - `logprobs`: the true value is A2. coreai-models loglikelihood; answered by that path
 ///   where it exists, and 501 `logitsUnsupported` where it does not.
 /// - `echo` / `suffix` / `logprob_token_ids` / `include_stop_str_in_output` / `min_tokens` /
-///   `skip_special_tokens: false`: **refused by name** (`CompletionRequest/unkeptPromise()`),
+///   `skip_special_tokens: false` / `best_of != 1` / `logit_bias`: **refused by name**
+///   (`CompletionRequest/unkeptPromise()`); the spec's token-id `prompt` shapes get their own
+///   400 (`tokenIDPromptError()`), because they arrive as an empty text list and the
+///   empty-prompt message would name the wrong fact.
 ///   checked here rather than deep in generation because a request this box cannot satisfy
 ///   should not reserve the resources to answer something else. They used to be "decoded for
 ///   wire parity, no-op", which measured as six different bodies producing one identical 200.
@@ -65,6 +68,13 @@ func completionsHandler(
     /// ``SchedulingRequest/tokenBudget`` below, and a negative there used to trap the
     /// scheduler and take the process with it (measured 10-17).
     if let error = request.numericDomainError() {
+        throw error
+    }
+
+    /// A token-id `prompt` is one of the spec's shapes that nothing here can serve, and it
+    /// arrives as an empty text list, so this must answer before the empty-prompt 400 or the
+    /// refusal would quote "must be a non-empty string" about a prompt that was not empty.
+    if let error = request.tokenIDPromptError() {
         throw error
     }
 

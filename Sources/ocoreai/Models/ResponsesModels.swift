@@ -57,10 +57,14 @@ struct ResponsesRequest: Codable, Sendable {
     /// Rejected by name rather than ignored: a prompt template overrides the assembled
     /// conversation, which is the one thing our steer seam and cache keys cannot tolerate.
     let prompt: ResponsesJSONValue?
+    /// Rejected by name, same reason as `previous_response_id`: the spec's `conversation`
+    /// ("items from this conversation are prepended to `input_items`", `ConversationParam` in
+    /// the OpenAI spec) binds server-side stored state, and nothing here stores anything.
+    let conversation: ResponsesJSONValue?
 
     enum CodingKeys: String, CodingKey {
         case model, input, instructions, store, background, stream, include, tools, reasoning, text,
-            temperature, metadata, user, prompt
+            temperature, metadata, user, prompt, conversation
         case previousResponseId = "previous_response_id"
         case toolChoice = "tool_choice"
         case maxOutputTokens = "max_output_tokens"

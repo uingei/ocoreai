@@ -194,6 +194,15 @@ func chatCompletionsHandler(
         throw error
     }
 
+    /// A spec field whose promise this build cannot keep is refused by name at the same seat,
+    /// before model resolution and before the scheduler reserves anything. The refusal pattern
+    /// is `ResponsesWire.unsupportedFeatureError` (field · engine fact · exit); the silent
+    /// alternative was measured 10-31 on `/v1/completions` and reads as "honored" to the client.
+    /// Gate: `UnsupportedFeatureRefusalsTests` + probe 37 §chat-knobs.
+    if let error = request.unsupportedFeatureError() {
+        throw error
+    }
+
     /// `tool_choice` naming a choice from a set the client never declared is a
     /// contradiction, not a preference: both reference stacks refuse it
     /// (vllm `chat_completion/protocol.py:976-981`. *"When using `tool_choice`,

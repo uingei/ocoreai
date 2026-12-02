@@ -162,6 +162,32 @@ struct ChatCompletionRequest: Decodable {
     /// Stream options for controlling streaming behavior.
     var streamOptions: StreamOptions? = nil
 
+    // MARK: Spec fields this route decodes only so it can refuse them by name.
+    // A field that changes what the answer is cannot be dropped in silence: that shape was
+    // measured 10-31 on `/v1/completions` (six bodies, one identical 200) and the refusal
+    // pattern it produced (`unkeptPromise()`) is the pattern these fields answer with here.
+
+    /// Log probabilities for generated tokens. Same engine fact as `/v1/completions`: nothing
+    /// publishes logits on the MLX path, so the honest answer is the same 501 `logitsUnsupported`.
+    var logprobs: Bool? = nil
+    /// Top-k logprob detail. Meaningful only with `logprobs`; same 501.
+    var topLogprobs: Int? = nil
+    /// Per-token probability bias. MLX `GenerateParameters` has no bias slot.
+    var logitBias: [String: Double]? = nil
+    /// Provider-executed web search. This server executes only caller-declared tools.
+    var webSearchOptions: [String: AnyCodable]? = nil
+    /// Requested output modalities. Only `text` is ever emitted here; input audio is a content
+    /// part (`input_audio`, transcribed or refused by name), not a modality word.
+    var modalities: [String]? = nil
+    /// Requested audio output. Never produced; see `modalities`.
+    var audio: [String: AnyCodable]? = nil
+    /// The deprecated functions API. Answering it as a plain turn (or letting the model write
+    /// the call into prose) would reinterpret the protocol; `tools`/`tool_choice` is the exit.
+    var functions: [AnyCodable]? = nil
+    var functionCall: AnyCodable? = nil
+    /// GPT-5-family answer-length knob. No template word reaches an open checkpoint here.
+    var verbosity: String? = nil
+
     // MARK: - Snake-Case Key Mapping (OpenAI API compat)
 
     enum CodingKeys: String, CodingKey {
@@ -192,6 +218,12 @@ struct ChatCompletionRequest: Decodable {
         case reasoningLevel = "reasoning_level"
         case reasoningEffort = "reasoning_effort"
         case streamOptions = "stream_options"
+        case logprobs
+        case topLogprobs = "top_logprobs"
+        case logitBias = "logit_bias"
+        case webSearchOptions = "web_search_options"
+        case modalities, audio, functions, verbosity
+        case functionCall = "function_call"
     }
 
     init(
@@ -289,6 +321,74 @@ struct ChatCompletionRequest: Decodable {
         streamOptions = try c.decodeIfPresent(StreamOptions.self, forKey: .streamOptions)
         reasoningLevel = try c.decodeIfPresent(String.self, forKey: .reasoningLevel)
         reasoningEffort = try c.decodeIfPresent(String.self, forKey: .reasoningEffort)
+        logprobs = try c.decodeIfPresent(Bool.self, forKey: .logprobs)
+        topLogprobs = try c.decodeIfPresent(Int.self, forKey: .topLogprobs)
+        logitBias = try c.decodeIfPresent([String: Double].self, forKey: .logitBias)
+        webSearchOptions = try c.decodeIfPresent(
+            [String: AnyCodable].self, forKey: .webSearchOptions)
+        modalities = try c.decodeIfPresent([String].self, forKey: .modalities)
+        audio = try c.decodeIfPresent([String: AnyCodable].self, forKey: .audio)
+        functions = try c.decodeIfPresent([AnyCodable].self, forKey: .functions)
+        functionCall = try c.decodeIfPresent(AnyCodable.self, forKey: .functionCall)
+        verbosity = try c.decodeIfPresent(String.self, forKey: .verbosity)
+    }
+
+    /// The first field whose promise this route cannot keep, as the refusal that names it.
+    ///
+    /// The `/v1/responses` sibling (`ResponsesWire.unsupportedFeatureError`) is the pattern: a
+    /// request for a capability this build lacks is answered with the field named, the engine
+    /// fact behind the refusal, and the exit that works today. Silence is the one answer that
+    /// is never acceptable, because a 200 reads as "honored" to every client that sent the field
+    /// (measured 10-31 on `/v1/completions`: six un-honoured parameters, six identical 200s).
+    /// `logprobs` keeps the completion face's 501 rather than a 400: the field is real and the
+    /// missing prerequisite is the engine (no published logits on MLX), exactly as there.
+    func unsupportedFeatureError() -> AppError? {
+        if logprobs == true || (topLogprobs ?? 0) > 0 {
+            return .logitsUnsupported
+        }
+        if let logitBias, !logitBias.isEmpty {
+            return .invalidParameter(
+                param: "logit_bias",
+                message:
+                    "`logit_bias` is not implemented: the sampler has no bias slot, so these token biases change nothing in this answer. Express the constraint in the prompt text, or constrain the shape with `response_format`.",
+                value: "\(logitBias.count) token(s)")
+        }
+        if webSearchOptions != nil {
+            return .invalidParameter(
+                param: "web_search_options",
+                message:
+                    "`web_search_options` is not implemented: this server executes only caller-declared `tools` and never reaches the network on your behalf, so a search it ran would be a fiction. Declare a search tool yourself and execute it.",
+                value: "present")
+        }
+        if let modalities, modalities.contains(where: { $0 != "text" }) {
+            return .invalidParameter(
+                param: "modalities",
+                message:
+                    "only `\"text\"` output is ever emitted here, so \(modalities.description) asks for a channel this face cannot carry. Input audio is a content part (`input_audio`), not a modality; audio output is not produced at all.",
+                value: modalities.description)
+        }
+        if audio != nil {
+            return .invalidParameter(
+                param: "audio",
+                message:
+                    "`audio` output is not implemented: this response carries text only. Omit `audio` (and drop `\"audio\"` from `modalities` if it is there).",
+                value: "present")
+        }
+        if (functions?.isEmpty == false) || functionCall != nil {
+            return .invalidParameter(
+                param: functions?.isEmpty == false ? "functions" : "function_call",
+                message:
+                    "the deprecated `functions`/`function_call` API is not implemented: nothing here turns those declarations into calls, so a request using them gets a plain answer and a prompt the model was never told to follow. Declare the same tools in `tools` with `tool_choice`.",
+                value: "present")
+        }
+        if verbosity != nil {
+            return .invalidParameter(
+                param: "verbosity",
+                message:
+                    "`verbosity` is not implemented: no word reaches an open checkpoint's sampler or template from here, so this answer is unaffected by it. Ask for the length you want in the instructions.",
+                value: verbosity ?? "present")
+        }
+        return nil
     }
 
     /// The first numeric spec violation in this request, or nil when every knob is in domain.
@@ -1409,10 +1509,14 @@ struct CompletionRequest: Decodable {
     /// Model identifier (optional. Resolved like chat: per-model default, then 400).
     var model: String?
 
-    /// Raw text prompt(s). Accepts a bare string, a list of strings, a list of
-    /// token-ids, or a nested list (batch). Normalized to `[String]` for A1 (one
-    /// text prompt per choice); token-id prompts are accepted but no-op'd in P1.
+    /// Raw text prompt(s). A bare string or a list of strings normalizes to `[String]`;
+    /// the spec's token-id shapes (`[int]`, `[[int]]`) decode into `promptTokenIDsRequested`
+    /// so the refusal names the shape it received instead of reporting a prompt that was
+    /// not empty as "non-empty string required".
     var prompt: [String]
+    /// True when `prompt` arrived as `[int]` or `[[int]]`. This route has no raw-token entry:
+    /// every prompt goes through the chat template, where bare ids render as decoded text.
+    var promptTokenIDsRequested = false
 
     /// Number of completions to return per prompt. P1: `>1` accepted, generated sequentially.
     var n: Int = 1
@@ -1470,6 +1574,12 @@ struct CompletionRequest: Decodable {
     /// Skip special tokens in output (vllm, default true). Refused when the client turns it
     /// off. The default asks for nothing.
     var skipSpecialTokens: Bool = true
+    /// Sample `best_of` completions and return the best (OpenAI legacy). Nothing re-ranks here,
+    /// so a value other than the default 1 is refused like the six already below.
+    var bestOf: Int? = nil
+    /// Per-token probability bias (OpenAI). No sampler slot reads it, so a non-empty map is
+    /// refused rather than answered with the unbiased completion the caller did not ask for.
+    var logitBias: [String: Double]? = nil
 
     enum CodingKeys: String, CodingKey {
         case model, prompt, n, stream, stop
@@ -1492,6 +1602,8 @@ struct CompletionRequest: Decodable {
         case includeStopStrInOutput = "include_stop_str_in_output"
         case minTokens = "min_tokens"
         case skipSpecialTokens = "skip_special_tokens"
+        case bestOf = "best_of"
+        case logitBias = "logit_bias"
     }
 
     init(
@@ -1548,12 +1660,19 @@ struct CompletionRequest: Decodable {
         // A1 accepts one string or a list of strings, and normalizes to [String].
         // A bare integer list (token-id prompt) is also decoded (accepted, no-op'd in P1)
         // so an `int` payload does not hard-fail the request.
+        promptTokenIDsRequested = false
         if let s = try? c.decode(String.self, forKey: .prompt) {
             prompt = [s]
         } else if let arr = try? c.decode([String].self, forKey: .prompt) {
             prompt = arr
+        } else if (try? c.decode([Int].self, forKey: .prompt)) != nil
+            || (try? c.decode([[Int]].self, forKey: .prompt)) != nil
+        {
+            // The spec's token-id shapes. No raw-token entry exists on this route, so the
+            // request is refused by the handler with the shape named, not answered as empty.
+            prompt = []
+            promptTokenIDsRequested = true
         } else {
-            // token-id list(s) → A1 no-op: leave empty rather than hard-fail.
             prompt = []
         }
         model = try c.decodeIfPresent(String.self, forKey: .model)
@@ -1586,6 +1705,8 @@ struct CompletionRequest: Decodable {
             try c.decodeIfPresent(Bool.self, forKey: .includeStopStrInOutput) ?? false
         minTokens = try c.decodeIfPresent(Int.self, forKey: .minTokens) ?? 0
         skipSpecialTokens = try c.decodeIfPresent(Bool.self, forKey: .skipSpecialTokens) ?? true
+        bestOf = try c.decodeIfPresent(Int.self, forKey: .bestOf)
+        logitBias = try c.decodeIfPresent([String: Double].self, forKey: .logitBias)
     }
 
     /// The first numeric spec violation in this request, or nil when every knob is in domain.
@@ -1688,7 +1809,35 @@ struct CompletionRequest: Decodable {
                     "`skip_special_tokens: false` is not implemented: the emitted text is produced the same way whatever this says.",
                 value: "false")
         }
+        if let bestOf, bestOf != 1 {
+            return .invalidParameter(
+                param: "best_of",
+                message:
+                    "`best_of` is not implemented: this route generates one continuation per prompt and has nothing to re-rank, so \(bestOf) buys the same single answer. Omit it, or ask for `n` independent completions and score them yourself.",
+                value: String(bestOf))
+        }
+        if let logitBias, !logitBias.isEmpty {
+            return .invalidParameter(
+                param: "logit_bias",
+                message:
+                    "`logit_bias` is not implemented: the sampler has no bias slot, so these token biases change nothing in this answer. Express the constraint in the prompt text.",
+                value: "\(logitBias.count) token(s)")
+        }
         return nil
+    }
+
+    /// The 400 for a token-id `prompt`, or nil when the prompt is text-shaped. The spec allows
+    /// `[int]` and `[[int]]`; this route reaches the model through the chat template, where a
+    /// bare id renders as its decoded text rather than the token, so the honest answer names
+    /// the shape. Reporting "must be a non-empty string" for `[1,2,3]` would quote the wrong
+    /// fact about a prompt that was not empty.
+    func tokenIDPromptError() -> AppError? {
+        guard promptTokenIDsRequested else { return nil }
+        return .invalidParameter(
+            param: "prompt",
+            message:
+                "token-id prompts (`[int]` and `[[int]]`) are not accepted: every prompt here goes through the chat template, which renders ids as decoded text rather than feeding them as tokens. Send the decoded string.",
+            value: "token-id array")
     }
 
 }

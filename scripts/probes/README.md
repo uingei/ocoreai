@@ -254,7 +254,15 @@ Fails when: a numeric JSON-RPC id is refused or echoed as a string, `tools/list`
     (a compatibility lie the real API refuses, and Rapid-MLX's MLX-route comparator refuses too —
     `rapid_mlx/api/anthropic_models.py` raises "max_tokens is required on /v1/messages"),
     refusing a body that carries it, or refusing a `/v1/messages/count_tokens` body missing it —
-    that pre-flight genuinely takes the shorter body, so the asymmetry is gated, not incidental).
+    that pre-flight genuinely takes the shorter body, so the asymmetry is gated, not incidental) — a
+    spec-required member the encoder drops (§13: the chat choice's `logprobs`, the messages answer's
+    `stop_sequence`, the error object's four keys, decided on parsed keys so absence and null cannot
+    pass alike) — the standard `GET /models/{model}` retrieval (§14: a slash-bearing published id
+    round-trips, the `/sampling` tail route still wins, unknown id → 404 `model_not_found`) — or a field
+    this build cannot honor answers 200 instead of naming the gap (§15, added 12-02: chat's `logprobs`→501,
+    `logit_bias`/`web_search_options`/`functions`/audio-`modalities`/`verbosity`→400 by `param`; the
+    Anthropic provider-tool family by its versioned `tools[].type`; the Responses `conversation` binding —
+    each with a control body that still answers 200, so neither an over-refuser nor a yes-man passes).
 
 - `38-reasoning-effort-honesty.sh` — does a demanded `reasoning_effort` reach the checkpoint, or only the log?
     Two tiers, because only one runs without weights. §1 (scripted lane, CI seat, no Metal, no download):
@@ -435,6 +443,9 @@ Fails when: a numeric JSON-RPC id is refused or echoed as a string, `tools/list`
     200 while `presence_penalty`/`frequency_penalty` *were* applied — over MLX's default window of
     20, not the 200 the client asked for — so a legal window must return 200 and `0` must return the
     400 with that field named and the bound in its message, which `/v1/chat/completions` already gave.
+    §2 grew to nine shapes 12-02: `best_of` >1 and `logit_bias` join the refused set (`best_of:1`, the
+    default, must still answer 200), and a token-id `prompt` gets a 400 naming the shape — the empty-prompt
+    message would report a non-empty prompt as "must be a non-empty string", quoting the wrong fact.
 
 - `49-decisions-contract-refusal.sh` — does `/v1/decisions` ever answer with a number it did not measure?
     The axis hands a caller a probability it will *act on*, and this build cannot read one (an answer is

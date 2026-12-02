@@ -715,9 +715,9 @@ func buildRouter(
     routes.post("/v1/completions") { request, context in
         let completionRequest = try await request.decode(
             as: CompletionRequest.self, context: context)
-        guard !completionRequest.prompt.isEmpty else {
-            throw AppError.invalidRequest("Prompt must be a non-empty string or array of strings")
-        }
+        // No emptiness guard here: `completionsHandler` owns it, and it must own it, because
+        // a token-id `prompt` decodes to an empty text list and the handler refuses THAT shape
+        // by name before the empty-prompt 400. A guard duplicated here preempts that refusal.
         return try await completionsHandler(
             request: completionRequest,
             enginePool: enginePool,
@@ -752,10 +752,8 @@ func buildRouter(
             else {
                 throw AppError.invalidRequest("Invalid CompletionsRequest JSON")
             }
-            guard !completionRequest.prompt.isEmpty else {
-                throw AppError.invalidRequest(
-                    "Prompt must be a non-empty string or array of strings")
-            }
+            // Emptiness and the token-id shape are the handler's decision, not this
+            // dispatcher's; guarding here would preempt the named token-id refusal.
             return try await completionsHandler(
                 request: completionRequest,
                 enginePool: enginePool,

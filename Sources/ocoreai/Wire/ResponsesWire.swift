@@ -75,6 +75,13 @@ enum ResponsesWire {
                 "Replay the conversation in `input` (what Codex does by default: `store:false` plus the full item list), or keep server-side continuity on `/v1/chat/completions` with `session_id`."
             )
         }
+        if request.conversation != nil {
+            return refuse(
+                "conversation",
+                "the spec binds this response to a stored server-side conversation whose items prepend the request's input, and this build stores nothing between requests, so an id resolves to nothing",
+                "Prepend the items yourself in `input` (the stateless form: `store:false` plus the full item list), or keep server-side continuity on `/v1/chat/completions` with `session_id`."
+            )
+        }
         if request.store == true {
             return refuse(
                 "store",

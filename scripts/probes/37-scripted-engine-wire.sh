@@ -47,6 +47,11 @@
 #  14. The standard's `GET /models/{model}` retrieval (12-02): a published slash-bearing id
 #      round-trips through the wildcard route, the `/sampling` tail route still wins over it,
 #      and an unknown id gets the 404 that names `param=model` + `error_code=model_not_found`.
+#  15. Fields this build cannot honor are refused by name, never answered 200 (12-02): chat's
+#      `logprobs`/`logit_bias`/`web_search_options`/`functions`/`modalities`-audio/`audio`/`verbosity`,
+#      the Anthropic provider-tool family (`tools[].type` a versioned name), and the Responses
+#      `conversation` binding. Each leg carries a control that still answers 200, so a server
+#      that refuses everything cannot pass and one that refuses nothing cannot pass either.
 
 set -uo pipefail
 
@@ -514,6 +519,68 @@ if [ -z "$MISSING" ]; then
 else
   probe_fail "error object is missing required members: $MISSING"
 fi
+
+# ── §15. Un-honored spec fields answer by name on every face (measured 12-02) ────
+# The silent shape is the defect: a field the wire accepts and nothing acts on answers 200,
+# and every client that sent it reads that as "honored" (`/v1/completions` measured this on
+# six parameters 10-31; probe 48 keeps those six refused). These legs decide the same claim
+# for the fields added 12-02 — chat's `logprobs`/`logit_bias`/`web_search_options`/`functions`/
+# `modalities`-audio/`audio`/`verbosity`, the Anthropic server-tool family (`tools[].type` a
+# versioned name, refused exactly as vllm's route refuses it), and the Responses `conversation`
+# binding — against a live route, not only the pure function the unit gate reads. Each leg
+# also fires its control: a body asking for nothing still answers 200, so a server that
+# refuses everything cannot pass this section.
+probe_section '§15 — fields this build cannot honor are refused by name, never answered 200'
+
+refused() { # path body expected_status needle — needle lands in error.message or error.param
+  local path="$1" body="$2" want="$3" needle="$4" label
+  label="$(printf '%s' "$body" | head -c 70)"
+  probe_api POST "$path" "$body"
+  if [ "${PROBE_STATUS:-0}" = "$want" ] && printf '%s' "$PROBE_BODY" | grep -q "$needle"; then
+    probe_ok "$path $label → $want naming \"$needle\""
+  else
+    probe_fail "$path $label → ${PROBE_STATUS:-0}: $(printf %.200s "$PROBE_BODY")" \
+      " (expected $want naming \"$needle\" — a refusal that does not name the field is the silent shape)"
+  fi
+}
+
+refused /v1/chat/completions '{"model":"scripted-model","messages":[{"role":"user","content":"hi"}],"logprobs":true}' \
+  501 'Logprobs'
+refused /v1/chat/completions '{"model":"scripted-model","messages":[{"role":"user","content":"hi"}],"logit_bias":{"50257":1.0}}' \
+  400 'logit_bias'
+refused /v1/chat/completions '{"model":"scripted-model","messages":[{"role":"user","content":"hi"}],"web_search_options":{}}' \
+  400 'web_search_options'
+refused /v1/chat/completions '{"model":"scripted-model","messages":[{"role":"user","content":"hi"}],"functions":[{"name":"f"}]}' \
+  400 'functions'
+refused /v1/chat/completions '{"model":"scripted-model","messages":[{"role":"user","content":"hi"}],"modalities":["text","audio"]}' \
+  400 'modalities'
+refused /v1/chat/completions '{"model":"scripted-model","messages":[{"role":"user","content":"hi"}],"verbosity":"low"}' \
+  400 'verbosity'
+# Control: `modalities:["text"]` asks for exactly what this face emits and must NOT be refused.
+probe_api POST /v1/chat/completions '{"model":"scripted-model","messages":[{"role":"user","content":"hi"}],"modalities":["text"]}'
+if [ "${PROBE_STATUS:-0}" = "200" ]; then
+  probe_ok "chat control: modalities=[\"text\"] still answers 200 — the refusals name gaps, they do not over-fire"
+else
+  probe_fail "chat control body → ${PROBE_STATUS:-0}: $(printf %.200s "$PROBE_BODY")" \
+    " — refusing a honored shape costs every working client a turn"
+fi
+
+# The Anthropic face: a provider-executed tool must not come back as a `tool_use` the caller
+# never asked to run; the refusal names the tool type, same as vllm's route does.
+refused /v1/messages '{"model":"scripted-model","max_tokens":16,"messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],"tools":[{"type":"web_search_20250305","name":"web_search"}]}' \
+  400 'web_search_20250305'
+# Control: a custom tool (no `type`) still answers 200.
+probe_api POST /v1/messages '{"model":"scripted-model","max_tokens":16,"messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}],"tools":[{"name":"get_weather","input_schema":{"type":"object"}}]}'
+if [ "${PROBE_STATUS:-0}" = "200" ]; then
+  probe_ok "messages control: a custom tool answers 200 — the refusal fires on the provider family only"
+else
+  probe_fail "messages control body → ${PROBE_STATUS:-0}: $(printf %.200s "$PROBE_BODY")"
+fi
+
+# Responses: the conversation binding stores state server-side, and this build stores nothing;
+# it is refused with the stateless exit, exactly like `previous_response_id` (probe 63).
+refused /v1/responses '{"model":"scripted-model","input":"hi","conversation":"conv_123"}' \
+  400 'conversation'
 
 # 14. The standard's single-model retrieval (`GET /models/{model}`, openai-openapi). The id the
 # list publishes is retrieved verbatim — including its slashes, which is why the route registers
