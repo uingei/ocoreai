@@ -2697,10 +2697,15 @@ enum AppError: Error, CustomStringConvertible, LocalizedError, HTTPResponseError
         from request: Request,
         context: some RequestContext
     ) throws -> Response {
-        // The one case that can name a field, named once for the envelope below.
+        // The cases that can name a field, named once for the envelope below.
+        // `modelNotFound` names `model` because that is the field at fault, and it is what
+        // the standard retrieval 404 and sglang's retrieve refusal name
+        // (`http_server.py:2097-2105`: `param: "model"`, `code: "model_not_found"`).
         let namedParam: String?
         if case .invalidParameter(let param, _, _) = self {
             namedParam = param
+        } else if case .modelNotFound = self {
+            namedParam = "model"
         } else {
             namedParam = nil
         }
@@ -2758,6 +2763,12 @@ enum AppError: Error, CustomStringConvertible, LocalizedError, HTTPResponseError
         if case .mediaLost(let reason) = self {
             detail["error_code"] = "media_lost"
             detail["remediation"] = reason
+        }
+        // An id that does not resolve names itself the way the standard's retrieval 404 and
+        // sglang's do: `error_code: model_not_found` is what an SDK branches on; `param` already
+        // reads `model` from the envelope head.
+        if case .modelNotFound = self {
+            detail["error_code"] = "model_not_found"
         }
         // The trie miss answers from here now, not from a literal in the middleware: the body is
         // one home, and `details` keeps the exact miss a client can repair against. It stays a

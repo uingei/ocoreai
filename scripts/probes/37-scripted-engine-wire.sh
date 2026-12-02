@@ -44,6 +44,9 @@
 #      error object carries all four of `type/message/param/code` — keys a strict SDK rejects
 #      the body without, and that no other leg here can see (absence and null parse alike
 #      through `probe_json`).
+#  14. The standard's `GET /models/{model}` retrieval (12-02): a published slash-bearing id
+#      round-trips through the wildcard route, the `/sampling` tail route still wins over it,
+#      and an unknown id gets the 404 that names `param=model` + `error_code=model_not_found`.
 
 set -uo pipefail
 
@@ -510,6 +513,59 @@ if [ -z "$MISSING" ]; then
   probe_ok "error object carries type/message/param/code (param as null) — all four the spec requires"
 else
   probe_fail "error object is missing required members: $MISSING"
+fi
+
+# 14. The standard's single-model retrieval (`GET /models/{model}`, openai-openapi). The id the
+# list publishes is retrieved verbatim — including its slashes, which is why the route registers
+# a recursive wildcard — and an unknown id answers the same typed 404 the chat face raises.
+probe_api GET /v1/models
+FIRST_ID="$(PROBE_JSON_INPUT="$PROBE_BODY" python3 - <<'PY'
+import json, os
+data = json.loads(os.environ["PROBE_JSON_INPUT"]).get("data") or []
+print(data[0]["id"] if data else "")
+PY
+)"
+if [ -z "$FIRST_ID" ]; then
+  probe_fail "/v1/models answered no rows — the retrieval leg below would certify nothing"
+else
+  probe_api GET "/v1/models/$FIRST_ID"
+  RETRIEVED_OK="$(PROBE_JSON_INPUT="$PROBE_BODY" PROBE_EXPECTED_ID="$FIRST_ID" PROBE_STATUS="$PROBE_STATUS" python3 - <<'PY'
+import json, os
+body = json.loads(os.environ["PROBE_JSON_INPUT"])
+same = body.get("id") == os.environ["PROBE_EXPECTED_ID"]
+print("OK" if os.environ["PROBE_STATUS"] == "200" and body.get("object") == "model" and same else "")
+PY
+)"
+  if [ "$RETRIEVED_OK" = "OK" ]; then
+    probe_ok "GET /v1/models/$FIRST_ID returns that one row (object=model) — a slash-bearing id round-trips"
+  else
+    probe_fail "retrieve of a published id ($FIRST_ID) is not a 200 model row with that id — HTTP $PROBE_STATUS, body starts ${PROBE_BODY:0:120}"
+  fi
+  # The specific tail routes must still win over the new trailing wildcard.
+  probe_api GET "/v1/models/$FIRST_ID/sampling"
+  if [ "$PROBE_STATUS" = "200" ]; then
+    probe_ok "GET /v1/models/$FIRST_ID/sampling still answers the sampling route, not the retrieve wildcard"
+  else
+    probe_fail "sampling route for a published id now answers $PROBE_STATUS — wildcard registration order broke it"
+  fi
+  probe_api GET "/v1/models/ocoreai-probe/definitely-not-a-model"
+  NOTFOUND="$(PROBE_JSON_INPUT="$PROBE_BODY" PROBE_STATUS="$PROBE_STATUS" python3 - <<'PY'
+import json, os
+body = json.loads(os.environ["PROBE_JSON_INPUT"])
+err = body.get("error") or {}
+ok = (
+    os.environ["PROBE_STATUS"] == "404"
+    and err.get("param") == "model"
+    and err.get("error_code") == "model_not_found"
+)
+print("OK" if ok else f"HTTP {os.environ['PROBE_STATUS']} param={err.get('param')} error_code={err.get('error_code')}")
+PY
+)"
+  if [ "$NOTFOUND" = "OK" ]; then
+    probe_ok "unknown id → 404 naming param=model, error_code=model_not_found (the standard retrieval refusal)"
+  else
+    probe_fail "unknown-id retrieval answered wrong: $NOTFOUND"
+  fi
 fi
 
 probe_summary "$PROBE_NAME"

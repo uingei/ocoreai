@@ -974,6 +974,50 @@ func buildRouter(
         return try Response.json(response)
     }
 
+    // `GET /v1/models/{model}`. The standard's retrieve (openai-openapi `openapi.json`
+    // `/models/{model}`: get + delete; DELETE is scoped to fine-tuned cloud models and has
+    // no local truth source here, so only GET registers). sglang ships the same retrieve
+    // (`http_server.py:2089`: one ModelCard, unknown id → 404 `model_not_found`); vllm ships
+    // only the list (`models/api_router.py:20`). This row is the standard card, not the
+    // inventory row: the per-process delivery ledgers stay on the list, so this row claims
+    // nothing they measure. Unknown ids reach 404 through `resolvedPathModelId`, the same
+    // truth source the sampling routes and chat acquire use. Registered after every
+    // `/v1/models/**/<tail>` route so the specific paths keep matching first.
+    routes.get("/v1/models/**") { _, context in
+        let id = try await resolvedPathModelId(
+            raw: context.parameters.getCatchAll().joined(separator: "/"))
+        var object = ModelObject(id: id)
+        if id == EmbeddingService.canonicalModelId {
+            object.capabilities = ["embed"]
+            object.state = EmbeddingService.isLocallyCached ? "ready" : "download_required"
+            object.maxModelLen = EmbeddingService.canonicalContextLength
+            if object.maxModelLen != nil {
+                object.maxModelLenBasis = ContextWindowSource.modelDefined.wireWord
+            }
+        } else {
+            if let ready = ModelStore.discoverReady().first(
+                where: { ModelStore.normalizeModelId($0.id) == id })
+            {
+                object.created = ModelRowClock.created(weightsDir: ready.weightsDir)
+                object.vlm = ready.isVlm
+                object.weightsDir = ready.weightsDir.path
+            }
+            let loadedState = await enginePool.listModels().first {
+                ModelStore.normalizeModelId($0["id"] ?? "") == id
+            }?["state"]
+            object.state = loadedState ?? "ready"
+            let resolved = await enginePool.effectiveContextWindow(modelId: id)
+            object.maxModelLen = resolved.tokens
+            object.maxModelLenBasis = resolved.tokens == nil ? nil : resolved.source.wireWord
+        }
+        if let defaultId = await enginePool.defaultModelId(),
+            ModelStore.normalizeModelId(defaultId) == id
+        {
+            object.defaultModel = true
+        }
+        return try Response.json(object)
+    }
+
     // MARK: Model Download
 
     routes.post("/v1/models/download") { request, context in

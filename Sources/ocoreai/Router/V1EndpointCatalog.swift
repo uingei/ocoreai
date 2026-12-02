@@ -148,6 +148,11 @@ enum V1EndpointCatalog {
                 "Planned KV cache topology, capacity disposition, and the measured dispositions — prefix reuse, tool-declaration prose, and which reuse rule turned a warm session away (a model id containing `/` works verbatim here; `%2F` is accepted too)"
         ),
         RouteSpec(
+            method: "GET", path: "/v1/models/:model",
+            note:
+                "Retrieve one model row (the OpenAI standard's `GET /models/{model}`): id, created, state, max_model_len, defaultModel; unknown id → 404 `model_not_found` (a model id containing `/` works verbatim here; `%2F` is accepted too)"
+        ),
+        RouteSpec(
             method: "POST", path: "/v1/models/download",
             note:
                 "Fetch a model into the local cache — `model` is a relative `org/name` "

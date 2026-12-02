@@ -79,7 +79,11 @@ struct V1EndpointCatalogTests {
     /// what GET /openapi.json renders as `{model}`. Mapped on both sides so the equality below
     /// still means "nothing published that is not wired"; an unmapped shape stays a difference.
     static func publishedNotation(_ path: String) -> String {
-        path.replacingOccurrences(of: "/**/", with: "/:model/")
+        let withSegment = path.replacingOccurrences(of: "/**/", with: "/:model/")
+        // A trailing wildcard is the same one decision in another position: `GET /v1/models/**`
+        // retrieves the id the tail spells. Ordered after the mid-path rule so
+        // `/v1/models/**/sampling` maps once and never twice.
+        return withSegment.replacingOccurrences(of: "/**", with: "/:model")
     }
 
     @Test("the scan itself works: it finds the routes it must find")
