@@ -256,7 +256,10 @@ struct ResponsesRefusalTests {
         arguments: [
             (#"{"model":"m","input":"x","store":true}"#, "store"),
             (#"{"model":"m","input":"x","background":true}"#, "background"),
-            (#"{"model":"m","input":"x","stream":true}"#, "stream"),
+            // The refusal must fire before any stream setup: `background` is checked in the
+            // same pre-dispatch pass whether or not the caller also asked to stream, so the
+            // answer stays a JSON 400 naming `background` — never an SSE body.
+            (#"{"model":"m","input":"x","background":true,"stream":true}"#, "background"),
             (#"{"model":"m","input":"x","previous_response_id":"resp_1"}"#, "previous_response_id"),
             (#"{"model":"m","input":"x","prompt":{"id":"p"}}"#, "prompt"),
             (#"{"model":"m","input":"x","include":["file_search_call.results"]}"#, "include"),
@@ -287,6 +290,9 @@ struct ResponsesRefusalTests {
         arguments: [
             #"{"model":"m","input":"x"}"#,
             #"{"model":"m","input":"x","store":false,"background":false,"stream":false}"#,
+            // `stream:true` is served since 12-01 (the emitter landed); it must not appear in
+            // the refusal table again, and probe 63's stream arms hold the live half.
+            #"{"model":"m","input":"x","stream":true}"#,
             #"{"model":"m","input":"x","tools":[{"type":"function","name":"f"}]}"#,
             #"{"model":"m","input":"x","tools":[{"name":"f"}]}"#,
             #"{"model":"m","input":"x","include":[]}"#,
@@ -403,9 +409,37 @@ struct ResponsesOutputTests {
         #expect((try #require(body["usage"] as? [String: Any]))["total_tokens"] as? Int == 7)
         let output = try #require(body["output"] as? [[String: Any]])
         #expect(output[0]["type"] as? String == "message")
-        // Absent-by-contract fields must be absent, not null: a client that branches on
-        // `error: null` reads a failed turn where there was none.
-        #expect(body["error"] as? AnyHashable == nil)
-        #expect(body["incomplete_details"] as? AnyHashable == nil)
+        // The standard's completed example carries `"error": null` and
+        // `"incomplete_details": null` (local spec `Response.example`; sglang
+        // `protocol.py:2415-2470` defaults both to None and serializes them). The old
+        // assertion demanded absence and reasoned that a client "reads a failed turn"
+        // from null — backwards: every vendor answer a client branches on today says
+        // null on success, and the local spec lists both keys as *required*. Failure is
+        // `status` plus a non-null `error` object, never key absence.
+        #expect(
+            body.keys.contains("error") && body["error"] is NSNull,
+            "error must be present as null on a completed turn")
+        #expect(
+            body.keys.contains("incomplete_details") && body["incomplete_details"] is NSNull,
+            "incomplete_details must be present as null on a completed turn")
+        // The required-and-echoed settings block, one assertion home for the whole set —
+        // measured 12-02 against `Response`'s tail `required` list; a strict SDK rejects
+        // the body with any of these absent.
+        for key in [
+            "id", "object", "created_at", "model", "output", "status", "tools", "instructions",
+            "previous_response_id", "parallel_tool_calls", "tool_choice", "metadata",
+            "temperature", "top_p", "access_programs",
+        ] {
+            #expect(body.keys.contains(key), "required key '\(key)' absent from the body")
+        }
+        #expect(body["parallel_tool_calls"] as? Bool == true)
+        #expect(body["tool_choice"] as? String == "auto")
+        // The `output_text` block requires its two arrays even empty (spec
+        // `OutputTextContent.required`; the reference example emits `[]`).
+        let content = try #require(output[0]["content"] as? [[String: Any]])
+        let annotations = try #require(content[0]["annotations"] as? [Any])
+        let logprobs = try #require(content[0]["logprobs"] as? [Any])
+        #expect(annotations.isEmpty, "annotations must be present as the empty array")
+        #expect(logprobs.isEmpty, "logprobs must be present as the empty array")
     }
 }

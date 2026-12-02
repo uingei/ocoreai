@@ -157,12 +157,39 @@ struct ResponsesContentPart: Codable, Sendable {
     let fileUrl: String?
     let fileId: String?
     let detail: String?
+    /// `output_text` carries these two arrays even when empty (the standard's
+    /// `OutputTextContent` lists `annotations` and `logprobs` in `required`, and the
+    /// reference's own example emits `"annotations": [], "logprobs": []`). They are absent
+    /// on every other part kind, so they are only forced on `output_text` at encode time
+    /// (see ``encode(to:)``) rather than threaded through every construction site.
+    var annotations: [ResponsesJSONValue]? = nil
+    var logprobs: [ResponsesJSONValue]? = nil
 
     enum CodingKeys: String, CodingKey {
         case type, text, refusal, detail
         case imageUrl = "image_url"
         case fileUrl = "file_url"
         case fileId = "file_id"
+        case annotations
+        case logprobs
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(type, forKey: .type)
+        try container.encodeIfPresent(text, forKey: .text)
+        try container.encodeIfPresent(refusal, forKey: .refusal)
+        try container.encodeIfPresent(imageUrl, forKey: .imageUrl)
+        try container.encodeIfPresent(fileUrl, forKey: .fileUrl)
+        try container.encodeIfPresent(fileId, forKey: .fileId)
+        try container.encodeIfPresent(detail, forKey: .detail)
+        if type == "output_text" {
+            try container.encode(annotations ?? [], forKey: .annotations)
+            try container.encode(logprobs ?? [], forKey: .logprobs)
+        } else {
+            try container.encodeIfPresent(annotations, forKey: .annotations)
+            try container.encodeIfPresent(logprobs, forKey: .logprobs)
+        }
     }
 }
 
@@ -270,12 +297,133 @@ struct ResponseObject: Codable, Sendable {
     let tools: [ResponsesTool]
     let usage: ResponsesUsage?
 
+    /// The settings block the standard echoes on every `response`, required keys included:
+    /// measured 12-02 against `~/references/openai-openapi/openapi.json`
+    /// (`ResponseProperties` + the `Response` tail), the required list is
+    /// `id, object, created_at, error, incomplete_details, instructions, model, tools,
+    /// output, parallel_tool_calls, metadata, tool_choice, temperature, top_p,
+    /// access_programs` — nullable members must still be *present*, and a strict SDK
+    /// (`openai` Responses model, sglang `protocol.py:2415-2470` which carries one default
+    /// per key for exactly this reason) rejects a body with a required key absent. The
+    /// scalars are the caller's own request echoed back; `parallel_tool_calls`/`tool_choice`
+    /// keep OpenAI's documented defaults when the request did not set them;
+    /// `accessPrograms` is the newest required key and no backend here has an
+    /// access-program concept, so it is a fixed null.
+    var parallelToolCalls: Bool = true
+    var toolChoice: ResponsesJSONValue = .string("auto")
+    var metadata: [String: String] = [:]
+    var temperature: Double? = nil
+    var topP: Double? = nil
+    var user: String? = nil
+    var maxOutputTokens: Int? = nil
+    var reasoning: ResponsesJSONValue? = nil
+    var truncation: String? = nil
+    /// Unix seconds when the turn reached a terminal status; null while it has not.
+    var completedAt: Int? = nil
+    /// The newest required member. No backend here has an access-program concept, so it is
+    /// a fixed null; it is a stored property (not just an encode-time literal) because the
+    /// synthesized `Decodable` needs one stored property per `CodingKeys` case.
+    var accessPrograms: ResponsesJSONValue? = nil
+
     enum CodingKeys: String, CodingKey {
         case id, object, status, error, instructions, model, output, store, tools, usage
         case createdAt = "created_at"
+        case completedAt = "completed_at"
         case incompleteDetails = "incomplete_details"
         case outputText = "output_text"
         case previousResponseId = "previous_response_id"
+        case parallelToolCalls = "parallel_tool_calls"
+        case toolChoice = "tool_choice"
+        case metadata
+        case temperature
+        case topP = "top_p"
+        case user
+        case maxOutputTokens = "max_output_tokens"
+        case reasoning
+        case truncation
+        case accessPrograms = "access_programs"
+    }
+
+    /// The synthesized encoder drops every nil optional, which for this object means
+    /// dropping spec-*required* keys (`error`, `incomplete_details`, `instructions`,
+    /// `previous_response_id`, `temperature`, …). Required-and-nullable keys are therefore
+    /// encoded explicitly; genuinely-absent extensions (`reasoning` when the caller did not
+    /// ask) keep omit-when-absent.
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(object, forKey: .object)
+        try container.encode(createdAt, forKey: .createdAt)
+        try container.encode(status, forKey: .status)
+        try container.encodeIfPresent(completedAt, forKey: .completedAt)
+        if let error {
+            try container.encode(error, forKey: .error)
+        } else {
+            try container.encodeNil(forKey: .error)
+        }
+        if let incompleteDetails {
+            try container.encode(incompleteDetails, forKey: .incompleteDetails)
+        } else {
+            try container.encodeNil(forKey: .incompleteDetails)
+        }
+        try container.encode(instructions, forKey: .instructions)
+        try container.encode(model, forKey: .model)
+        try container.encode(output, forKey: .output)
+        try container.encode(outputText, forKey: .outputText)
+        try container.encode(previousResponseId, forKey: .previousResponseId)
+        try container.encode(store, forKey: .store)
+        try container.encode(tools, forKey: .tools)
+        try container.encode(usage, forKey: .usage)
+        try container.encode(parallelToolCalls, forKey: .parallelToolCalls)
+        try container.encode(toolChoice, forKey: .toolChoice)
+        try container.encode(metadata, forKey: .metadata)
+        try container.encode(temperature, forKey: .temperature)
+        try container.encode(topP, forKey: .topP)
+        try container.encode(user, forKey: .user)
+        try container.encode(maxOutputTokens, forKey: .maxOutputTokens)
+        try container.encode(truncation, forKey: .truncation)
+        try container.encode(ResponsesJSONValue.null, forKey: .accessPrograms)
+        try container.encodeIfPresent(reasoning, forKey: .reasoning)
+    }
+}
+
+extension ResponseObject {
+    /// One home for the settings echo the standard carries on every `response`:
+    /// `metadata`/`temperature`/`top_p`/`user`/`max_output_tokens` are the caller's own
+    /// request values returned verbatim, `tool_choice` keeps the wire shape the caller
+    /// used (a string stays a string), and `completed_at` is the wall clock of this
+    /// build reaching `completed` — never a guess. A constructed object passes through
+    /// here at every emission site, so the non-stream body and the stream's terminal
+    /// frame cannot drift apart on a later field addition.
+    func echoing(_ request: ResponsesRequest) -> ResponseObject {
+        var response = self
+        response.metadata = request.metadata ?? [:]
+        response.temperature = request.temperature
+        response.topP = request.topP
+        response.user = request.user
+        response.maxOutputTokens = request.maxOutputTokens
+        if let choice = request.toolChoice {
+            if let mode = choice.mode {
+                response.toolChoice = .string(mode)
+            } else {
+                var shape: [String: ResponsesJSONValue] = [
+                    "type": .string(choice.type ?? "function")
+                ]
+                if let name = choice.name { shape["name"] = .string(name) }
+                if let id = choice.id { shape["id"] = .string(id) }
+                response.toolChoice = .object(shape)
+            }
+        }
+        if let reasoning = request.reasoning, reasoning.effort != nil || reasoning.summary != nil {
+            response.reasoning = .object([
+                "effort": reasoning.effort.map(ResponsesJSONValue.string) ?? .null,
+                "summary": reasoning.summary.map(ResponsesJSONValue.string) ?? .null,
+            ])
+        }
+        if status == .completed {
+            response.completedAt = Int(Date().timeIntervalSince1970)
+        }
+        return response
     }
 }
 

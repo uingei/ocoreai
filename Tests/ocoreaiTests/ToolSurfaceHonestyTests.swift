@@ -148,9 +148,10 @@ struct ToolSurfaceHonestyTests {
     }
 
     /// The enforcement decision has one producer and one flag read per declaring generation
-    /// lane (the two `/v1/chat/completions lanes and `/v1/messages`); the publication stays
+    /// lane (the two `/v1/chat/completions lanes, `/v1/messages` and — re-pinned 12-01 — the
+    /// `/v1/responses` face, which asks the same refusal in its Phase 1); the publication stays
     /// one home too. Floors run first so a rename cannot pass vacuously.
-    @Test("the gate has one seat; the flag is read on exactly the three declaring lanes")
+    @Test("the gate has one seat; the flag is read on exactly the four declaring lanes")
     func wiringHasOneHome() throws {
         let handler = try Self.source("Sources/ocoreai/Handlers/ChatHandler.swift")
         let anthropic = try Self.source("Sources/ocoreai/Handlers/AnthropicMessagesHandler.swift")
@@ -167,8 +168,14 @@ struct ToolSurfaceHonestyTests {
             try Self.count(#"ToolCallWire\.surfaceRefusal\("#, in: anthropic) == 1,
             "the face whose turns feed the same ledger must ask the same refusal")
         #expect(
-            try Self.count(#"SettingsStore\.shared\.toolsSurfaceEnforce"#, in: router) == 3,
-            "all three declaring lanes read the flag, no lane more")
+            try Self.count(#"SettingsStore\.shared\.toolsSurfaceEnforce"#, in: router) == 4,
+            "all four declaring lanes read the flag, no lane more")
+        #expect(
+            try Self.count(
+                #"ToolCallWire\.surfaceRefusal\("#,
+                in: try Self.source(
+                    "Sources/ocoreai/Handlers/ResponsesHandler.swift")) == 1,
+            "the responses face feeds the same ledger and must ask the same refusal")
     }
 }
 

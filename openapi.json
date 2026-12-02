@@ -427,6 +427,60 @@
         }
       }
     },
+    "/v1/responses": {
+      "parameters": [],
+      "post": {
+        "operationId": "post_v1_responses",
+        "summary": "Responses face (typed output items, caller-executed function tools, stream + non-stream; `store` / `background` / `previous_response_id` refused by name)",
+        "tags": [
+          "v1"
+        ],
+        "security": [
+          {
+            "bearerAuth": {}
+          },
+          {
+            "xApiKey": {}
+          },
+          {
+            "apiKeyHeader": {}
+          },
+          {
+            "apiKeyQuery": {}
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AppError"
+          },
+          "404": {
+            "$ref": "#/components/responses/AppError"
+          }
+        }
+      }
+    },
     "/v1/chat/completions": {
       "parameters": [],
       "post": {
@@ -1070,6 +1124,59 @@
       "get": {
         "operationId": "get_v1_models_by_model_kv_cache",
         "summary": "Planned KV cache topology, capacity disposition, and the measured dispositions — prefix reuse, tool-declaration prose, and which reuse rule turned a warm session away (a model id containing `/` works verbatim here; `%2F` is accepted too)",
+        "tags": [
+          "v1"
+        ],
+        "security": [
+          {
+            "bearerAuth": {}
+          },
+          {
+            "xApiKey": {}
+          },
+          {
+            "apiKeyHeader": {}
+          },
+          {
+            "apiKeyQuery": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AppError"
+          },
+          "404": {
+            "$ref": "#/components/responses/AppError"
+          }
+        }
+      }
+    },
+    "/v1/models/{model}": {
+      "parameters": [
+        {
+          "name": "model",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Model id exactly as GET /v1/models publishes it. An id shaped `org/name` may be pasted verbatim; percent-encoding it (%2F) is accepted too, and both spellings resolve to one canonical key — measured live, verbatim 200 and encoded 200."
+        }
+      ],
+      "get": {
+        "operationId": "get_v1_models_by_model",
+        "summary": "Retrieve one model row (the OpenAI standard's `GET /models/{model}`): id, created, state, max_model_len, defaultModel; unknown id → 404 `model_not_found` (a model id containing `/` works verbatim here; `%2F` is accepted too)",
         "tags": [
           "v1"
         ],

@@ -3,12 +3,19 @@
 //
 //  ResponsesHandler.swift — `POST /v1/responses`, the OpenAI Responses face.
 //
-//  ### What this face is today, stated where a reader would otherwise assume more
-//  One synchronous, non-streaming turn. `stream:true` is refused by name at
-//  ``ResponsesWire/unsupportedFeatureError(_:)`` rather than answered with a JSON body a
-//  streaming client would fail to parse: the SSE legs of the three faces here are each
-//  written against their own event vocabulary, and the Responses emitter is the part that
-//  does not exist yet. A refusal names the exit; a wrong-shaped 200 does not.
+//  ### The two modes, one turn
+//  `stream:true` emits the `response.*` SSE sequence through ``ResponsesStreamEmitter``;
+//  absent or false is the synchronous turn. Both consume the same engine events through the
+//  same gates, so the verdicts (status, usage, items) are computed by one rule per mode and
+//  never disagree by construction about what the engine delivered.
+//
+//  ### SSE framing, decided where the bytes are written
+//  Each frame is `event: <type>` + `data: <json>` — the vendor example's own shape
+//  (`~/references/openai-openapi/openapi.yaml:22621`) and sglang's
+//  (`serving_responses.py:2445-2448`). No `[DONE]` sentinel: both the vendor stream and
+//  sglang end at the terminal `response.completed`/`incomplete`/`failed`, and adding a
+//  marker the vocabulary never sends would teach clients to wait for a byte the contract
+//  does not promise.
 //
 //  ### Why the turn is not a second copy of the engine path
 //  Everything after the mapping is the same seam the other two faces use: the same gates in
@@ -307,6 +314,25 @@ func responsesHandler(
         declaredToolCount: declaredTools?.count ?? 0,
         wireOutputBudget: request.maxOutputTokens)
 
+    if request.stream == true {
+        return try await streamResponsesTurn(
+            handle: handle,
+            inputTokenCount: inputTokenCount,
+            messages: fullMessages,
+            sampling: sampling,
+            options: inferenceOpts,
+            chatRequest: chatRequest,
+            request: request,
+            enginePool: enginePool,
+            modelId: modelId,
+            logger: logger,
+            metrics: metrics,
+            contentGuard: contentGuard,
+            compressor: sessionCompressor,
+            semanticSearch: semanticSearch,
+            turnId: turnId,
+        )
+    }
     return try await nonStreamResponsesTurn(
         handle: handle,
         inputTokenCount: inputTokenCount,
@@ -524,7 +550,7 @@ private func nonStreamResponsesTurn(
             inputTokens: observedInputTokens,
             outputTokens: totalOutputTokens,
             totalTokens: observedInputTokens + totalOutputTokens),
-    )
+    ).echoing(request)
 
     await persistConversation(
         request: chatRequest,
@@ -544,4 +570,378 @@ private func nonStreamResponsesTurn(
     let bodyData = try JSONEncoder().encode(response)
     return Response(
         status: .ok, headers: headers, body: .init(contentsOf: [ByteBuffer(data: bodyData)]))
+}
+
+// MARK: - The streamed turn
+
+/// One generated turn as the `response.*` SSE sequence. The exact-value sequence (which item
+/// is open at which index, what closes it) is ``ResponsesStreamEmitter``'s decision, tested
+/// weight-free; this function owns bytes, cancellation, the guard, and the terminal verdict.
+private func streamResponsesTurn(
+    handle: EngineHandle,
+    inputTokenCount: Int,
+    messages: [Message],
+    sampling: SamplingConfiguration,
+    options: InferenceOptions,
+    chatRequest: ChatCompletionRequest,
+    request: ResponsesRequest,
+    enginePool: EnginePool,
+    modelId: String,
+    logger: Logger,
+    metrics: MetricsRegistry,
+    contentGuard: ContentGuard?,
+    compressor: SessionCompressor,
+    semanticSearch: SemanticSearch?,
+    turnId: String,
+) async throws -> Response {
+    let responseId = "resp_\(turnId.dropFirst(5))"
+    let createdAt = Int(Date().timeIntervalSince1970)
+    /// What `response.created`/`response.in_progress` carry: the turn as it is known before
+    /// any token — no output, no usage. The terminal event replaces it with the measured one.
+    let openedResponse = ResponseObject(
+        id: responseId, object: "response", createdAt: createdAt, status: .inProgress,
+        error: nil, incompleteDetails: nil, instructions: request.instructions, model: modelId,
+        output: [], outputText: "", previousResponseId: nil, store: false,
+        tools: request.tools ?? [], usage: nil,
+    ).echoing(request)
+
+    let (stream, continuation) = AsyncStream<ByteBuffer>.makeStream()
+    let canceller = InferenceCancellation.cancellable()
+    // Same measured reality as the Anthropic stream (probe 31): this bridge covers explicit
+    // cancellation, not socket disconnect — Hummingbird keeps owning the body until it ends.
+    continuation.onTermination = { @Sendable _ in
+        canceller.cancel()
+    }
+    let streamGuard = contentGuard
+
+    _ = Task {
+        var emitter = ResponsesStreamEmitter()
+        var totalOutputTokens = 0
+        var observedPromptTokens: Int? = nil
+        var observedCachedPromptTokens: Int? = nil
+        var answerText = ""
+
+        func accountedPromptTokens() -> Int {
+            PromptTokenAccounting.renderedPromptTokens(
+                observedPrefilled: observedPromptTokens,
+                cachedPromptTokens: observedCachedPromptTokens,
+                fallback: inputTokenCount)
+        }
+
+        /// The failure exit, one home: close the open item (a strict client rejects an item
+        /// that never closed — the same rule sglang's `_flush_on_error` enforces on its
+        /// stream), then the terminal `response.failed` carrying the engine's own words.
+        /// Items streamed before the failure are listed under `failed`, never as a success.
+        func emitFailure(message: String) {
+            let error = ResponsesError(code: "server_error", message: message)
+            var events = emitter.close()
+            let input = accountedPromptTokens()
+            let failed = ResponseObject(
+                id: responseId, object: "response", createdAt: createdAt, status: .failed,
+                error: error, incompleteDetails: nil, instructions: request.instructions,
+                model: modelId, output: emitter.items, outputText: answerText,
+                previousResponseId: nil, store: false, tools: request.tools ?? [],
+                usage: ResponsesUsage(
+                    inputTokens: input, outputTokens: totalOutputTokens,
+                    totalTokens: input + totalOutputTokens),
+            ).echoing(request)
+            events += emitter.finish(.failed, response: failed, error: error)
+            for event in events { writeResponsesSSE(continuation, event) }
+        }
+
+        /// One engine call as a `function_call` item: open it, then release its arguments as
+        /// a delta. The `.toolCall` event and the stream-end parse fallback emit the same
+        /// item, so the bytes are written from one home.
+        func emitCall(_ call: ToolCall) {
+            for event in emitter.openFunctionCall(
+                id: "fc_\(UUID().uuidString)",
+                callId: call.id.isEmpty ? "call_\(UUID().uuidString)" : call.id,
+                name: call.function.name
+            ) {
+                writeResponsesSSE(continuation, event)
+            }
+            if !call.function.arguments.isEmpty {
+                for event in emitter.feedArguments(call.function.arguments) {
+                    writeResponsesSSE(continuation, event)
+                }
+            }
+        }
+
+        /// Answer text as it arrives: guard-checked, opened into a `message` item when none is
+        /// open, released as `output_text.delta`. This face never holds prose back — calls
+        /// arrive as engine `.toolCall` events, so prose is prose (see the emitter's header).
+        /// Returns false when the guard blocked the turn: the caller ends the stream.
+        func streamText(_ text: String) async -> Bool {
+            if let streamGuard {
+                let result = await streamGuard.checkOutput(text)
+                if !result.passed {
+                    logger.warning(
+                        "Responses streaming output blocked: \(result.triggeredCategories)",
+                        metadata: ["error_code": .string("content_blocked")])
+                    emitFailure(
+                        message:
+                            "Output blocked by content-safety guard (categories: \(result.triggeredCategories))"
+                    )
+                    return false
+                }
+            }
+            answerText += text
+            var events: [ResponsesStreamEvent] = []
+            if emitter.streamingKind != "message" {
+                events += emitter.openMessage(id: "msg_\(UUID().uuidString)")
+            }
+            events += emitter.feedText(text)
+            for event in events { writeResponsesSSE(continuation, event) }
+            return true
+        }
+
+        func streamReasoning(_ text: String) async -> Bool {
+            if let streamGuard {
+                let result = await streamGuard.checkOutput(text)
+                if !result.passed {
+                    logger.warning(
+                        "Responses streaming reasoning blocked: \(result.triggeredCategories)",
+                        metadata: ["error_code": .string("content_blocked")])
+                    emitFailure(
+                        message:
+                            "Output blocked by content-safety guard (.reasoning, categories: \(result.triggeredCategories))"
+                    )
+                    return false
+                }
+            }
+            var events: [ResponsesStreamEvent] = []
+            if emitter.streamingKind != "reasoning" {
+                events += emitter.openReasoning(id: "rs_\(UUID().uuidString)")
+            }
+            events += emitter.feedReasoning(text)
+            for event in events { writeResponsesSSE(continuation, event) }
+            return true
+        }
+
+        do {
+            let startTime = ContinuousClock.now
+            await handle.markActive()
+
+            let tokenStream = handle.generateFromMessages(
+                messages: messages,
+                sampling: sampling,
+                options: options,
+                cancellation: canceller,
+                turnToken: turnId,
+            )
+
+            for event in emitter.openResponse(openedResponse) {
+                writeResponsesSSE(continuation, event)
+            }
+
+            var accumulatedTokens: [Int32] = []
+            var prevDecodedText = ""
+            var engineReason = "stop"
+            var engineFailure: String? = nil
+            var detectedToolCalls: [ToolCall] = []
+            var toolResults: [ToolResultMeta] = []
+
+            do {
+                for try await event in tokenStream {
+                    switch event.kind {
+                    case .token(let tokenId):
+                        try Task.checkCancellation()
+                        accumulatedTokens.append(tokenId)
+                        totalOutputTokens += 1
+                        let newText: String
+                        do {
+                            newText = try await handle.detokenize(tokens: accumulatedTokens)
+                        } catch {
+                            logger.warning("Incremental detokenization failed")
+                            newText = prevDecodedText + "<token>"
+                        }
+                        let deltaText: String =
+                            newText.hasPrefix(prevDecodedText)
+                            ? String(newText.dropFirst(prevDecodedText.count)) : newText
+                        prevDecodedText = newText
+                        if !(await streamText(deltaText)) {
+                            continuation.finish()
+                            return
+                        }
+
+                    case .text(let text):
+                        try Task.checkCancellation()
+                        totalOutputTokens += 1
+                        if !(await streamText(text)) {
+                            continuation.finish()
+                            return
+                        }
+
+                    case .reasoning(let reasoning):
+                        try Task.checkCancellation()
+                        totalOutputTokens += 1
+                        if !(await streamReasoning(reasoning)) {
+                            continuation.finish()
+                            return
+                        }
+
+                    case .done(
+                        let reason, let doneTokenCount, let donePromptTokenCount,
+                        _, _, _, let doneCachedPromptTokenCount, _, _, _
+                    ):
+                        engineReason = stopReasonToString(reason) ?? "stop"
+                        observedPromptTokens = donePromptTokenCount
+                        observedCachedPromptTokens = doneCachedPromptTokenCount
+                        if let doneTokenCount { totalOutputTokens = doneTokenCount }
+
+                    case .error(let message):
+                        // Record and let the stream drain; the turn then leaves through
+                        // `emitFailure`, never through the success tail (probe 58's lesson on
+                        // the sibling face: logging-and-falling-through shipped `completed`
+                        // over a turn the engine itself named as an error).
+                        engineFailure = message
+                        logger.error("Responses stream generation error: \(message)")
+
+                    case .toolCall(let call):
+                        detectedToolCalls.append(call)
+                        emitCall(call)
+
+                    case .toolResult(let meta):
+                        toolResults.append(meta)
+
+                    case .guidedGenDiagnostic(grammarTerminated: _, incompleteOutput: true):
+                        logger.warning("Responses SSE: guided gen incomplete")
+                    case .guidedGenDiagnostic:
+                        break
+                    case .prefillProgress:
+                        break
+                    case .incompleteOutput(let incomplete):
+                        if incomplete { logger.warning("Responses SSE: incomplete output") }
+                    case .channel(let ch):
+                        logger.info("Responses SSE: compute channel \(ch)")
+                    }
+                }
+            } catch {
+                logger.error("Responses stream token consumption failed: \(error)")
+                throw AppError.inferenceFailed(error.localizedDescription)
+            }
+
+            if let engineFailure {
+                emitFailure(message: "engine error: \(engineFailure)")
+            } else {
+                if !toolResults.isEmpty {
+                    logger.warning(
+                        "Responses streamed turn ran \(toolResults.count) server-side tool(s); this face publishes no field for their verdicts",
+                        metadata: ["error_code": .string("tool_results_unpublished")])
+                }
+
+                // The calls this stream delivers: the engine's `.toolCall` events, plus — when
+                // tools were declared and no event came — the same all-or-nothing parse the
+                // other two faces run at stream end. A call recognized here is emitted as a
+                // `function_call` item on top of the text already streamed; retracting streamed
+                // text is worse than reporting the call in the shape the client can act on.
+                let fallbackCalls: [ToolCall] =
+                    detectedToolCalls.isEmpty && chatRequest.tools?.isEmpty == false
+                    ? (parseToolCalls(from: answerText) ?? []) : []
+                let deliveredToolCalls = detectedToolCalls + fallbackCalls
+                for call in fallbackCalls { emitCall(call) }
+                // A turn that produced nothing still gets one empty `message` item: the same
+                // rule `ResponsesWire.outputItems` applies to the non-stream body — an empty
+                // `output` cannot be told from a turn that never produced an item.
+                if emitter.streamingKind == nil && emitter.items.isEmpty {
+                    for event in emitter.openMessage(id: "msg_\(UUID().uuidString)") {
+                        writeResponsesSSE(continuation, event)
+                    }
+                }
+
+                let finishReason = ToolCallWire.resolveFinishReason(
+                    engineReason: engineReason, toolCallsMade: !deliveredToolCalls.isEmpty)
+                let declaredNames = chatRequest.tools?.map { $0.function.name } ?? []
+                if !declaredNames.isEmpty {
+                    await enginePool.recordToolCallDelivery(
+                        modelId: modelId,
+                        outcome: deliveredToolCalls.isEmpty
+                            ? ToolCallDeliveryLedger.classifyTurn(
+                                text: answerText, declaredNames: declaredNames)
+                            : .parsed,
+                        calledNames: deliveredToolCalls.map { $0.function.name }
+                    )
+                }
+
+                // Close first, then build the terminal object: its `output` must be exactly
+                // the item list the client accumulated, including the item that was open.
+                var events = emitter.close()
+                let status: ResponsesStatus
+                var incompleteDetails: ResponsesIncompleteDetails? = nil
+                var terminalType: ResponsesStreamEventType = .completed
+                if finishReason == "length" {
+                    status = .incomplete
+                    incompleteDetails = ResponsesIncompleteDetails(reason: "max_output_tokens")
+                    terminalType = .incomplete
+                } else {
+                    status = .completed
+                }
+                let input = accountedPromptTokens()
+                let completed = ResponseObject(
+                    id: responseId, object: "response", createdAt: createdAt, status: status,
+                    error: nil, incompleteDetails: incompleteDetails,
+                    instructions: request.instructions, model: modelId,
+                    output: emitter.items, outputText: answerText,
+                    previousResponseId: nil, store: false, tools: request.tools ?? [],
+                    usage: ResponsesUsage(
+                        inputTokens: input, outputTokens: totalOutputTokens,
+                        totalTokens: input + totalOutputTokens),
+                ).echoing(request)
+                events += emitter.finish(terminalType, response: completed)
+                for event in events { writeResponsesSSE(continuation, event) }
+
+                let dur = startTime.duration(to: ContinuousClock.now)
+                let elapsed =
+                    Double(dur.components.seconds) * 1000
+                    + Double(dur.components.attoseconds) / 1e15
+                await metrics.observeInferenceDuration(elapsed / 1000.0)
+                await metrics.incrementTokens(kind: "generated", count: totalOutputTokens)
+                await metrics.incrementTokens(kind: "prompt", count: input)
+
+                await persistConversation(
+                    request: chatRequest,
+                    messages: messages,
+                    assistantContent: answerText,
+                    modelId: modelId,
+                    outputTokens: totalOutputTokens,
+                    compressor: compressor,
+                    semanticSearch: semanticSearch,
+                    enginePool: enginePool,
+                )
+
+                logger.info("Responses stream request completed [\(status.rawValue)]")
+            }
+
+        } catch {
+            if Task.isCancelled {
+                logger.info("Responses stream cancelled")
+            } else {
+                logger.error("Responses stream failed: \(error)")
+                emitFailure(message: "stream failed: \(error.localizedDescription)")
+            }
+        }
+        continuation.finish()
+    }
+
+    return Response(
+        status: .ok,
+        headers: SSEHeaders,
+        body: .init(asyncSequence: stream),
+    )
+}
+
+/// Responses SSE framing: `event: <type>` + `data: <json>`, the vendor example's own shape
+/// (openapi.yaml:22621) and sglang's (`serving_responses.py:2445-2448`). Deliberately absent:
+/// a `[DONE]` sentinel — the vocabulary ends at its own terminal event, and `SSE.doneFrame`
+/// belongs to the chat wire.
+private func writeResponsesSSE(
+    _ continuation: AsyncStream<ByteBuffer>.Continuation,
+    _ event: ResponsesStreamEvent,
+) {
+    guard let data = try? JSONEncoder().encode(event) else { return }
+    let json = String(decoding: data, as: UTF8.self)
+    guard let bytes = "event: \(event.type.rawValue)\ndata: \(json)\n\n".data(using: .utf8) else {
+        return
+    }
+    continuation.yield(ByteBuffer(data: bytes))
 }

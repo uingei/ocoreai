@@ -22,9 +22,13 @@
 #      `function_call_output` come back as a paired history, not a refusal.
 #   5. Every feature outside the kernel is refused with the caller's own field name in
 #      `error.param` — and each answer names an exit (a refusal without one is a dead end).
-#   6. The bounded state half is genuinely absent: `GET /v1/responses/{id}` answers 404. This
+#   6. The streamed turn (`stream:true`) is the same contract in frames: the `response.*`
+#      sequence is contiguous from 0, every opened item and part closes, the deltas
+#      concatenate to the terminal's whole strings, and the terminal event carries the
+#      items, the usage and the call_id — no `[DONE]` sentinel after it.
+#   7. The bounded state half is genuinely absent: `GET /v1/responses/{id}` answers 404. This
 #      assertion turns red the day a store lands, which is the point of writing it down.
-#   7. Liveness after refusals: the next legal turn still answers 200 (the probe-09 rule — a
+#   8. Liveness after refusals: the next legal turn still answers 200 (the probe-09 rule — a
 #      refused request must not take the server with it).
 
 set -uo pipefail
@@ -141,8 +145,34 @@ else
     "$DECLARED_PROMPT/$DECLARED_GENERATED/$((DECLARED_PROMPT + DECLARED_GENERATED)) (a total that does not" \
     "add, or a pre-flight estimate published under the measured name)"
 fi
-if [ "$PROBE_STATUS" = "200" ] && [ -n "$ERR_FIELD" ] && [ "$ERR_FIELD" != "None" ]; then
-  probe_fail "a 200 turn carries error=$ERR_FIELD — a completed turn must not publish a failure field"
+if [ "$PROBE_STATUS" = "200" ] && [ -n "$ERR_FIELD" ]; then
+  probe_fail "a 200 turn carries a NON-NULL error=$ERR_FIELD — a completed turn may carry the" \
+    "key as null (the standard's completed example does), it may not carry a failure object"
+fi
+# The standard lists these as *required* members of the response object — nullable ones
+# included (measured 12-02 against `~/references/openai-openapi/openapi.json`, `Response`'s
+# tail `required` list; sglang `protocol.py:2415-2470` emits one default per key for the
+# same reason). `probe_json` prints null and absence identically, so presence is decided
+# on parsed keys here, and a strict SDK client is the reader this protects.
+if [ "$PROBE_STATUS" = "200" ]; then
+  MISSING="$(PROBE_JSON_INPUT="$PROBE_BODY" python3 - <<'PY'
+import json, os
+body = json.loads(os.environ["PROBE_JSON_INPUT"])
+required = [
+    "id", "object", "created_at", "status", "error", "incomplete_details", "instructions",
+    "model", "tools", "output", "parallel_tool_calls", "metadata", "tool_choice",
+    "temperature", "top_p", "access_programs",
+]
+print(",".join(k for k in required if k not in body))
+PY
+)"
+  probe_require_int "required-key scan ran" 1
+  if [ -z "$MISSING" ]; then
+    probe_ok "every required response member is present (null included) — a strict SDK parses this body"
+  else
+    probe_fail "required members absent from the 200 body: $MISSING — the spec marks them required" \
+      "even when null; the openai SDK model rejects the whole body on absence"
+  fi
 fi
 
 # ═══════════════════════════════════════════════════════════════
@@ -160,7 +190,9 @@ fi
 # ═══════════════════════════════════════════════════════════════
 # 5. Every refusal names its field, and names an exit.
 # ═══════════════════════════════════════════════════════════════
-# name|body|expected error.param
+# name|body|expected error.param. `background+stream` holds the ordering that matters now
+# that streaming is live: the refusal must fire before any stream setup, so the answer is a
+# JSON 400 with `param=background`, not an SSE body.
 while IFS='|' read -r CASE BODY EXPECTED_PARAM; do
   [ -n "${CASE:-}" ] || continue
   probe_api POST /v1/responses "$BODY"
@@ -180,7 +212,7 @@ while IFS='|' read -r CASE BODY EXPECTED_PARAM; do
 done <<'CASES'
 store:true|{"model":"scripted-model","input":"hi","store":true}|store
 background:true|{"model":"scripted-model","input":"hi","background":true}|background
-stream:true|{"model":"scripted-model","input":"hi","stream":true}|stream
+background+stream|{"model":"scripted-model","input":"hi","background":true,"stream":true}|background
 previous_response_id|{"model":"scripted-model","input":"hi","previous_response_id":"resp_1"}|previous_response_id
 prompt template|{"model":"scripted-model","input":"hi","prompt":{"id":"p"}}|prompt
 include[]|{"model":"scripted-model","input":"hi","include":["file_search_call.results"]}|include
@@ -195,7 +227,130 @@ temperature:2.5|{"model":"scripted-model","input":"hi","temperature":2.5}|temper
 CASES
 
 # ═══════════════════════════════════════════════════════════════
-# 6. The bounded state half is absent, and says so.
+# 6. The streamed turn: the same contract, in frames.
+# ═══════════════════════════════════════════════════════════════
+STREAM_HEADERS="$(mktemp -t ocoreai-responses-sse-XXXXXX).hdr"
+probe_atexit "rm -f '$STREAM_HEADERS'"
+STREAM="$(curl -sSN -m "${OCOREAI_PROBE_CURL_TIMEOUT:-180}" -D "$STREAM_HEADERS" \
+  -X POST "$PROBE_BASE/v1/responses" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"scripted-model","input":"hi","stream":true}')"
+
+if grep -qi 'content-type: *text/event-stream' "$STREAM_HEADERS"; then
+  probe_ok "the streamed turn answers as SSE — a JSON body here would be a parse failure the" \
+    "streaming client cannot act on (the exact reason this door used to be refused by name)"
+else
+  probe_fail "content-type is not text/event-stream for stream:true:" \
+    "$(head -5 "$STREAM_HEADERS" | tr -d '\r' | tr '\n' '|')"
+fi
+
+STREAM_VERDICT="$(printf '%s' "$STREAM" | python3 -I -c '
+import json, sys
+lines = [l.rstrip("\n") for l in sys.stdin]
+frames, ev_name, last_ev, prev_seq, errors = [], None, None, -1, []
+for l in lines:
+    if l.startswith("event: "):
+        ev_name = l[7:]
+    elif l.startswith("data: "):
+        try:
+            d = json.loads(l[6:])
+        except Exception as e:
+            errors.append("unparseable data frame: " + str(e)); continue
+        frames.append((ev_name, d))
+        if ev_name != d.get("type"):
+            errors.append("event line " + str(ev_name) + " != payload type " + str(d.get("type")))
+        last_ev = ev_name
+    elif l.strip() == "[DONE]" or l.startswith("data: [DONE]"):
+        errors.append("chat-wire [DONE] sentinel on the responses vocabulary")
+if not frames:
+    print("no-frames"); sys.exit(0)
+names = [d.get("type") for _, d in frames]
+seqs = [d.get("sequence_number") for _, d in frames]
+if seqs != list(range(len(seqs))):
+    errors.append("sequence_number not contiguous from 0: " + str(seqs[:6]) + "…")
+if names[:2] != ["response.created", "response.in_progress"]:
+    errors.append("stream opens with " + str(names[:2]) + ", expected created,in_progress")
+if last_ev != "response.completed":
+    errors.append("last frame is " + str(last_ev) + ", expected response.completed")
+added = [d for n, d in frames if n == "response.output_item.added"]
+done = [d for n, d in frames if n == "response.output_item.done"]
+if len(added) != len(done):
+    errors.append(str(len(added)) + " items added, " + str(len(done)) + " closed")
+added_types = [d["item"]["type"] for d in added]
+if added_types != ["reasoning", "message", "function_call"]:
+    errors.append("added item types " + str(added_types))
+idx_add = [d.get("output_index") for d in added]
+idx_done = [d.get("output_index") for d in done]
+if idx_add != idx_done:
+    errors.append("item indices added " + str(idx_add) + " != done " + str(idx_done))
+reasoning = "".join(d.get("delta", "") for n, d in frames if n == "response.reasoning_text.delta")
+r_done = [d for n, d in frames if n == "response.reasoning_text.done"]
+text = "".join(d.get("delta", "") for n, d in frames if n == "response.output_text.delta")
+t_done = [d for n, d in frames if n == "response.output_text.done"]
+args = "".join(d.get("delta", "") for n, d in frames if n == "response.function_call_arguments.delta")
+delta_types = ["response.reasoning_text.delta", "response.reasoning_text.done",
+               "response.output_text.delta", "response.output_text.done"]
+for n, d in frames:
+    if n in delta_types and d.get("content_index") != 0:
+        errors.append(n + " missing the spec-required content_index"); break
+call_item = next((d["item"] for d in done if d["item"]["type"] == "function_call"), None)
+terminal = frames[-1][1].get("response", {})
+term_items = [i.get("type") for i in terminal.get("output", [])]
+term_call_id = next((i.get("call_id") for i in terminal.get("output", [])
+                     if i.get("type") == "function_call"), None)
+usage = terminal.get("usage") or {}
+usage_str = "/".join(str(usage.get(k)) for k in "input_tokens output_tokens total_tokens".split())
+if not r_done or r_done[0].get("text") != reasoning:
+    errors.append("reasoning_text.done does not carry the whole streamed reasoning")
+if not t_done or t_done[0].get("text") != text:
+    errors.append("output_text.done does not carry the whole streamed text")
+if args and "README.md" not in args:
+    errors.append("arguments delta concatenates to " + repr(args))
+print(json.dumps({
+    "frames": len(frames), "reasoning": reasoning, "text": text,
+    "call_id": (call_item or {}).get("call_id"), "name": (call_item or {}).get("name"),
+    "term_items": term_items, "term_call_id": term_call_id, "usage": usage_str,
+    "term_text": terminal.get("output_text"),
+    "errors": errors}))
+' 2>&1)"
+
+if [ "$STREAM_VERDICT" = "no-frames" ] || [ -z "$STREAM_VERDICT" ]; then
+  probe_fail "stream:true produced no parseable SSE frames:" "$(printf '%s' "$STREAM" | head -c 240)"
+else
+  SV_ERRS="$(printf '%s' "$STREAM_VERDICT" | python3 -I -c 'import json,sys; print("; ".join(json.load(sys.stdin)["errors"]))' 2>/dev/null)"
+  if [ -n "$SV_ERRS" ]; then
+    probe_fail "stream sequence violates its contract:" "$SV_ERRS"
+  else
+    probe_ok "the frame sequence is the contract: created→in_progress, contiguous sequence_number," \
+      "every item opened and closed, no [DONE]"
+  fi
+  SV_REASONING="$(printf '%s' "$STREAM_VERDICT" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["reasoning"])' 2>/dev/null)"
+  SV_TEXT="$(printf '%s' "$STREAM_VERDICT" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["text"])' 2>/dev/null)"
+  [ "$SV_REASONING" = "$EXPECTED_REASONING" ] && probe_ok "reasoning deltas concatenate to the turn's reasoning" \
+    || probe_fail "streamed reasoning='${SV_REASONING:-<absent>}' — expected '$EXPECTED_REASONING'"
+  [ "$SV_TEXT" = "$EXPECTED_TEXT" ] && probe_ok "output_text deltas concatenate byte-for-byte to the answer" \
+    || probe_fail "streamed text='${SV_TEXT:-<absent>}' — expected '$EXPECTED_TEXT'"
+  SV_ITEMS="$(printf '%s' "$STREAM_VERDICT" | python3 -I -c 'import json,sys; print(",".join(json.load(sys.stdin)["term_items"]))' 2>/dev/null)"
+  [ "$SV_ITEMS" = "reasoning,message,function_call" ] \
+    && probe_ok "the terminal event's output is the same typed, ordered items as §3" \
+    || probe_fail "terminal output items='$SV_ITEMS' — the terminal and the accumulation must be one answer"
+  SV_CALL="$(printf '%s' "$STREAM_VERDICT" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["term_call_id"] or "")' 2>/dev/null)"
+  [ "$SV_CALL" = "call_1" ] && probe_ok "the finished call item keeps call_id=$SV_CALL (the client reports its result against it)" \
+    || probe_fail "terminal function_call call_id='${SV_CALL:-<absent>}' — without it the client cannot answer the call"
+  SV_USAGE="$(printf '%s' "$STREAM_VERDICT" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["usage"])' 2>/dev/null)"
+  if [ "$SV_USAGE" = "$DECLARED_PROMPT/$DECLARED_GENERATED/$((DECLARED_PROMPT + DECLARED_GENERATED))" ]; then
+    probe_ok "the terminal usage is $SV_USAGE — the engine's counts, same numbers as the non-stream body"
+  else
+    probe_fail "stream terminal usage='${SV_USAGE:-<absent>}' — expected" \
+      "$DECLARED_PROMPT/$DECLARED_GENERATED/$((DECLARED_PROMPT + DECLARED_GENERATED))"
+  fi
+  SV_TT="$(printf '%s' "$STREAM_VERDICT" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["term_text"])' 2>/dev/null)"
+  [ "$SV_TT" = "$EXPECTED_TEXT" ] && probe_ok "terminal output_text equals the accumulated deltas" \
+    || probe_fail "terminal output_text='${SV_TT:-<absent>}' — two answers for one turn"
+fi
+
+# ═══════════════════════════════════════════════════════════════
+# 7. The bounded state half is absent, and says so.
 # ═══════════════════════════════════════════════════════════════
 probe_api GET /v1/responses/resp_1
 if [ "$PROBE_STATUS" = "404" ]; then
@@ -207,13 +362,13 @@ else
 fi
 
 # ═══════════════════════════════════════════════════════════════
-# 7. Liveness: a refusal must not take the server with it.
+# 8. Liveness: a refusal, or a stream, must not take the server with it.
 # ═══════════════════════════════════════════════════════════════
 probe_api POST /v1/responses "$MINIMAL"
 if [ "$PROBE_STATUS" = "200" ]; then
-  probe_ok "the turn after 14 refusals still answers 200 — the server is alive and serving"
+  probe_ok "the turn after 14 refusals and one stream still answers 200 — the server is alive and serving"
 else
-  probe_fail "the turn after the refusals answered $PROBE_STATUS — a refused request must never" \
+  probe_fail "the turn after the refusals and the stream answered $PROBE_STATUS — a refused request must never" \
     "take the process or the handle with it"
 fi
 

@@ -101,7 +101,7 @@ enum V1EndpointCatalog {
         RouteSpec(
             method: "POST", path: "/v1/responses",
             note:
-                "Responses face (typed output items, caller-executed function tools; non-stream today, and `stream` / `store` / `background` / `previous_response_id` refused by name)"
+                "Responses face (typed output items, caller-executed function tools, stream + non-stream; `store` / `background` / `previous_response_id` refused by name)"
         ),
         RouteSpec(
             method: "POST", path: "/v1/chat/completions",

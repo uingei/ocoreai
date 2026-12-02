@@ -601,7 +601,7 @@ Fails when: a numeric JSON-RPC id is refused or echoed as a string, `tools/list`
     answers `cancelled`.
 - `63-responses-face.sh` — does `/v1/responses` answer the contract it publishes, and refuse the rest by name?
     Weight-free (scripted lane, probe 37's tier: the refusals fire before scheduling, so the whole
-    verdict costs no Metal and no download). Green 12-01: **29 passed, 0 failed, 5 measured** on one
+    verdict costs no Metal and no download). Green 12-01: **37 passed, 0 failed, 5 measured** on one
     live server — `engineBackend: scripted` asserted first, `/v1/responses` present in
     `/v1/capabilities` `endpoints[]` (agents are a channel they cannot find), the two-key body
     answered 200 rather than 404, and the turn shaped value by value: `object=response`,
@@ -610,18 +610,37 @@ Fails when: a numeric JSON-RPC id is refused or echoed as a string, `tools/list`
     its result must return on, and `usage` 7/12/19 — the declared counts, adding up. A paired
     `function_call` + `function_call_output` replay is accepted as a history (that loop is the
     contract: the caller runs the tool). Fourteen refusals each answer 400 with the caller's own
-    field in `error.param` and a remedy in the message: `store`, `background`, `stream`,
-    `previous_response_id`, `prompt`, `include`, `tools[].type`, `text.format.type`,
-    `input[].encrypted_content`, `input[].type` (×3: an `item_reference`, a `compaction`, a replayed
-    hosted call), `input[].call_id`, `max_output_tokens`, `temperature` — the last one proving the
-    numeric gate blames the Responses spelling and not chat's `max_tokens`. §6 asserts
-    `GET /v1/responses/{id}` is **404** and says why in its own PASS line: nothing is stored, so the
-    assertion goes red the day a store lands, which is the point of writing it. §7 re-runs the
-    minimal turn after all fourteen refusals (the probe-09 rule: a refusal must not take the server).
+    field in `error.param` and a remedy in the message: `store`, `background` — again when combined
+    with `stream:true`, which proves the refusal fires before any stream setup and the answer is a
+    JSON 400, never an SSE frame — `previous_response_id`, `prompt`, `include`, `tools[].type`,
+    `text.format.type`, `input[].encrypted_content`, `input[].type` (an `item_reference` and a
+    replayed hosted call; the `compaction` refusal is gated in `ResponsesWireTests`, not here),
+    `input[].call_id`, `max_output_tokens`, `temperature` — the last one proving the numeric gate
+    blames the Responses spelling and not chat's `max_tokens`. §6 streams the same turn and holds
+    the frames to the contract: `text/event-stream`, every `event:` line equal to its payload's
+    `type`, `sequence_number` contiguous from 0, every opened item and part closed, the three delta
+    families concatenating byte-for-byte into their `.done` whole, and the terminal event carrying
+    the same typed ordered items, the `call_id=call_1`, and the usage 7/12/19 the non-stream body
+    answered — with no `[DONE]` sentinel after it. §7 asserts `GET /v1/responses/{id}` is **404**
+    and says why in its own PASS line: nothing is stored, so the assertion goes red the day a store
+    lands, which is the point of writing it. §8 re-runs the minimal turn after all fourteen refusals
+    and the stream (the probe-09 rule: a refusal must not take the server).
     Fails when: the route 404s or leaves `endpoints[]`, an item loses its type/order/`call_id`,
     `usage` publishes an estimate or a total that does not add, a paired replay is refused, a refusal
-    arrives without its field name or without an exit, the stored-state family starts answering
-    while `store:true` is still refused, or a refused request stops the next one.
+    arrives without its field name or without an exit, `stream:true` answers a JSON body instead of
+    frames, a frame sequence opens wrong, opens an item it never closes, breaks its `sequence_number`,
+    or lets a delta disagree with the terminal by a byte, `background` is accepted under
+    `stream:true`, the stored-state family starts answering while `store:true` is still refused,
+    or a refused request stops the next one.
+- `64-codex-harness-wire.sh` — does a real codex-class harness complete a turn against the built
+    `/v1/responses` face? The 11-28 measurement (codex-cli 0.162.1: no turn at all, five
+    `Reconnecting...` lines, `ERROR: unexpected status 404 ... POST /v1/responses does not exist`)
+    re-run with house wiring; §3 reproduces the exact 11-28 shape as a tripwire, red with codex's
+    own words quoted. Until this file runs green, "codex can reach us" stays contract inference,
+    not a measured fact (the open-items Codex row's only remaining debt).
+    Fails when: the installed `codex-cli` cannot complete a turn against the live face — a refused
+    handshake, a status storm, or a turn that never reaches a completion — quoted verbatim from
+    codex's output.
 
 - `_lib.sh` — shared harness
 Fails when: —

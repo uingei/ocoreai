@@ -62,19 +62,12 @@ enum ResponsesWire {
     }
 
     /// The first feature this build cannot serve, or nil when the request is inside the
-    /// measured kernel: one synchronous, non-streaming turn, caller-executed function tools,
-    /// typed output items.
+    /// measured kernel: one turn per request (streaming and non-streaming), caller-executed
+    /// function tools, typed output items.
     ///
     /// Checked in the order a client is most likely to hit them, because the first answer is
     /// the one that gets acted on.
     static func unsupportedFeatureError(_ request: ResponsesRequest) -> AppError? {
-        if request.stream == true {
-            return refuse(
-                "stream",
-                "this face serves one synchronous turn today and has no SSE emitter for the `response.*` vocabulary, so answering a streaming request with a JSON body would be a parse failure the client cannot act on",
-                "Omit `stream` (or send `false`) and read the whole `output` when the turn finishes, or use `/v1/chat/completions` with `stream:true` for token-at-a-time delivery today."
-            )
-        }
         if request.previousResponseId != nil {
             return refuse(
                 "previous_response_id",

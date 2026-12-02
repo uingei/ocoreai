@@ -201,12 +201,14 @@ struct MemoryRecallConsentTests {
                 sites.append((url.lastPathComponent, idx + 1))
             }
         }
-        // Pinned at writing time (11-30): SummarizerActor 1, AnthropicMessagesHandler 1,
-        // ChatHandler 1, DirectInferenceClient 2. A new lane that builds a context changes
-        // this count and must answer the consent question at its own site.
+        // Re-pinned 12-01 (written 11-30 at 5): SummarizerActor 1, AnthropicMessagesHandler 1,
+        // ChatHandler 1, DirectInferenceClient 2, ResponsesHandler 1 (the responses face, which
+        // takes the flag as a parameter and hands it to its own context). A new lane that
+        // builds a context changes this count and must answer the consent question at its site
+        // — the loop below checks exactly that, per site.
         #expect(
-            sites.count == 5,
-            "MessageBuilderContext 构造点计数钉死为 5,实测 \(sites.count): \(sites.map { "\($0.file):\($0.line)" })"
+            sites.count == 6,
+            "MessageBuilderContext 构造点计数钉死为 6,实测 \(sites.count): \(sites.map { "\($0.file):\($0.line)" })"
         )
         for site in sites {
             #expect(
