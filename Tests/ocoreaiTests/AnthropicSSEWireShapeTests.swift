@@ -20,13 +20,22 @@ private func delta(_ event: AnthropicStreamEvent) -> [String: Any] {
 @Suite("Anthropic SSE — message_delta carries stop_reason")
 struct AnthropicSSEWireShapeTests {
 
-    @Test("message_delta emits type, delta.stop_reason and output_tokens")
+    /// The standard's `message_delta` delta is exactly `{stop_reason, stop_sequence}` —
+    /// no `type` in that slot (this face used to repeat the event name there, the same
+    /// shape the 10-19 comment below convicts for `text_delta`; the assertion pinned the
+    /// deviation rather than the standard). `stop_sequence` stays present as null: the
+    /// live API emits it, and sglang `stream.rs:268-271` / vllm `serving.py:1165-1171`
+    /// keep it explicitly.
+    @Test("message_delta deltas are the standard {stop_reason, stop_sequence} pair")
     func messageDeltaShape() {
         let e = json(AnthropicStreamEvent.messageDelta(stopReason: "end_turn", outputTokens: 7))
         #expect(e["type"] as? String == "message_delta")
         let d = delta(AnthropicStreamEvent.messageDelta(stopReason: "end_turn", outputTokens: 7))
-        #expect(d["type"] as? String == "message_delta")
         #expect(d["stop_reason"] as? String == "end_turn")
+        #expect(d.keys.contains("type") == false, "the delta slot has no discriminator")
+        #expect(
+            d.keys.contains("stop_sequence") && d["stop_sequence"] is NSNull,
+            "stop_sequence stays present as null — measured 12-02: the key was absent entirely")
         let u = e["usage"] as? [String: Any]
         #expect(u?["output_tokens"] as? Int == 7)
         #expect(

@@ -1174,10 +1174,31 @@ struct CompletionChoice: Encodable {
     /// Choice index
     let index: Int = 0
 
+    /// The spec's `Choice` requires `logprobs` (nullable), and the standard's answer is
+    /// the key present as null (measured against the local spec 12-02:
+    /// required = [finish_reason, index, message, logprobs]). This face has no logprob
+    /// emission path — the request carries no knob for it — so the value is always null;
+    /// the key is emitted because a strict reader must see null, not absence.
+    /// ``ResponsesJSONValue`` stands ready for a real payload if a producer ever lands.
+    var logprobs: ResponsesJSONValue? = nil
+
     enum CodingKeys: String, CodingKey {
         case message
         case finishReason = "finish_reason"
         case index
+        case logprobs
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(message, forKey: .message)
+        try container.encode(finishReason, forKey: .finishReason)
+        try container.encode(index, forKey: .index)
+        if let logprobs {
+            try container.encode(logprobs, forKey: .logprobs)
+        } else {
+            try container.encodeNil(forKey: .logprobs)
+        }
     }
 }
 
@@ -1208,6 +1229,19 @@ struct AssistantMessage: Encodable {
         case content
         case reasoningContent = "reasoning_content"
         case toolCalls = "tool_calls"
+    }
+
+    /// The spec's message object requires `[role, content]`, and the standard's answer for
+    /// a turn that said nothing in prose (a pure tool call) is the key present as null —
+    /// not the key dropped, which is what the synthesized encoder would do with a nil
+    /// ``content``. Measured 12-02: this face's fallback currently answers `""`, so this
+    /// encode is the boundary that keeps a future nil from vanishing.
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(role, forKey: .role)
+        try container.encode(content, forKey: .content)
+        try container.encodeIfPresent(reasoningContent, forKey: .reasoningContent)
+        try container.encodeIfPresent(toolCalls, forKey: .toolCalls)
     }
 }
 
@@ -1672,6 +1706,10 @@ struct TextCompletionChoice: Encodable {
     var usage: Usage?
     /// A2 (loglikelihood). Per-token logprob details. Aligned with
     /// coreai-models `CompletionResponse.CompletionChoice.logprobs`.
+    /// The spec's `CompletionChoice` requires `logprobs` (nullable); the standard's answer
+    /// when the caller did not ask for them is the key present as null. Measured 12-02
+    /// against the local spec: required = [index, text, logprobs, finish_reason], and the
+    /// scripted face was emitting neither null.
     var logprobs: LogprobsResult?
 
     init(
@@ -1691,6 +1729,26 @@ struct TextCompletionChoice: Encodable {
         case index
         case usage
         case logprobs
+    }
+
+    /// `finish_reason` and `logprobs` are spec-required and nullable, so they encode as
+    /// explicit nulls when unset; `usage` is this face's extension and keeps
+    /// omit-when-absent.
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(text, forKey: .text)
+        try container.encode(index, forKey: .index)
+        if let finishReason {
+            try container.encode(finishReason, forKey: .finishReason)
+        } else {
+            try container.encodeNil(forKey: .finishReason)
+        }
+        if let logprobs {
+            try container.encode(logprobs, forKey: .logprobs)
+        } else {
+            try container.encodeNil(forKey: .logprobs)
+        }
+        try container.encodeIfPresent(usage, forKey: .usage)
     }
 }
 
@@ -1748,6 +1806,14 @@ struct TextCompletionResponse: Encodable {
 }
 
 /// Single delta choice inside ``CompletionChunk`` (text-gen: `text` delta).
+///
+/// The text-completion stream's choice `required` set is `[index, text, logprobs,
+/// finish_reason]` (local spec, `CompletionResponseStreamChoice`), so every chunk carries
+/// `logprobs` and `finish_reason` even mid-stream — present as null, exactly as the live
+/// API sends them. This differs from the **chat** chunk, whose `required` is `[delta,
+/// index]` (those two keys genuinely optional there), so the two faces are not symmetric
+/// by design, not by oversight. The old comment/here said "null during stream" but the
+/// synthesized encoder dropped the key entirely; ``encode(to:)`` now keeps it present.
 struct CompletionChunkChoice: Encodable {
     /// Incremental text delta.
     var text: String?
@@ -1755,6 +1821,8 @@ struct CompletionChunkChoice: Encodable {
     var finishReason: String?
     /// Choice index.
     var index: Int = 0
+    /// Present-as-null on every text chunk; this face emits no token logprobs.
+    var logprobs: LogprobsResult? = nil
 
     init(text: String? = nil, finishReason: String? = nil, index: Int = 0) {
         self.text = text
@@ -1766,6 +1834,23 @@ struct CompletionChunkChoice: Encodable {
         case text
         case finishReason = "finish_reason"
         case index
+        case logprobs
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(text ?? "", forKey: .text)
+        try container.encode(index, forKey: .index)
+        if let finishReason {
+            try container.encode(finishReason, forKey: .finishReason)
+        } else {
+            try container.encodeNil(forKey: .finishReason)
+        }
+        if let logprobs {
+            try container.encode(logprobs, forKey: .logprobs)
+        } else {
+            try container.encodeNil(forKey: .logprobs)
+        }
     }
 }
 
@@ -2612,6 +2697,13 @@ enum AppError: Error, CustomStringConvertible, LocalizedError, HTTPResponseError
         from request: Request,
         context: some RequestContext
     ) throws -> Response {
+        // The one case that can name a field, named once for the envelope below.
+        let namedParam: String?
+        if case .invalidParameter(let param, _, _) = self {
+            namedParam = param
+        } else {
+            namedParam = nil
+        }
         let detail = NSMutableDictionary(dictionary: [
             "message": errorDescription ?? String(describing: self),
             // The documented name for this status, not a catch-all: every refusal this file raises
@@ -2620,6 +2712,11 @@ enum AppError: Error, CustomStringConvertible, LocalizedError, HTTPResponseError
             // table to branch on. The per-case switches below keep only what a status cannot say
             // (`param`, `value`, `retry_after_seconds`).
             "type": openAIErrorTypeName,
+            // The local spec requires all four members (`type, message, param, code`) on the
+            // error object, `param` included — present as null when no single field is at
+            // fault (measured 12-02; sglang's own refusals carry `param: None` for the same
+            // reason). A case below overwrites this with the named field.
+            "param": namedParam ?? NSNull(),
             "code": status.code,
         ])
         // Typed error payload: the context-window-exhausted condition carries a

@@ -593,6 +593,12 @@ struct AnthropicMessageResponse: Encodable {
     let content: [AnthropicAssistantContent]
     let model: String
     let stopReason: String?
+    /// The stop sequence this turn matched. Anthropic types it on every message, null
+    /// when the turn did not end on one — and the key must be *present* when it is null:
+    /// `stop_reason` and `stop_sequence` are members the SDKs decode, and a synthesized
+    /// `Encodable` drops a nil key, so a completed turn reached clients with no terminal
+    /// field at all (measured 12-02 on the scripted face).
+    var stopSequence: String? = nil
     let usage: AnthropicUsage
 
     /// Namespaced extension shared with the OpenAI face: what this server's own tool loop
@@ -602,8 +608,32 @@ struct AnthropicMessageResponse: Encodable {
     enum CodingKeys: String, CodingKey {
         case id, type, role, content, model
         case stopReason = "stop_reason"
+        case stopSequence = "stop_sequence"
         case usage
         case ocoreai
+    }
+
+    /// The two stop members encode as explicit nulls when unset; every other optional key
+    /// keeps the omit-when-absent behaviour its comment promises.
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(type, forKey: .type)
+        try container.encode(role, forKey: .role)
+        try container.encode(content, forKey: .content)
+        try container.encode(model, forKey: .model)
+        if let stopReason {
+            try container.encode(stopReason, forKey: .stopReason)
+        } else {
+            try container.encodeNil(forKey: .stopReason)
+        }
+        if let stopSequence {
+            try container.encode(stopSequence, forKey: .stopSequence)
+        } else {
+            try container.encodeNil(forKey: .stopSequence)
+        }
+        try container.encode(usage, forKey: .usage)
+        try container.encodeIfPresent(ocoreai, forKey: .ocoreai)
     }
 }
 
@@ -947,6 +977,14 @@ struct AnthropicStreamEvent: Encodable {
 /// (`text_delta` / `input_json_delta` / `thinking_delta` / `signature_delta`, sglang
 /// `srt/entrypoints/anthropic/protocol.py:402-426`), so each member carries only its own
 /// payload key and the synthesized encoder omits the rest.
+///
+/// The `message_delta` event's delta is the exception to the `type` discriminator: the
+/// standard carries `{stop_reason, stop_sequence}` there with **no `type`** (live
+/// api.anthropic.com; sglang `sgl-router/src/protocol/anthropic/stream.rs:268-271`, vllm
+/// `entrypoints/anthropic/serving.py:1165-1171` — both omit it, and vllm keeps
+/// `stop_sequence` even when null). This struct used to write its event name into that
+/// slot, the same shape the 10-19 `text_delta` fix convicted; ``encode(to:)`` below drops
+/// it and keeps `stop_sequence` present-as-null.
 struct AnthropicStreamDelta: Encodable {
     let type: String
     let partialJson: String?
@@ -987,6 +1025,31 @@ struct AnthropicStreamDelta: Encodable {
         case signature
         case stopReason = "stop_reason"
         case stopSequence = "stop_sequence"
+    }
+
+    /// A delta is terminal exactly when it carries the stop reason — only `message_delta`
+    /// sets it — so the encode below cannot drift onto a content delta's payload.
+    var isTerminal: Bool { stopReason != nil }
+
+    /// Content deltas keep the synthesized omit-when-absent behaviour; the terminal delta
+    /// omits `type`, keeps `stop_reason`, and encodes `stop_sequence` as an explicit null
+    /// when no stop sequence matched (see the type doc).
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        if isTerminal {
+            try container.encode(stopReason, forKey: .stopReason)
+            if let stopSequence {
+                try container.encode(stopSequence, forKey: .stopSequence)
+            } else {
+                try container.encodeNil(forKey: .stopSequence)
+            }
+            return
+        }
+        try container.encode(type, forKey: .type)
+        try container.encodeIfPresent(partialJson, forKey: .partialJson)
+        try container.encodeIfPresent(text, forKey: .text)
+        try container.encodeIfPresent(thinking, forKey: .thinking)
+        try container.encodeIfPresent(signature, forKey: .signature)
     }
 }
 

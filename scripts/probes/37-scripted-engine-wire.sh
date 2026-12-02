@@ -39,6 +39,11 @@
 #      rejects it; defaulting it is a compatibility lie), present → 200, and absent on
 #      `/v1/messages/count_tokens` is still 200 (Anthropic's count pre-flight accepts that body,
 #      live against api.anthropic.com). The refusal happens before scheduling, so it needs no model.
+#  13. Required-member sets decided on parsed keys (12-02): the chat choice carries
+#      `logprobs` (null, no producer), the messages answer carries `stop_sequence`, and the
+#      error object carries all four of `type/message/param/code` — keys a strict SDK rejects
+#      the body without, and that no other leg here can see (absence and null parse alike
+#      through `probe_json`).
 
 set -uo pipefail
 
@@ -446,6 +451,65 @@ if [ "${PROBE_STATUS:-0}" = "200" ]; then
 else
   probe_fail "/v1/messages/count_tokens without max_tokens -> ${PROBE_STATUS:-0}: $(printf %.200s "$PROBE_BODY")" \
     " (Anthropic's count face accepts this body; refusing it is the regression this leg guards)"
+fi
+
+# ── §13. Required-member sets on the three faces (measured 12-02) ──────────────
+# Each list below is copied from the standard's `required`, not from this server:
+#   chat     — `ChatCompletionChoice` required = [index, message, finish_reason, logprobs]
+#   messages — Anthropic's message object carries stop_reason AND stop_sequence on every
+#     answer (null when unmatched; sglang `stream.rs:270` / vllm `serving.py:1165-1171`
+#     keep the key explicitly for exactly this reason)
+#   error    — the local spec's error object requires [type, message, param, code].
+# A required key the encoder drops is invisible to every other leg here, because a
+# missing key and a null parse the same in `probe_json`; these legs decide presence on
+# parsed keys. This is the live half of the encode fix; the unit gate is
+# `AnthropicSSEWireShapeTests`, `CompletionsEndpointTests` and `ResponsesWireTests`.
+probe_section '§13 — required members present-as-null on chat, messages and the error face'
+
+probe_api POST /v1/chat/completions '{"model":"scripted-model","messages":[{"role":"user","content":"hi"}]}'
+MISSING="$(PROBE_JSON_INPUT="$PROBE_BODY" python3 - <<'PY'
+import json, os
+body = json.loads(os.environ["PROBE_JSON_INPUT"])
+choice = (body.get("choices") or [{}])[0]
+print(",".join(k for k in ["index", "message", "finish_reason", "logprobs"] if k not in choice))
+PY
+)"
+probe_require_int "chat required-key scan ran" 1
+if [ -z "$MISSING" ]; then
+  probe_ok "chat choice carries index/message/finish_reason/logprobs (logprobs as null — no producer here)"
+else
+  probe_fail "chat choice is missing required members: $MISSING — the spec marks them required even nullable"
+fi
+
+probe_api POST /v1/messages '{"model":"scripted-model","max_tokens":16,"messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}]}'
+MISSING="$(PROBE_JSON_INPUT="$PROBE_BODY" python3 - <<'PY'
+import json, os
+body = json.loads(os.environ["PROBE_JSON_INPUT"])
+required = ["id", "type", "role", "content", "model", "stop_reason", "stop_sequence", "usage"]
+print(",".join(k for k in required if k not in body))
+PY
+)"
+probe_require_int "messages required-key scan ran" 1
+if [ -z "$MISSING" ]; then
+  probe_ok "messages answer carries the full message object including stop_sequence (null allowed)"
+else
+  probe_fail "messages answer is missing required members: $MISSING — SDKs index these; a dropped" \
+    "stop_sequence reads as an SDK parse error, not as 'no stop sequence'"
+fi
+
+probe_api POST /v1/embeddings '{"model":"scripted-model","input":"x"}'
+MISSING="$(PROBE_JSON_INPUT="$PROBE_BODY" python3 - <<'PY'
+import json, os
+body = json.loads(os.environ["PROBE_JSON_INPUT"])
+err = body.get("error") or {}
+print(",".join(k for k in ["type", "message", "param", "code"] if k not in err))
+PY
+)"
+probe_require_int "error-envelope required-key scan ran" 1
+if [ -z "$MISSING" ]; then
+  probe_ok "error object carries type/message/param/code (param as null) — all four the spec requires"
+else
+  probe_fail "error object is missing required members: $MISSING"
 fi
 
 probe_summary "$PROBE_NAME"

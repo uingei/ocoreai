@@ -167,9 +167,17 @@ struct CompletionsWireTests {
         let choices = root["choices"] as? [[String: Any]]
         let first = choices?.first ?? [:]
         #expect(first["text"] as? String == "delta")
+        // The text-completion stream choice is required to carry `finish_reason` and
+        // `logprobs` on every chunk (local spec `CompletionResponseStreamChoice`;
+        // the live API sends them null mid-stream). This assertion used to demand their
+        // absence — a pinned deviation, the same shape the 10-19 Anthropic comment
+        // convicts. Measured 12-02: the keys were absent on the scripted face.
         #expect(
-            !first.keys.contains("finish_reason"),
-            "finish_reason must be absent (null) on delta chunks")
+            first.keys.contains("finish_reason") && first["finish_reason"] is NSNull,
+            "finish_reason must be present as null on delta chunks")
+        #expect(
+            first.keys.contains("logprobs") && first["logprobs"] is NSNull,
+            "logprobs must be present as null on every text chunk")
     }
 
     @Test("CompletionChunk stop-chunk: empty text + finish_reason")
