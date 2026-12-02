@@ -5,6 +5,16 @@ where a number is unmeasured it says so, and where a fix is blocked by the host 
 which. A resolution goes to `docs/agent/closed-items-log.md`; a decision becomes a rule in `AGENTS.md` or
 the area guide, with its gate. Per-item evidence is in `CHANGELOG.md` (grep the symbol).
 
+- **Sources carries 1 854 CJK comment lines; the reference trees carry zero** (convergence queue, named
+  12-03). Measured: `grep -rnP '^\s*//.*[\x{4e00}-\x{9fff}]' Sources --include='*.swift' | wc -l` = 1 854
+  (CJK inside string literals is product copy and stays; this row counts **comment lines** only). Both
+  reference trees (mlx-swift-lm @`f6b6bfe3f`, coreai-models) are 100 % English-commented (read 12-03).
+  The tree's convention is English for code; no gate reads comment language, so this is invisible to
+  everything automated. Conversion rides the comment-deletion rounds (one file per round, same sequence
+  as the density queue): each line is re-read for the claim it carries, translated with the claim intact
+  or deleted under the 11-19 procedure — never bulk machine-translated, a mistranslated contract is worse
+  than a Chinese one. Instrument: the grep above; its count re-runs each round.
+
 - **The ACP face ships what it proves; the model picker landed 11-26, two debts and one witness remain**
   (ACP/, long-horizon-goal rung 7). Shipped 11-24 (`65d8285e`), made v1-conformant 11-25 (request-shaped
   permission, negotiated `initialize`, no un-advertised notices), made durable the same day, against the
