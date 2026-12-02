@@ -147,18 +147,19 @@ struct NotFoundEnvelopeWireTests {
                 let err = try self.decodeError(r.body)
                 #expect(err["code"] as? Int == 404)
                 // Both 404s now speak the table's name. The asymmetry this test used to record as
-                // real closed with the port. What stays different is the fact, not the spelling: a
-                // model that is not loaded carries no `error_code`/`details`, because the repair is
-                // "pick another id", not "call a different route".
+                // real closed with the port. What stays different is the fact: a route that does
+                // not exist repairs as `route_not_found` + the method/path `details`, a model that
+                // is not loaded repairs as `model_not_found` with no `details` — "pick another id",
+                // not "call a different route". Since `990720d9` every `modelNotFound` carries
+                // `model_not_found` (the standard's retrieval 404 and sglang both do), so this face
+                // must read the SAME code the retrieval face emits, never the middleware's.
                 #expect(err["type"] as? String == "not_found_error")
-                // AppError envelope: message says "not found", NO error_code
-                // (only context-window/memory cases carry error_code), NO
-                // details key. Proves the middleware did NOT rewrite it.
                 let msg = err["message"] as? String ?? ""
                 #expect(msg.contains("no-such-model"), "named the model: \(msg)")
                 #expect(
-                    err["error_code"] == nil, "AppError 404 must not gain route_not_found: \(err)")
-                #expect(err["details"] == nil)
+                    err["error_code"] as? String == "model_not_found",
+                    "handler's own code, never rewritten to route_not_found: \(err)")
+                #expect(err["details"] == nil, "middleware signature must be absent: \(err)")
             }
         }
     }
