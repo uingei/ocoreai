@@ -1,58 +1,61 @@
 // Copyright © 2026 uingei@163.com.
 // Licensed under MIT.
-/// ModelStore.swift。就绪模型目录(ready-model directory)单一事实源
+/// ModelStore.swift. The single source of truth for the ready-model directory.
 ///
-/// M7: omlx 对齐的"就绪模型目录"层。所有 hub 下载与本地模型的统一登记簿。
-/// omlx 对应物: `~/.omlx/models`(`settings.py:44` DEFAULT_BASE_PATH;
-/// `settings.py:232` get_model_dirs;`admin/routes.py:297` HF 直接落盘 model_dir)。
+/// M7: the omlx-aligned ready-model directory layer. The unified register for every hub
+/// download and local model. omlx counterparts: `~/.omlx/models` (`settings.py:44`
+/// DEFAULT_BASE_PATH; `settings.py:232` get_model_dirs; `admin/routes.py:297` HF lands straight in model_dir).
 ///
-/// 布局(全部在 root 下,omlx `~/.omlx/models` 同构):
+/// Layout (all under root, isomorphic to omlx `~/.omlx/models`):
 /// ```
-/// <root>/huggingface/models--<ns>--<name>/   HubCache 原生布局(blobs/ + snapshots/<rev>/…),
-///                                             swift-huggingface 库形态硬约束(HubCache 仅
-///                                             .environment / .cacheDirectory 两 init,
-///                                             .build/checkouts/swift-huggingface HubCache.swift:85,93),
-///                                             断点续传 ✓、与 Python huggingface 家缓存互通 ✓
-/// <root>/<ns>/<name>/                         ModelScope 平铺。omlx 对齐(无 /{revision} 三级,
-///                                             对齐 omlx/admin/ms_downloader.py: "Preserve {owner}/{model}
-///                                             layout to match other tools (LMStudio, huggingface-cli)")
-/// <root>/local/<name>/                        用户自行放置的模型
+/// <root>/huggingface/models--<ns>--<name>/   HubCache native layout (blobs/ + snapshots/<rev>/…),
+///                                            hard-forced by the swift-huggingface library shape (HubCache
+///                                            has only the .environment / .cacheDirectory inits,
+///                                            .build/checkouts/swift-huggingface HubCache.swift:85,93),
+///                                            resumable download ✓, interoperable with the Python huggingface home cache ✓
+/// <root>/<ns>/<name>/                         ModelScope flat. Aligned with omlx (no /{revision} tier;
+///                                            omlx/admin/ms_downloader.py: "Preserve {owner}/{model}
+///                                            layout to match other tools (LMStudio, huggingface-cli)")
+/// <root>/local/<name>/                        models the user placed themselves
 /// ```
 ///
-/// 根目录:`$OCOREAI_MODELS_DIR` > `~/.ocoreai/models`(平台无关;omlx `~/.omlx/models`
-/// 对齐,settings.py:209 "[] means ~/.omlx/models")。
-/// 旧散落位置(仅发现/清理,不搬移、不写入):旧默认根(Application Support / .local/share)、
-/// 旧 `modelscope/<ns>/<name>/<rev>/` 三级、HF 家缓存 `~/.cache/huggingface/hub`、
-/// `Caches/org.ml-explore.mlx-swift-lm`、`Caches/ocoreai/modelscope`。
+/// Root: `$OCOREAI_MODELS_DIR` > `~/.ocoreai/models` (platform-independent; aligned with omlx
+/// `~/.omlx/models`, settings.py:209 "[] means ~/.omlx/models").
+/// Old scattered locations (discovery and cleanup only, never moved into or written): the old
+/// default root (Application Support / .local/share), the old `modelscope/<ns>/<name>/<rev>/`
+/// three-tier, the HF home cache `~/.cache/huggingface/hub`, `Caches/org.ml-explore.mlx-swift-lm`,
+/// `Caches/ocoreai/modelscope`.
 ///
-/// 本文件是"哪个目录算就绪模型"的唯一事实源。下载侧(MS/HF)、
-/// 加载侧(`MLXBridge.readyWeightsDir`)、UI 侧(列表/删除)都从本文件取路径,禁止各自拼 Caches 路径。
+/// This file decides which directory counts as a ready model. The download side (MS/HF), the
+/// load side (`MLXBridge.readyWeightsDir`), and the UI side (listing/removal) all take paths
+/// from here; no site may assemble a Caches path on its own.
 
 import Foundation
 import HuggingFace
 
 enum ModelStore {
 
-    // MARK: - 目录命名(与下游布局严格一致)
+    // MARK: - Directory naming (strictly consistent with the downstream layout)
 
-    /// HF HubCache 仓库目录前缀(`HubCache.swift:115`:`<kind>--<ns>--<name>`,kind=model)。
+    /// HF HubCache repo-directory prefix (`HubCache.swift:115`: `<kind>--<ns>--<name>`, kind=model).
     static let hubRepoPrefix = "models--"
 
     static let hubSubRoot = "huggingface"
     static let msSubRoot = "modelscope"
     static let localSubRoot = "local"
 
-    /// ModelScope 官方 API 根域(单一真源,三处共享:
-    /// `ModelScopeSearchClient` / `ModelScopeDownloader` / `HubConfigFetcher`)。
-    /// 规范值对齐上游 omlx Python SDK(`ms_downloader.py`)与 `SearchClient`
-    /// 既有默认 `modelscope.cn`(根域,非 www 别名域)。镜像/proxy 仍由
-    /// `MODELSCOPE_ENDPOINT` 环境变量覆盖(见 ModelStore.defaultModelScopeEndpoint)。
+    /// The official ModelScope API root domain (single source, shared by three readers:
+    /// `ModelScopeSearchClient` / `ModelScopeDownloader` / `HubConfigFetcher`). The canonical
+    /// value aligns with the upstream omlx Python SDK (`ms_downloader.py`) and SearchClient's
+    /// existing default `modelscope.cn` (root domain, not the www alias). Mirror/proxy stays
+    /// overridable through the `MODELSCOPE_ENDPOINT` environment variable (see
+    /// ModelStore.defaultModelScopeEndpoint).
     static let modelScopeDefaultBaseURL = "https://modelscope.cn"
 
-    // MARK: - 根目录
+    // MARK: - Root directory
 
-    /// 就绪模型统一根(omlx `~/.omlx/models` 对齐,settings.py:209):
-    /// `$OCOREAI_MODELS_DIR` > `~/.ocoreai/models`(平台无关)。
+    /// The unified ready-model root (aligned with omlx `~/.omlx/models`, settings.py:209):
+    /// `$OCOREAI_MODELS_DIR` > `~/.ocoreai/models` (platform-independent).
     static var root: URL {
         if let override = ProcessInfo.processInfo.environment["OCOREAI_MODELS_DIR"],
             !override.isEmpty
@@ -64,8 +67,8 @@ enum ModelStore {
             .appendingPathComponent("models")
     }
 
-    /// 旧默认根(遗留,只发现/清理不写入):
-    /// macOS `~/Library/Application Support/ocoreai/models`;其它 `~/.local/share/ocoreai/models`。
+    /// The old default root (legacy, discovery and cleanup only, never written):
+    /// macOS `~/Library/Application Support/ocoreai/models`; elsewhere `~/.local/share/ocoreai/models`.
     static var legacyRoot: URL {
         let home = URL(fileURLWithPath: NSHomeDirectory())
         #if os(macOS)
@@ -85,7 +88,7 @@ enum ModelStore {
         #endif
     }
 
-    /// HF hub 根(root/huggingface)。`HubCache(cacheDirectory:)` 的入参。
+    /// The HF hub root (root/huggingface). The argument to `HubCache(cacheDirectory:)`.
     static var hubRoot: URL { root.appendingPathComponent(hubSubRoot) }
 
     /// Strip the store/source prefix from a wire id (`hf:org/name` /
@@ -109,27 +112,28 @@ enum ModelStore {
     /// it `package`-scoped and it is not visible across the package boundary.
     static let modelDownloadPatterns = ["*.safetensors", "*.json", "*.jinja"]
 
-    /// 就绪目录锚定的 `HubClient`(认证走 `.environment`,与旧宏路径一致;
-    /// 缓存固定到 `hubRoot`)。host 由 SDK `detectHost()` 读取 HF_ENDPOINT,
-    /// SettingsStore.useHFMirror 的 setenv 即活开关（每次构造生效，默认
-    /// 官方；镜像为第三方中继，用户显 opt-in）。
+    /// The `HubClient` anchored to the ready directory (authentication through `.environment`,
+    /// same route as the old macro path; cache pinned to `hubRoot`). The SDK's `detectHost()`
+    /// reads HF_ENDPOINT, so SettingsStore.useHFMirror's setenv is the live switch (applied on
+    /// every construction; official by default — a mirror is a third-party relay and the user
+    /// opts in explicitly).
     static func readyHubClient() -> HuggingFace.HubClient {
         ensureLayout()
         return HuggingFace.HubClient(cache: HuggingFace.HubCache(cacheDirectory: hubRoot))
     }
 
-    /// ModelScope 根(root/modelscope)。
+    /// The ModelScope root (root/modelscope).
     static var msRoot: URL { root.appendingPathComponent(msSubRoot) }
 
-    /// 用户自放模型根(root/local)。
+    /// The user-placed-model root (root/local).
     static var localRoot: URL { root.appendingPathComponent(localSubRoot) }
 
-    // MARK: - ModelScope 布局(omlx 对齐)
+    // MARK: - ModelScope layout (omlx-aligned)
 
-    /// MS 就绪仓库目录(规范写入位,omlx 平铺):`root/<ns>/<name>/`,
-    /// 无 /{revision} 三级;omlx/admin/ms_downloader.py:885
-    /// `target_dir = self._model_dir / task.repo_id`,注释 "Preserve {owner}/{model}
-    /// layout to match other tools (LMStudio, huggingface-cli)"。
+    /// The MS ready repo directory (the canonical write position, omlx flat):
+    /// `root/<ns>/<name>/`, no /{revision} tier; omlx/admin/ms_downloader.py:885
+    /// `target_dir = self._model_dir / task.repo_id`, comment "Preserve {owner}/{model} layout
+    /// to match other tools (LMStudio, huggingface-cli)".
     static func msRepoDir(_ repoId: String) -> URL {
         var dir = root
         for part in repoId.split(separator: "/") where !part.isEmpty {
@@ -138,8 +142,9 @@ enum ModelStore {
         return dir
     }
 
-    /// MS 遗留三级布局基(只发现/清理,不写入):`.../<base-modelscope>/<ns>/<name>/<rev>/`。
-    /// = 旧默认根/modelscope、旧规范根/modelscope(54f92b7 时代)、旧 Caches ocoreai/modelscope。
+    /// The MS legacy three-tier bases (discovery and cleanup only, never written):
+    /// `.../<base-modelscope>/<ns>/<name>/<rev>/` = old default root/modelscope, old canonical
+    /// root/modelscope (the 54f92b7 era), old Caches ocoreai/modelscope.
     static func msBases() -> [URL] {
         var bases: [URL] = [
             legacyRoot.appendingPathComponent(msSubRoot),
@@ -151,10 +156,10 @@ enum ModelStore {
         return bases
     }
 
-    // MARK: - 遗留落位(只发现/清理,不搬移、不写入)
+    // MARK: - Legacy placements (discovery and cleanup only, never moved into or written)
 
-    /// HF 侧遗留基目录:旧默认根 + 家缓存(`.cache/huggingface/hub`)+ Caches 平铺
-    /// (`org.ml-explore.mlx-swift-lm`)。统一供 resolve/discover/remove 使用。
+    /// The HF-side legacy bases: old default root + home cache (`.cache/huggingface/hub`) +
+    /// Caches flat (`org.ml-explore.mlx-swift-lm`). Shared by resolve/discover/remove.
     static func legacyHFBases() -> [URL] {
         var bases: [URL] = [legacyRoot]
         let home = URL(fileURLWithPath: NSHomeDirectory())
@@ -169,12 +174,13 @@ enum ModelStore {
         return bases
     }
 
-    /// 确保就绪根存在(幂等)— 仅 `root`。
-    /// omlx 对齐(`~/.omlx/models` 单根,无 provider 子目录):模型一律落
-    /// `root/<org>/<name>/`,下载来源(HF/MS)不落盘隔离。
-    /// hubRoot/msRoot/localRoot 仅供各自发现/遗留兜底惰性读取,不再由布局层
-    /// 预建。否则每次启动都会把 `models/{huggingface,modelscope,local}`
-    /// 三个空目录重新拉回来(用户明确:这些不应存在)。
+    /// Ensures the ready root exists (idempotent) — only `root`.
+    /// Aligned with omlx (one root `~/.omlx/models`, no provider subdirectories): every model
+    /// lands in `root/<org>/<name>/`, and the download source (HF/MS) never partitions the disk.
+    /// hubRoot/msRoot/localRoot stay lazy-read by their own discovery/legacy fallbacks and are
+    /// no longer pre-created by the layout layer. Pre-creating them re-spawned the three empty
+    /// directories `models/{huggingface,modelscope,local}` at every launch (the user stated
+    /// plainly: they should not exist).
     @discardableResult
     static func ensureLayout() -> URL {
         let fm = FileManager.default
@@ -182,9 +188,9 @@ enum ModelStore {
         return root
     }
 
-    // MARK: - 仓库名编码(HubCache 兼容:`/` ↔ `--`)
+    // MARK: - Repo-name encoding (HubCache-compatible: `/` ↔ `--`)
 
-    /// `"org/name"` → `"models--org--name"`(第一处 `/` → 第一个 `--`)。
+    /// `"org/name"` → `"models--org--name"` (the first `/` → the first `--`).
     static func encodeHubRepo(_ repoId: String) -> String {
         var out = hubRepoPrefix
         let parts = repoId.components(separatedBy: "/")
@@ -195,8 +201,8 @@ enum ModelStore {
         return out
     }
 
-    /// `"models--org--name"` → `("org","name")`(在第一处 `--` 切分;name 内可含 `--`)。
-    /// 非 `models--` 前缀返回 nil。
+    /// `"models--org--name"` → `("org","name")` (split at the first `--`; the name may itself contain `--`).
+    /// A directory without the `models--` prefix returns nil.
     static func decodeHubRepo(_ dirName: String) -> (namespace: String, name: String)? {
         guard dirName.hasPrefix(hubRepoPrefix) else { return nil }
         let raw = String(dirName.dropFirst(hubRepoPrefix.count))
@@ -207,9 +213,9 @@ enum ModelStore {
         return (namespace, name)
     }
 
-    // MARK: - 就绪判定与目录解析
+    // MARK: - Readiness and directory resolution
 
-    /// 目录内存在非空 `.safetensors`。
+    /// The directory holds a non-empty `.safetensors`.
     static func hasValidSafetensors(in dir: URL) -> Bool {
         let fm = FileManager.default
         guard fm.fileExists(atPath: dir.path),
@@ -261,11 +267,12 @@ enum ModelStore {
         return entries.contains { extensions.contains($0.pathExtension) }
     }
 
-    /// HF 仓库就绪目录。按序解析,返回第一个含非空 safetensors 的候选:
-    /// 1) 新根 `root/huggingface/models--<ns>--<name>/snapshots/<rev>/`(HubCache 形态,写入锚点)
-    /// 2) 旧默认根同形态(历史 `Application Support/ocoreai/models/huggingface/…`)
-    /// 3) HF 家缓存 `~/.cache/huggingface/hub/…`(Python 客户端共享)
-    /// 4) Caches 平铺 `org.ml-explore.mlx-swift-lm/<repoId>/`(早期宏默认)
+    /// The HF repo's ready directory. Resolved in order, returning the first candidate that
+    /// holds a non-empty safetensors:
+    /// 1) new root `root/huggingface/models--<ns>--<name>/snapshots/<rev>/` (HubCache shape, the write anchor)
+    /// 2) the same shape under the old default root (historical `Application Support/ocoreai/models/huggingface/…`)
+    /// 3) the HF home cache `~/.cache/huggingface/hub/…` (shared with Python clients)
+    /// 4) Caches flat `org.ml-explore.mlx-swift-lm/<repoId>/` (the early macro default)
     static func hubReadyDir(_ repoId: String) -> URL? {
         let encoded = encodeHubRepo(repoId)
         for base in [hubRoot, legacyRoot.appendingPathComponent(hubSubRoot)] {
@@ -287,7 +294,7 @@ enum ModelStore {
         return nil
     }
 
-    /// 目录按 HubCache 形态解析:`snapshots/<first-valid-rev>/` 优先,否则平铺目录本身。
+    /// Resolves a directory in HubCache shape: `snapshots/<first-valid-rev>/` first, else the flat directory itself.
     static func snapshotDir(of repoDir: URL) -> URL? {
         guard FileManager.default.fileExists(atPath: repoDir.path) else { return nil }
         let snapshots = repoDir.appendingPathComponent("snapshots")
@@ -300,8 +307,8 @@ enum ModelStore {
         return nil
     }
 
-    /// MS 就绪目录。① 规范平铺 `root/<ns>/<name>/`(omlx 对齐)→
-    /// ② 遗留三级 `msBases()/<ns>/<name>/<rev>/`(rev 序 master → main → 任意已存)。
+    /// The MS ready directory. (1) the canonical flat `root/<ns>/<name>/` (omlx-aligned), then
+    /// (2) the legacy three-tier `msBases()/<ns>/<name>/<rev>/` (rev order: master → main → any existing).
     static func msReadyDir(_ repoId: String) -> URL? {
         let fm = FileManager.default
         let flat = msRepoDir(repoId)
@@ -324,22 +331,23 @@ enum ModelStore {
         return nil
     }
 
-    // MARK: - 就绪模型发现(dedup,来源无关)
+    // MARK: - Ready-model discovery (dedup, source-independent)
 
-    /// 单个就绪模型条目。
+    /// One ready-model entry.
     struct ReadyModel: Hashable, Sendable {
-        /// EnginePool 约定 id:hub 模型带前缀(`hf:`/`mscope:`),本地模型为绝对路径。
+        /// EnginePool's id convention: hub models carry a prefix (`hf:`/`mscope:`), local models are absolute paths.
         let id: String
-        /// 权重目录(加载用)。
+        /// The weights directory (for loading).
         let weightsDir: URL
         let isVlm: Bool
-        /// 服务端可服务的 context window(tokens)。从权重目录 `config.json` 的
-        /// `max_position_embeddings`(回退 `n_ctx`,再回退 `text_config` 内同键,
-        /// 与 HubConfigFetcher 同一解析顺序)读取;无 config → nil(未知 ≠ 谎报)。
-        /// 磁盘读一次即得,与加载时 `EnginePool`/`HubConfigFetcher` 解析出的
-        /// `max_context_length` 同源同序,故 wire 上的能力值不是猜测。
-        /// `var` + 默认值:Swift 成员构造器**不**为带默认值的 `let` 生成参数
-        /// (会报 extra argument),`var` 才会成为带默认值的 init 参数。
+        /// The context window the server can serve, tokens. Read from the weights directory's
+        /// `config.json` key `max_position_embeddings` (fallback `n_ctx`, then the same key
+        /// inside `text_config`; the same resolution order as HubConfigFetcher); no config →
+        /// nil (unknown ≠ a false claim). One disk read yields it, same source and order as the
+        /// `max_context_length` resolved at load time by `EnginePool`/`HubConfigFetcher`, so the
+        /// wire capability is never a guess.
+        /// `var` + default: Swift's member initializer does NOT generate a parameter for a
+        /// defaulted `let` (extra argument error); only `var` becomes a defaulted init parameter.
         var contextLength: Int? = nil
     }
 
@@ -395,8 +403,9 @@ enum ModelStore {
             ?? resolveInt("n_ctx")
     }
 
-    /// 扫描新 root + 旧散落位置,返回全部"就绪"模型(有非空 safetensors)。
-    /// 去重:同一 (source, repoId) 只留第一个命中(新布局优先)。
+    /// Scans the new root plus the old scattered locations and returns every ready model (a
+    /// non-empty safetensors present). Deduplication: one (source, repoId) keeps the first hit
+    /// (the new layout wins).
     static func discoverReady() -> [ReadyModel] {
         let fm = FileManager.default
         var out: [ReadyModel] = []
@@ -406,7 +415,7 @@ enum ModelStore {
             if seen.insert(key).inserted { out.append(m) }
         }
 
-        // 1) HF。新 root + 旧 home cache(models-- 编码目录)
+        // 1) HF. New root + old home cache (models-- encoded directories).
         let hubBases = [
             hubRoot,
             URL(fileURLWithPath: NSHomeDirectory())
@@ -431,7 +440,7 @@ enum ModelStore {
                 }
             }
         }
-        // 旧布局 B 平铺目录(org.ml-explore.mlx-swift-lm/<repoId>/)
+        // Legacy layout B, flat directories (org.ml-explore.mlx-swift-lm/<repoId>/).
         let legacyB = fm.urls(for: .cachesDirectory, in: .userDomainMask).first?
             .appendingPathComponent("org.ml-explore.mlx-swift-lm")
         if let legacyB, fm.fileExists(atPath: legacyB.path),
@@ -449,7 +458,8 @@ enum ModelStore {
             }
         }
 
-        // 2) ModelScope。新平铺 root/<ns>/<name>/ 直扫(omlx 对齐;排除 provider 保留目录)
+        // 2) ModelScope. Direct scan of the new flat root/<ns>/<name>/ (omlx-aligned; provider
+        // reserved directories excluded).
         let reserved = Set([hubSubRoot, localSubRoot, msSubRoot])
         if let orgEntries = try? fm.contentsOfDirectory(
             at: root, includingPropertiesForKeys: nil)
@@ -473,7 +483,7 @@ enum ModelStore {
                 }
             }
         }
-        // 2b) MS 遗留三级 <base>/<ns>/<name>/<rev>/。旧默认根/旧规范根/旧 Caches
+        // 2b) MS legacy three-tier <base>/<ns>/<name>/<rev>/: old default root / old canonical root / old Caches.
         for base in msBases() where fm.fileExists(atPath: base.path) {
             guard
                 let nsList = try? fm.contentsOfDirectory(
@@ -518,10 +528,11 @@ enum ModelStore {
         return out
     }
 
-    // MARK: - 清理(删除 = 删除目录;遗留位置同样命中,不搬移)
+    // MARK: - Cleanup (delete = remove the directory; legacy locations are hit too, nothing is moved)
 
-    /// 删除一个 hub 模型的全部本地落位(新规范位 + 全部遗留位)。`local` 源不在此处理。
-    /// `source` 仅接受 `"huggingFace"` / `"modelScope"`(其他值抛 `removeNotApplicable`)。
+    /// Removes every local placement of one hub model (the new canonical position + all legacy
+    /// positions). The `local` source is not handled here. `source` accepts only `"huggingFace"`
+    /// / `"modelScope"` (any other value throws `removeNotApplicable`).
     static func removeReady(repoId: String, source: String) throws {
         enum ModelStoreError: Error, Equatable {
             case removeNotApplicable(source: String)
@@ -535,13 +546,13 @@ enum ModelStore {
         switch source {
         case "huggingFace":
             let encoded = encodeHubRepo(repoId)
-            // HubCache 形态:新根 + 旧默认根 + 家缓存
+            // HubCache shape: new root + old default root + home cache.
             for base in [
                 hubRoot, legacyRoot.appendingPathComponent(hubSubRoot), legacyHFBases()[1],
             ] {
                 try rm(base.appendingPathComponent(encoded))
             }
-            // 早期宏 Caches 平铺(两种目录名形态)
+            // Early-macro Caches flat (both directory-name shapes).
             if let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
                 .first
             {
@@ -550,7 +561,7 @@ enum ModelStore {
                 try rm(legacyBase.appendingPathComponent(repoId))
             }
         case "modelScope":
-            // 新平铺:root/<ns>/<name>/;旧三级:各遗留基/<ns>/<name>/ 整仓库目录
+            // New flat: root/<ns>/<name>/; legacy three-tier: the whole repo directory under each legacy base /<ns>/<name>/.
             try rm(msRepoDir(repoId))
             for base in msBases() {
                 try rm(base.appendingPathComponent(repoId))
