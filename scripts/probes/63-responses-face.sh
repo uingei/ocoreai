@@ -215,8 +215,6 @@ background:true|{"model":"scripted-model","input":"hi","background":true}|backgr
 background+stream|{"model":"scripted-model","input":"hi","background":true,"stream":true}|background
 previous_response_id|{"model":"scripted-model","input":"hi","previous_response_id":"resp_1"}|previous_response_id
 prompt template|{"model":"scripted-model","input":"hi","prompt":{"id":"p"}}|prompt
-include[]|{"model":"scripted-model","input":"hi","include":["file_search_call.results"]}|include
-hosted tool|{"model":"scripted-model","input":"hi","tools":[{"type":"web_search"}]}|tools[].type
 unsupported text.format|{"model":"scripted-model","input":"hi","text":{"format":{"type":"plaintext"}}}|text.format.type
 encrypted reasoning|{"model":"scripted-model","input":[{"type":"reasoning","id":"rs_1","encrypted_content":"gAAAA"}]}|input[].encrypted_content
 item_reference|{"model":"scripted-model","input":[{"type":"item_reference","id":"msg_1"}]}|input[].type
@@ -225,6 +223,28 @@ output without call_id|{"model":"scripted-model","input":[{"type":"function_call
 max_output_tokens:0|{"model":"scripted-model","input":"hi","max_output_tokens":0}|max_output_tokens
 temperature:2.5|{"model":"scripted-model","input":"hi","temperature":2.5}|temperature
 CASES
+
+# ═══════════════════════════════════════════════════════════════
+# 5b. `include` is accepted and never honored. Refusing it was measured 12-03 to block every
+# codex turn before the engine saw it (codex-cli 0.162.1 always sends reasoning.encrypted_content,
+# client.rs:1343); ignoring claims nothing because the response carries only `usage` + `output`.
+# ═══════════════════════════════════════════════════════════════
+INCLUDE_HEADERS="$(mktemp -t ocoreai-responses-include-XXXXXX).hdr"
+INCLUDE_BODY="$(mktemp -t ocoreai-responses-include-body-XXXXXX)"
+probe_atexit "rm -f '$INCLUDE_HEADERS' '$INCLUDE_BODY'"
+INCLUDE_STATUS="$(curl -s -m "${OCOREAI_PROBE_CURL_TIMEOUT:-180}" -D "$INCLUDE_HEADERS" -o "$INCLUDE_BODY" -w '%{http_code}' \
+  -X POST "$PROBE_BASE/v1/responses" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"scripted-model","input":"hi","include":["reasoning.encrypted_content"]}' )"
+if [ "$INCLUDE_STATUS" != "200" ]; then
+  probe_fail "include:reasoning.encrypted_content answered $INCLUDE_STATUS, expected 200 —" \
+    "a refusal here blocks every codex turn before the engine sees it"
+elif grep -q "encrypted_content" "$INCLUDE_BODY"; then
+  probe_fail "the accepted body carries encrypted_content — this face has no measured source" \
+    "for it, so emitting it would claim more than the engine delivered"
+else
+  probe_ok "include accepted, body honest: usage + output only, no encrypted_content"
+fi
 
 # ═══════════════════════════════════════════════════════════════
 # 6. The streamed turn: the same contract, in frames.

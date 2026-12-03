@@ -149,6 +149,28 @@ struct ResponsesMappingTests {
         #expect(ToolHistory.pairingViolation(in: messages) == nil)
     }
 
+    @Test(
+        "codex's replay shape (call, reasoning, message, then the output) lands paired")
+    func interleavedReplayLandsPaired() throws {
+        // The exact measured replay of codex-cli 0.162.1 (12-03, body captured through a
+        // logging proxy): the `function_call_output` arrives three items after its call,
+        // cut in by reasoning and assistant messages. Refusing that shape killed every
+        // codex conversation; the mapping moves the result back behind its call.
+        let r = try request(
+            #"{"model":"LFM3","input":[{"role":"user","content":"hi"},{"type":"function_call","call_id":"call_7","name":"get_goal","arguments":"{}"},{"type":"reasoning","id":"rs_1"},{"role":"assistant","content":[{"type":"output_text","text":"checking"}]},{"type":"function_call_output","call_id":"call_7","output":"goal: none"}]}"#
+        )
+        let messages = ResponsesWire.messages(from: r)
+        #expect(messages.count == 4)
+        #expect(messages[1].role == "assistant")
+        #expect(messages[2].role == "tool")
+        #expect(messages[2].toolCallID == "call_7")
+        #expect(text(messages[2]) == "goal: none")
+        // The assistant commentary keeps its content, moved after the result; nothing was dropped.
+        #expect(messages[3].role == "assistant")
+        #expect(text(messages[3]) == "checking")
+        #expect(ToolHistory.pairingViolation(in: messages) == nil)
+    }
+
     @Test("a bare `reasoning` item contributes nothing to the prompt")
     func reasoningItemIsDropped() throws {
         let r = try request(
@@ -262,9 +284,6 @@ struct ResponsesRefusalTests {
             (#"{"model":"m","input":"x","background":true,"stream":true}"#, "background"),
             (#"{"model":"m","input":"x","previous_response_id":"resp_1"}"#, "previous_response_id"),
             (#"{"model":"m","input":"x","prompt":{"id":"p"}}"#, "prompt"),
-            (#"{"model":"m","input":"x","include":["file_search_call.results"]}"#, "include"),
-            (#"{"model":"m","input":"x","tools":[{"type":"web_search"}]}"#, "tools[].type"),
-            (#"{"model":"m","input":"x","tools":[{"type":"custom"}]}"#, "tools[].type"),
             (
                 #"{"model":"m","input":"x","text":{"format":{"type":"plaintext"}}}"#,
                 "text.format.type"
@@ -295,7 +314,19 @@ struct ResponsesRefusalTests {
             #"{"model":"m","input":"x","stream":true}"#,
             #"{"model":"m","input":"x","tools":[{"type":"function","name":"f"}]}"#,
             #"{"model":"m","input":"x","tools":[{"name":"f"}]}"#,
+            // codex-cli 0.162.1 sends `namespace`, `custom` and `web_search` on every turn, and
+            // exits on any 400 (measured 12-03); all shapes are accepted, only `function` tools
+            // reach the engine's toolset, and nothing else is claimed.
+            #"{"model":"m","input":"x","tools":[{"type":"custom","name":"exec"}]}"#,
+            #"{"model":"m","input":"x","tools":[{"type":"namespace","name":"clock","tools":[{"type":"function","name":"curr_time"}]}]}"#,
+            #"{"model":"m","input":"x","tools":[{"type":"web_search"}]}"#,
             #"{"model":"m","input":"x","include":[]}"#,
+            // `include` is accepted and never honored: codex-cli 0.162.1 always sends
+            // `reasoning.encrypted_content` (client.rs:1343), and refusing it blocked every
+            // turn (measured 12-03). The response carries only `usage` + `output`, so ignoring
+            // the value claims nothing.
+            #"{"model":"m","input":"x","include":["reasoning.encrypted_content"]}"#,
+            #"{"model":"m","input":"x","include":["file_search_call.results"]}"#,
             #"{"model":"m","input":"x","text":{"format":{"type":"json_object"}}}"#,
             #"{"model":"m","input":"x","reasoning":{"effort":"low","summary":"auto"}}"#,
             #"{"model":"m","input":[{"type":"reasoning","id":"rs_1"}]}"#,

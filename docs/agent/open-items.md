@@ -698,9 +698,16 @@ the area guide, with its gate. Per-item evidence is in `CHANGELOG.md` (grep the 
   quote above is now a served turn — probe 63 live **37 passed / 0 failed**, stream arms included (contiguous
   `sequence_number`, opened=closed per item, deltas concatenate to the terminal, terminal carries items/usage/`call_id`).
   What this row still holds open, each by name and with a probe arm that would go red if it lied: the stored/background
-  family (`store`, `previous_response_id`, `/responses/{id}`, `background` — refused, and §7's 404 is the tripwire), and
-  the **end-to-end codex measurement**: the 11-28 experiment has not been re-run against the built face, so "codex can
-  now reach us" is inference from the contract, not a measured green until someone drives `codex-cli` once on this host.
+  family (`store`, `previous_response_id`, `/responses/{id}`, `background` — refused, and §7's 404 is the tripwire).
+  The **end-to-end codex measurement: closed 12-03, measured green.** `codex-cli 0.162.1` drove the live face
+  (probe 64 §3): 2 engine-served `[responses]` turns, exit 0, no storm. Getting there cost a wire round the same day
+  — codex always sends `include:["reasoning.encrypted_content"]` (`client.rs:1343`), `namespace`/`custom`/`web_search`
+  tools, and replays `function_call` → reasoning/message items → `function_call_output` (bodies captured through a
+  logging proxy); every shape met a named refusal before, and codex exits on any 400 instead of adapting (measured
+  three rounds). They are now accepted as honest absences (the response carries only `usage` + `output`; only
+  caller-declared `function` tools reach the engine's toolset) and the interleaved replay lands paired through
+  `ResponsesWire.normalizeToolAdjacency`, leaving the shared `ToolHistory` adjacency contract the chat and Anthropic
+  faces walk untouched. §4's full round-trip stays reported, not hard (checkpoint task success at k=1 is model quality).
 
 - **`/v1/embeddings` had no probe seat; its declared fields have one now** (Handlers/, Engine/),
   measured 11-05 against the cached canonical embedder with real weights, on a live server. What is sound:

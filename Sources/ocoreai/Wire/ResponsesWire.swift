@@ -100,13 +100,11 @@ enum ResponsesWire {
                 "a named prompt template would rewrite the conversation this server assembles, steers into, and keys its prompt cache on",
                 "Send the text you want in `instructions` and `input`.")
         }
-        if let include = request.include, !include.isEmpty {
-            let named = include.joined(separator: ", ")
-            return refuse(
-                "include",
-                "the extra fields it names (\(named)) have no measured source on this face",
-                "Omit `include`; `usage` and `output` are always present.")
-        }
+        // `include` is accepted and never honored: the response carries only `usage` and
+        // `output`, so an ignored value claims nothing (spec openapi.yaml:4950 keeps the field
+        // optional; vllm branches on it, never refuses — context.py:394). Refusing it was
+        // measured 12-03 to block every codex turn: codex-cli 0.162.1 always sends
+        // `reasoning.encrypted_content` (client.rs:1343).
         if let format = request.text?.format,
             !["text", "json_object", "json_schema"].contains(format.type)
         {
@@ -122,13 +120,12 @@ enum ResponsesWire {
                 "Omit `reasoning.generate_summary` and read the reasoning text from the stream, or pass `reasoning.effort` alone."
             )
         }
-        if let tool = request.tools?.first(where: { $0.kind != "function" }) {
-            return refuse(
-                "tools[].type",
-                "`\(tool.kind)` is executed by the provider, and this build executes only the tools a caller declares as `function` and then runs itself",
-                "Declare a `function` tool with `name` and `parameters` and execute it client-side, sending the result back as a `function_call_output` item."
-            )
-        }
+        // `tools[].type` is never refused. Every shape codex-cli 0.162.1 sends (`function`,
+        // `namespace`, `custom`, `web_search`) arrives on EVERY turn, and codex exits on any 400
+        // instead of adapting (measured 12-03, three refusal rounds): a named refusal here would
+        // block the whole face. Accepted shapes other than `function` are honest absences — the
+        // engine's toolset stays the caller-declared `function` tools (mapped above), and the
+        // response emits no call items for the rest, so nothing claims a provider execution.
         return request.input.firstItemRefusal().map { refuse($0.0, $0.1, $0.2) }
     }
 
@@ -152,7 +149,33 @@ enum ResponsesWire {
                 if let mapped = message(for: item) { messages.append(mapped) }
             }
         }
-        return messages
+        return normalizeToolAdjacency(messages)
+    }
+
+    /// Canonical Responses replay may interleave a call with `reasoning` and `message` items
+    /// before its result arrives (measured 12-03: codex-cli 0.162.1 put the output three items
+    /// after its `function_call`). The chat contract this engine renders needs every result
+    /// directly behind the run that opened it (`ToolHistory`), so each result message moves to
+    /// the end of its call's run. Every item's content stays; only the result's position moves.
+    private static func normalizeToolAdjacency(_ messages: [Message]) -> [Message] {
+        var placed: [Message] = []
+        for message in messages {
+            guard message.role == "tool", let callId = message.toolCallID,
+                let opened = placed.lastIndex(where: { message in
+                    message.role == "assistant"
+                        && (message.toolCalls ?? []).contains { $0.id == callId }
+                })
+            else {
+                placed.append(message)
+                continue
+            }
+            var insertAt = opened + 1
+            while insertAt < placed.count, placed[insertAt].role == "tool" {
+                insertAt += 1
+            }
+            placed.insert(message, at: insertAt)
+        }
+        return placed
     }
 
     /// One input item, or nil when the item carries nothing this engine can act on.
@@ -230,7 +253,10 @@ enum ResponsesWire {
             // turn, which is what the contract's default is anyway.
             sessionID: request.metadata?["session_id"],
             system: request.instructions,
-            tools: request.tools?.map(toolDef),
+            // Only `function` tools reach the engine's toolset; `namespace` and `custom` are
+            // accepted at the gate but never offered here (offering them would let the model
+            // emit a call this face cannot deliver back in the shape codex parses).
+            tools: request.tools?.filter { $0.kind == "function" }.map(toolDef),
             toolChoice: toolChoice(from: request),
             parallelToolCalls: true,
             reasoning: reasoningPreference(from: request.reasoning),
