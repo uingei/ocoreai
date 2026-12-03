@@ -5,9 +5,9 @@ where a number is unmeasured it says so, and where a fix is blocked by the host 
 which. A resolution goes to `docs/agent/closed-items-log.md`; a decision becomes a rule in `AGENTS.md` or
 the area guide, with its gate. Per-item evidence is in `CHANGELOG.md` (grep the symbol).
 
-- **Sources carries 1 213 CJK comment lines; the reference trees carry zero** (convergence queue, named
-  12-03). Measured: `grep -rnP '^\s*//.*[\x{4e00}-\x{9fff}]' Sources --include='*.swift' | wc -l` = 1 213,
-  re-run 12-03 in the ModelStore round. (CJK inside string literals is product copy and stays; this row
+- **Sources carries 1 150 CJK comment lines; the reference trees carry zero** (convergence queue, named
+  12-03). Measured: `grep -rnP '^\s*//.*[\x{4e00}-\x{9fff}]' Sources --include='*.swift' | wc -l` = 1 150,
+  re-run 12-03 in the ClockTools round. (CJK inside string literals is product copy and stays; this row
   counts **comment lines** only.) Both
   reference trees (mlx-swift-lm @`f6b6bfe3f`, coreai-models) are 100 % English-commented (read 12-03).
   The tree's convention is English for code; no gate reads comment language, so this is invisible to
