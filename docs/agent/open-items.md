@@ -707,7 +707,17 @@ the area guide, with its gate. Per-item evidence is in `CHANGELOG.md` (grep the 
   three rounds). They are now accepted as honest absences (the response carries only `usage` + `output`; only
   caller-declared `function` tools reach the engine's toolset) and the interleaved replay lands paired through
   `ResponsesWire.normalizeToolAdjacency`, leaving the shared `ToolHistory` adjacency contract the chat and Anthropic
-  faces walk untouched. §4's full round-trip stays reported, not hard (checkpoint task success at k=1 is model quality).
+  faces walk untouched. §4's full round-trip stays reported, not hard (checkpoint task success at k=1 is model quality);
+  it did go green once on the reported arm the same day (SCRATCH/answer.txt held the exact token).
+  **New owner call this row gained 12-03 (a promise fork, measured harm):** the compat faces assemble through the same
+  seam the serve agent uses, so the caller's prompt also carries *our* workspace context and agent instructions. The kept
+  codex transcript (probe 64 scratch, `codex.err:55/67/71`) quotes the model reading our README's probe lines, deciding
+  "the task seems to be about running probes", and reporting `I just ran run.sh` — the harness's own task was displaced,
+  and one earlier run wrote `answer.txt` into the battery's cwd because the injected context named that path (measured:
+  §4 read `got=none` while the exact token existed there). vllm/sglang/ollama serve only what the caller sends; a stranger
+  dialing our engine face today receives our repo context. Owner call: keep serve = agent-on-the-wire for all faces, or
+  make the compat engine faces pure (caller sends everything, injection only on an explicit opt-in). Until adjudicated
+  this stays measured-but-open; no gate was added.
 
 - **`/v1/embeddings` had no probe seat; its declared fields have one now** (Handlers/, Engine/),
   measured 11-05 against the cached canonical embedder with real weights, on a live server. What is sound:
