@@ -1,16 +1,15 @@
 // Copyright © 2026 uingei@163.com.
 // Licensed under MIT.
-/// MCP Stdio Client。通过 stdio 管道连接外部 MCP server 子进程。
-///
-/// 生命周期的每一步都经过 actor mailbox，确保并发安全。
-/// 子进程通过 Foundation.Process + Pipe 管理，
-/// 读写侧与 ``MCPStdioTransport`` 管道模式对接。
+/// MCP stdio client: connects an external MCP server subprocess over stdio pipes.
+/// Every lifecycle step goes through the actor mailbox. The subprocess is managed by
+/// Foundation.Process + Pipe, and the read/write sides pair with ``MCPStdioTransport``
+/// in pipe mode.
 ///
 /// Note: MCP stdio subprocess is macOS-only (Process unavailable on iOS).
 import Foundation
 import Logging
 
-/// 外部 MCP server 的连接状态
+/// Connection status of an external MCP server.
 enum MCPClientConnectionStatus: String, Codable {
     case disconnected
     case connecting
@@ -18,64 +17,65 @@ enum MCPClientConnectionStatus: String, Codable {
     case error
 }
 
-/// 外部 MCP server 客户端：启动子进程、发送/接收 JSON-RPC。
+/// External MCP server client: spawns the subprocess, sends and receives JSON-RPC.
 actor MCPStdioClient {
-    /// 端点配置
     let endpoint: MCPEndpoint
-    /// 当前连接状态
     private(set) var status: MCPClientConnectionStatus = .disconnected
-    /// 端点支持的最高 MCP spec 版本（initialize 时声明，server 选不晚于此的版本）。
+    /// The highest MCP spec version this endpoint supports (declared at initialize; the
+    /// server picks a version no later than this one).
     ///
-    /// **2025-06-18** 为本 client 的消费能力边界：
-    /// - form-mode elicitation（`elicitation/create`）于该版本引入（spec 原文
-    ///   "newly introduced in this version"；codex legacy 基线同为 V_2025_06_18）；
-    /// - URL-mode elicitation（2025-11-25+）/ message limits（2026-07-28）
-    ///   为后续版本新增面，本 client 未消费，故不声明该两版本。
+    /// **2025-06-18** is this client's consumption boundary:
+    /// - form-mode elicitation (`elicitation/create`) was introduced in that version
+    ///   (spec text: "newly introduced in this version"; codex's legacy baseline is the
+    ///   same V_2025_06_18);
+    /// - URL-mode elicitation (2025-11-25+) and message limits (2026-07-28) are later
+    ///   surfaces this client does not consume, so neither version is declared.
     static let supportedProtocolVersion = "2025-06-18"
-    /// initialize 协商结果：server 回选定的 protocolVersion（`nil` = 响应格式异常）。
+    /// The initialize negotiation result: the server returns the chosen protocolVersion
+    /// (`nil` = malformed response).
     private(set) var negotiatedProtocolVersion: String?
     #if os(macOS)
-    /// 子进程句柄
     private var process: Process?
     #else
     /// iOS: no Process support. Connection always fails
     private var processHandle: Int?
     #endif
-    /// 传输层（管道模式）
     private let transport: MCPStdioTransport
-    /// 日志
     private let log: Logger
-    /// 最后错误
     private var lastError: String?
-    /// jsonrpc 请求 id 计数器
     private var nextID: Int = 0
-    /// 手动 disconnect 标记：true 时 request() 不自动重连，保持断开。
-    /// 子进程意外退出时此值为 false → request() 自动重连（对齐 codex reconnect_failed_startup）。
+    /// Manual-disconnect flag: when true, request() keeps the connection disconnected
+    /// instead of auto-reconnecting. An unexpected child exit leaves it false, so
+    /// request() reconnects (matching codex reconnect_failed_startup).
     private var manualDisconnect: Bool = false
-    /// 成功重连次数（精确值断言）：reconnectOrFail() 成功时 +=1，
-    /// connect()（首次/手动重连）成功时重置 0；失败不计入。
+    /// Successful reconnects (exact-value assertion): reconnectOrFail() adds 1 on success,
+    /// connect() (first or manual reconnect) resets 0; failures do not count.
     private(set) var reconnectionAttempts: Int = 0
-    /// 子进程最近一次退出信号号（SIGTERM=15 等）；正常退出时为退出码本身。精确值测试锚点。
+    /// The child's last exit signal (SIGTERM = 15 etc.); on a normal exit, the exit code
+    /// itself. Exact-value test anchor.
     private(set) var childExitStatus: Int32?
-    /// 入站请求（server→client）应答：返回要写回的响应行，`nil` = 不应答
-    /// （notification / 无法应答）。接入后 `waitForResponse` 把带 method 的行
-    /// 全部先路由至此。无此路由层时，elicit 行会被误当
-    /// tools/call 响应消费（elicitation server 挂死 / 调用返回错乱垃圾）。
+    /// Answers inbound requests (server→client): returns the response line to write back,
+    /// `nil` = do not answer (notification or unanswerable). Once wired, `waitForResponse`
+    /// routes every method-bearing line here first. Without this routing layer an elicit
+    /// line is consumed as a tools/call response (elicitation servers hang; calls return
+    /// scrambled junk).
     private let incomingRequestHandler: (@Sendable (String) async -> String?)?
-    /// 已应答的入站请求计数（按 method）。精确值测试断言面（elicit→1、ping→1）。
+    /// Count of answered inbound requests, by method. Exact-value test surface
+    /// (elicit→1, ping→1).
     private(set) var inboundResponses: [String: Int] = [:]
 
-    /// 本次连接生效的两条预算，构造时一次定稿（来源 = endpoint 覆盖 → bridge config →
-    /// ``MCPTimeouts`` 硬默认）。这是本仓唯一决定"外部 server 能等多久"的地方。旧写法把
-    /// `15` 抄在两处，且 config 里那个 knob 无人读取。
+    /// The two budgets in force for this connection, fixed once at construction
+    /// (endpoint override → bridge config → ``MCPTimeouts`` hard defaults). This is the
+    /// one place that decides how long an external server may wait.
     private let budgets: MCPRPCBudgets
 
-    /// 子进程 stderr 的有界尾部（诊断证据的存放处）。写侧是 ``startStderrDrain`` 起的
-    /// drain 线程，读侧是本 actor：同一个对象，所以"报出去的死因"和"收到的死因"
-    /// 不可能分叉（AGENTS.md：一个决定一个家）。
+    /// The bounded stderr tail of the child (where diagnosis evidence lives). The writer
+    /// is the drain thread ``startStderrDrain`` starts, the reader is this actor: one
+    /// object, so the reported cause and the received cause cannot fork (one decision,
+    /// one home).
     private let stderrTail = MCPStderrTail()
 
-    // MARK: - 初始化
+    // MARK: - Initialization
 
     init(
         endpoint: MCPEndpoint,
@@ -96,10 +96,10 @@ actor MCPStdioClient {
             configTool: configToolTimeout)
     }
 
-    // MARK: - 连接管理
+    // MARK: - Connection management
 
-    /// 连接到外部 MCP server（启动子进程）。
-    /// - Throws: 启动失败或初始化超时。
+    /// Connects to the external MCP server (spawns the subprocess).
+    /// - Throws: launch failure or initialize timeout.
     func connect() async throws {
         #if os(iOS)
         throw MCPClientError.platformNotSupported
@@ -110,36 +110,35 @@ actor MCPStdioClient {
             log.warning("Already connected to '\(endpoint.name)'")
             return
         }
-        // 手动重连 / 首次连接：清除 disconnect 标记 + 重置重连计数后统一走 attemptConnection。
+        // Manual reconnect or first connect: clear the disconnect flag, reset the counter,
+        // then take the one path through attemptConnection.
         manualDisconnect = false
         reconnectionAttempts = 0
         try await attemptConnection()
         #endif
     }
 
-    /// 断开连接（终止子进程）。\
+    /// Disconnects (terminates the subprocess).
     func disconnect() async {
         log.info("Disconnecting from '\(endpoint.name)'")
         manualDisconnect = true
         await cleanup()
     }
 
-    // MARK: - JSON-RPC 交互
+    // MARK: - JSON-RPC exchange
 
-    /// 发送 JSON-RPC 请求并等待响应（带状态/断连守卫）。\
-    /// - Parameters:
-    ///   - method: JSON-RPC 方法名\
-    ///   - params: 请求参数字典\
-    /// - Returns: 响应 JSON 字符串。\
-    /// - Throws: 协议错误或超时。\
+    /// Sends a JSON-RPC request and waits for the response (status/disconnect guards).
+    /// - Returns: the response JSON string.
+    /// - Throws: a protocol error or a timeout.
     func request(
         _ method: String, params: [String: Any]?, phase: MCPRPCPhase = .tool
     ) async throws -> String {
-        // 断连/错误状态 → 直接抛错（不重试。对齐 codex: reconnect_failed_startup 后保持断开）
+        // Disconnected or errored: throw straight away, no retry (codex stays disconnected
+        // after reconnect_failed_startup).
         if status != .connected {
             throw MCPClientError.notConnected(endpoint.name, stderr: stderrTail.snapshot())
         }
-        // 子进程意外退出检测（status==.connected 但 process 已死）→ 自动重连
+        // Unexpected child exit (status==.connected but the process is dead): auto-reconnect.
         #if os(macOS)
         if let process = process, !process.isRunning {
             try await reconnectOrFail()
@@ -151,8 +150,8 @@ actor MCPStdioClient {
             id: id, method: method, params: params, timeout: timeout(for: phase))
     }
 
-    /// 一次请求用哪条预算：握手/发现走 startup，工具调用走 tool。
-    /// 判据写在类型上，调用点就不必各自记一个数（AGENTS.md：一个决定一个家）。
+    /// Which budget a request uses: handshake/discovery takes startup, tool calls take
+    /// tool. The rule lives on the type, so call sites never carry a number.
     private func timeout(for phase: MCPRPCPhase) -> TimeInterval {
         switch phase {
         case .startup: budgets.startupSeconds
@@ -160,7 +159,7 @@ actor MCPStdioClient {
         }
     }
 
-    /// 不走状态守卫的原始 RPC（内部握手 initialize 用。此时 status 尚未 .connected）。
+    /// Raw RPC without the status guard (the internal initialize handshake; status is not yet .connected there).
     private func sendRPC(
         id: Int, method: String, params: [String: Any]?, timeout: TimeInterval
     ) async throws -> String {
@@ -179,7 +178,7 @@ actor MCPStdioClient {
         }
     }
 
-    /// 超时包装器：并发执行操作与定时器，取先完成者。
+    /// Timeout wrapper: run the operation and the timer side by side, take the first finisher.
     private func withTimeout(
         seconds: Double, operation: @Sendable @escaping () async throws -> String
     ) async throws -> String {
@@ -209,34 +208,35 @@ actor MCPStdioClient {
         }
     }
 
-    /// 列出外部 server 提供的工具。
+    /// Lists the tools the external server offers.
     func listTools() async throws -> [[String: Any]] {
         let response = try await request("tools/list", params: [:], phase: .startup)
         return parseToolsListResponse(response)
     }
 
-    /// 列出外部 server 提供的工具（返回原始 JSON 字符串，Sendable-safe）。
+    /// Lists the tools the external server offers as raw JSON (Sendable-safe).
     func listToolsRaw() async throws -> String {
         try await request("tools/list", params: [:], phase: .startup)
     }
 
-    /// 调用外部 server 上的工具。\
-    /// - Returns: 工具执行结果内容数组。
+    /// Calls a tool on the external server.
+    /// - Returns: the content array of the tool result.
     func callTool(_ name: String, arguments: [String: Any]) async throws -> [[String: String]] {
         let params: [String: Any] = ["name": name, "arguments": arguments]
         let response = try await request("tools/call", params: params)
         return parseToolCallResponse(response)
     }
 
-    // MARK: - 状态查询
+    // MARK: - Status
 
-    /// 生效预算的跨 actor 出口：actor 的存储属性不可被外部直接引用，把出口收敛成一个
-    /// 方法，判据与读数就还是同一个家（测试与 bridge 日志都从这里读）。
+    /// The cross-actor exit for the budgets in force. An actor's stored property cannot
+    /// be referenced from outside, so the exit collapses into one method and the rule and
+    /// the reading stay one home (tests and the bridge log both read here).
     func budget() -> MCPRPCBudgets { budgets }
 
-    // MARK: - 内部方法
+    // MARK: - Internals
 
-    /// 启动子进程。
+    /// Launches the subprocess.
     #if os(macOS)
     private func launchProcess(
         stdin: Pipe,
@@ -249,12 +249,12 @@ actor MCPStdioClient {
 
         proc.standardInput = stdin
         proc.standardOutput = stdout
-        // stderr 交给 drain 线程收进有界尾部。旧写法 `= nil` 让 Foundation 把子进程
-        // stderr 接到 /dev/null：启动即崩的 server 只剩一句 "exited with status N"，
-        // 而那几行 stderr 正是死因（ModuleNotFoundError / MODULE_NOT_FOUND / bind 冲突）。
+        // stderr goes to the drain thread into the bounded tail. Setting `nil` would wire
+        // the child's stderr to /dev/null: a server that crashes at startup would leave only
+        // "exited with status N", while those stderr lines are the cause (bind conflicts).
         proc.standardError = stderr
 
-        // 子进程退出 → 精确值捕获 termination status（重连检测锚点）
+        // Child exit: capture the termination status as an exact value (reconnect detection anchor).
         proc.terminationHandler = { [weak self] proc in
             self?.onChildExit(proc)
         }
@@ -268,7 +268,7 @@ actor MCPStdioClient {
     }
     #endif
 
-    /// 发送 MCP initialize 请求。
+    /// Sends the MCP initialize request.
     private func sendInitialize() async throws {
         let resp = try await sendRPC(
             id: 0, method: "initialize",
@@ -289,15 +289,15 @@ actor MCPStdioClient {
                 ],
             ],
             timeout: budgets.startupSeconds)
-        // 消费协商结果：server 回选定的 protocolVersion（旧实现直接丢弃）。
+        // Consume the negotiation: the server returns the chosen protocolVersion.
         self.negotiatedProtocolVersion =
             Self.parsedProtocolVersion(from: resp)
-        // 发送 initialized notification（忽略响应）
+        // Send the initialized notification (its response is ignored).
         let notifJSON = try serializeJSON(["jsonrpc": "2.0", "method": "notifications/initialized"])
         _ = await transport.writeDirect(notifJSON)
     }
 
-    /// 从 initialize 响应里提取 negotiated `protocolVersion`（`{"result":{"protocolVersion":...}}`）。
+    /// Extracts the negotiated `protocolVersion` from an initialize response (`{"result":{"protocolVersion":...}}`).
     static func parsedProtocolVersion(from responseJSON: String) -> String? {
         guard
             let data = responseJSON.data(using: .utf8),
@@ -307,26 +307,30 @@ actor MCPStdioClient {
         return result["protocolVersion"] as? String
     }
 
-    /// 等待从管道读取一行 JSON-RPC **响应**（入站请求先应答并丢弃，继续等）。
+    /// Waits for one JSON-RPC **response** line from the pipe (inbound requests are
+    /// answered and consumed first, then the wait continues).
     ///
-    /// 每次循环迭代都检测：
-    /// - `Task.isCancelled`：外层 withTimeout 的 cancelAll() 生效 → 立即退出，不空转。
-    /// - 死进程：子进程已退出 → 管道已 EOF，读回 nil 无意义，直接判错交上层重连。
-    /// - **入站请求**（带 method）：路由给 `incomingRequestHandler` 应答后继续等。
-    ///   MCP stdio 是双向通道，elicitation server 会在 tools/call 响应之前
-    ///   发 `elicit`/`ping` 请求（codex `555b82afa9` user-verification）。
-    ///   旧缺陷：无应答面 → 这些行要么被误当响应返回（调用结果错乱），
-    ///   要么 server 永久等待（挂死）。
+    /// Every loop iteration checks:
+    /// - `Task.isCancelled`: the outer withTimeout's cancelAll() took effect, so exit
+    ///   immediately, never spin.
+    /// - Dead process: the child exited, the pipe is EOF, a nil read means nothing, and the
+    ///   error goes up for the reconnect path.
+    /// - **Inbound request** (method-bearing): route to `incomingRequestHandler`, answer
+    ///   it, keep waiting. MCP stdio is bidirectional, and an elicitation server sends
+    ///   `elicit`/`ping` before the tools/call answer (codex `555b82afa9`
+    ///   user-verification). Without an answer surface these lines are either returned as
+    ///   the response (scrambled call results) or the server waits forever.
     private func waitForResponse(timeout: TimeInterval) async throws -> String {
-        // 这里**不再**自带一条死线：死线唯一的主人是调用方 sendRPC 的 withTimeout
-        // （第二个家会让 config 无论填什么都白填）。循环能收口靠两点：
-        // `transport.readLine()` 单次有界等待 ≤50ms（MCPStdioTransport.readLine 契约），
-        // 且每轮开头查 Task.isCancelled。外层 cancelAll 生效即退出。
+        // No deadline of its own here: the caller's withTimeout in sendRPC is the only
+        // owner (a second home would make whatever the config declares pointless). The loop
+        // converges on two facts: `transport.readLine()` waits at most 50 ms per call
+        // (MCPStdioTransport.readLine contract), and each round opens with Task.isCancelled.
+        // cancelAll from outside ends it.
         while true {
             if Task.isCancelled {
                 throw MCPClientError.timeout(endpoint.name, timeout, stderr: stderrTail.snapshot())
             }
-            // 死进程守卫：子进程已退出 → 管道已 EOF，读取会永久阻塞。
+            // Dead-process guard: the child exited, the pipe is EOF, a read would block forever.
             #if os(macOS)
             if let proc = process, !proc.isRunning {
                 throw MCPClientError.childExited(
@@ -337,7 +341,7 @@ actor MCPStdioClient {
                 try await Task.sleep(for: .milliseconds(100))
                 continue
             }
-            // 入站请求（server→client，带 method）：应答并丢弃，不返回给调用方。
+            // Inbound request (server→client, method-bearing): answer it, never return it to the caller.
             if let data = line.data(using: .utf8),
                 let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                 let method = obj["method"] as? String
@@ -353,7 +357,6 @@ actor MCPStdioClient {
                 }
                 continue
             }
-            // 检查是否是 JSON-RPC 错误响应
             if let data = line.data(using: .utf8),
                 let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                 let error = obj["error"] as? [String: Any]
@@ -365,7 +368,7 @@ actor MCPStdioClient {
         }
     }
 
-    /// 清理子进程与传输层。
+    /// Cleans up the subprocess and the transport.
     private func cleanup() async {
         cleanupProcess()
         await transport.close()  // Actor close() handles pipe cleanup internally
@@ -377,19 +380,19 @@ actor MCPStdioClient {
         #endif
     }
 
-    // MARK: - 子进程生命周期（重连检测 + 自动恢复）
+    // MARK: - Child lifecycle (reconnect detection + auto recovery)
 
-    /// termination handler：子进程退出时调用（由 Process 在内部线程调度，
-    /// 通过 Task 跳回 actor 隔离域）。
-    /// - 手动 disconnect 后：仅记录状态，不触发重连。
-    /// - 意外退出：status 保持 `.connected`（等待下次 request() 检测 + 重连），
-    ///   捕获 termination status 供精确值测试。
-    /// Process iOS 不可用 → 调用方 launchProcess 亦 os(macOS)，此处同门控。
+    /// Termination handler, called when the child exits (Process schedules it on an
+    /// internal thread; a Task jumps back into the actor's isolation).
+    /// - After a manual disconnect: record only, never reconnect.
+    /// - Unexpected exit: status stays `.connected` (the next request() detects and
+    ///   reconnects); the termination status is captured for exact-value tests.
+    /// Process is unavailable on iOS, and the caller launchProcess is os(macOS), so the same gate holds here.
     #if os(macOS)
     nonisolated private func onChildExit(_ proc: Process) {
         let code: Int32 = proc.terminationStatus
         let signal: Int32 = proc.terminationReason == .uncaughtSignal ? proc.terminationStatus : 0
-        // 跳回 actor 域更新状态
+        // Jump back into the actor domain to update state.
         Task {
             await self.applyChildExit(status: code, signal: signal)
         }
@@ -398,20 +401,22 @@ actor MCPStdioClient {
 
     private func applyChildExit(status: Int32, signal: Int32) {
         self.childExitStatus = signal != 0 ? signal : status
-        // status 不变（.connected → 下次 request() 检测 process.isRunning==false）
-        // reconnectionAttempts 不在此处递增。由 reconnectOrFail() 每次尝试递增、
-        // attemptConnection() 成功后重置，防止意外退出路径误计。
+        // status stays .connected (the next request() sees process.isRunning==false).
+        // reconnectionAttempts is NOT incremented here: reconnectOrFail() adds per attempt
+        // and attemptConnection() resets on success, so an unexpected exit never miscounts.
     }
 
-    /// 起一条 drain 收 stderr：写进 ``MCPStderrTail``，并逐行落日志（codex
-    /// `executor_process_transport.rs:465-487` 两件事都做。日志是给现场的，尾部是给
-    /// 这一次调用方的拒绝文案的）。
+    /// Starts one drain for stderr: writes into ``MCPStderrTail`` and logs line by line
+    /// (codex `executor_process_transport.rs:465-487` does both). The log is for the field;
+    /// the tail is for this caller's refusal text.
     ///
-    /// 用阻塞 `read(2)` 而不是 `FileHandle.read(upToCount:)`：后者在本机 macOS 27 beta 上
-    /// 实测 13–23s/行（``MCPStdioTransport`` 头部记着同一条实测，stdout 侧早已改原始 fd）。
-    /// 线程生命周期由管道决定：孩子退出 ⇒ 写端关闭 ⇒ `read` 回 0 ⇒ 线程自己收口；闭包
-    /// **强持有** `Pipe`，所以线程在读的时候 fd 不可能被 Foundation 的 deinit 提前关掉。
-    /// 不做手动 `close`：`Pipe` 释放时关 fd，手动再关一次会误伤已复用的 fd 号。
+    /// Blocking `read(2)`, not `FileHandle.read(upToCount:)`: the latter measured 13–23 s per
+    /// line on this host's macOS 27 beta (the same measurement sits in the
+    /// ``MCPStdioTransport`` header; stdout already moved to the raw fd). The pipe decides
+    /// the thread's lifetime: the child exits ⇒ the write end closes ⇒ `read` returns 0 ⇒
+    /// the thread ends itself. The closure **strongly holds** the `Pipe`, so the fd cannot be
+    /// closed early by Foundation's deinit while the thread reads. No manual `close`: `Pipe`
+    /// closes the fd on release, and closing twice would hit a reused fd number.
     private func startStderrDrain(_ pipe: Pipe) {
         let tail = stderrTail
         let log = self.log
@@ -437,7 +442,7 @@ actor MCPStdioClient {
                     continue
                 }
                 if n < 0, errno == EINTR { continue }
-                break  // n == 0：EOF（孩子退出/关掉 stderr）；其余错误同样按结束处理
+                break  // n == 0: EOF (the child exited or closed stderr); other errors end it too
             }
             if let last = tail.finish() {
                 log.info("MCP server stderr (\(program)): \(last)")
@@ -445,14 +450,16 @@ actor MCPStdioClient {
         }
     }
 
-    /// 取证据。已有证据、或管道已 EOF（确实没写过）→ 立刻返回，不白等；只有"孩子刚死、
-    /// 最后几行可能还压在管道里"这一种情况会轮询，上限 40×25ms=1s（读侧要到 EOF 才收
-    /// 剩下字节；探针量的是秒级，这点窗口不改变任何预算）。
+    /// Takes the evidence. Already-held evidence, or a pipe at EOF (nothing was ever
+    /// written), returns at once; only "the child just died and the last lines may sit in
+    /// the pipe" polls, capped at 40×25 ms = 1 s (the reader needs EOF to collect the rest;
+    /// probes measure in seconds, so this window changes no budget).
     ///
-    /// 刻意写成**次数**而不是 `ContinuousClock.now + …`：本文件的门
-    /// （`MCPTimeoutDeliveryTests.scanFloors`）规定"响应等待只能有一条死线，且归调用方"。
-    /// 这不是响应等待而是一次有界收尾轮询。写成次数既不去撞那条规则，也不会哪天被读成
-    /// 第二个预算家（同一个文件里出现第二条绝对死线，正是那个 gate 存在的理由）。
+    /// Deliberately a **count**, not `ContinuousClock.now + …`: this file's gate
+    /// (`MCPTimeoutDeliveryTests.scanFloors`) rules that a response wait carries exactly one
+    /// deadline and it belongs to the caller. This is a bounded clean-up poll, not a response
+    /// wait. A count neither brushes that rule nor can ever read as a second budget home
+    /// (a second absolute deadline in this same file is precisely why that gate exists).
     private func stderrEvidence() async -> String? {
         if let early = stderrTail.snapshot() { return early }
         if stderrTail.isEnded() { return nil }
@@ -469,9 +476,9 @@ actor MCPStdioClient {
         return stderrTail.snapshot()
     }
 
-    /// 从意外退出状态恢复连接。
-    /// 成功 → `.connected`；失败 → `.error`（后续 request() 直接抛错，不重试,
-    /// 对齐 codex rmcp_client reconnect_failed_startup 语义）。
+    /// Recovers the connection after an unexpected exit.
+    /// Success → `.connected`; failure → `.error` (later request() throws straight away,
+    /// no retry, matching codex rmcp_client reconnect_failed_startup).
     private func connectViaPipeline() async throws {
         #if os(macOS)
         try await attemptConnection()
@@ -480,8 +487,8 @@ actor MCPStdioClient {
         #endif
     }
 
-    /// 执行一次完整的连接尝试（启动子进程 + initialize）。
-    /// 成功 → `.connected` + 重置 reconnectionAttempts；失败 → `.error`。
+    /// Runs one full connection attempt (spawn the subprocess + initialize).
+    /// Success → `.connected` and reconnectionAttempts resets; failure → `.error`.
     private func attemptConnection() async throws {
         #if os(macOS)
         guard process == nil else {
@@ -494,7 +501,7 @@ actor MCPStdioClient {
             let stdinPipe = Pipe()
             let stdoutPipe = Pipe()
             let stderrPipe = Pipe()
-            // 新一个孩子 = 新账：上一轮的死因不得混进这一轮的诊断。
+            // A new child is a new account: the previous round's cause of death must not leak into this round's diagnosis.
             stderrTail.reset()
             let proc = try launchProcess(stdin: stdinPipe, stdout: stdoutPipe, stderr: stderrPipe)
             process = proc
@@ -506,8 +513,8 @@ actor MCPStdioClient {
         } catch {
             process = nil
             status = .error
-            // 类型与证据都要留：旧写法把 .childExited / .timeout 一律压成 .protocolError，
-            // 上层从此分不出"崩了"与"没答"，而死因也被丢在 /dev/null 里。
+            // Keep both the type and the evidence: folding .childExited / .timeout into
+            // .protocolError would leave the caller unable to tell "crashed" from "no answer".
             let enriched: MCPClientError
             if let mcp = error as? MCPClientError {
                 enriched = mcp.withStderr(await stderrEvidence())
@@ -526,10 +533,10 @@ actor MCPStdioClient {
 
     func reconnectOrFail() async throws {
         #if os(macOS)
-        // 子进程已退出。cleanup 后重连
+        // The child has exited: clean up, then reconnect.
         if let proc = process {
-            _ = proc.terminationStatus  // 确保 terminationStatus 已同步
-            // 若子进程还在（极端竞态）→ SIGKILL 确保不再卡管道
+            _ = proc.terminationStatus  // make sure terminationStatus has synced
+            // Still running (extreme race): interrupt so it cannot wedge the pipe.
             if proc.isRunning { proc.interrupt() }
             process = nil
             await transport.close()
@@ -537,10 +544,10 @@ actor MCPStdioClient {
         status = .disconnected
         do {
             try await connectViaPipeline()
-            reconnectionAttempts += 1  // 仅成功重连计数
+            reconnectionAttempts += 1  // only successful reconnects count
         } catch {
             status = .error
-            // 重连失败也要带证据：新孩子的 stderr 就是"为什么叫不醒"的答案。
+            // A failed reconnect still carries evidence: the new child's stderr answers why it will not wake.
             throw MCPClientError.notConnected(endpoint.name, stderr: await stderrEvidence())
         }
         #else
@@ -548,17 +555,17 @@ actor MCPStdioClient {
         #endif
     }
 
-    // MARK: - Test hooks（精确值测试驱动重连路径，模拟子进程意外崩溃）
+    // MARK: - Test hooks (exact-value tests drive the reconnect path with a simulated child crash)
 
-    /// 终止子进程（模拟意外崩溃），不触发 cleanup。保留 process 句柄 +
-    /// status==.connected，使下次 request() 能命中检测路径并自动重连。
+    /// Terminates the child (simulating a crash) without triggering cleanup. The process
+    /// handle and status==.connected stay, so the next request() hits the detection path and auto-reconnects.
     func testTerminateChild() {
         #if os(macOS)
         process?.terminate()
         #endif
     }
 
-    /// 子进程是否仍在运行（测试轮询锚点）。
+    /// Whether the child is still running (test polling anchor).
     func testChildRunning() -> Bool {
         #if os(macOS)
         return process?.isRunning ?? false
@@ -567,7 +574,7 @@ actor MCPStdioClient {
         #endif
     }
 
-    /// 子进程 PID（测试断言新旧进程不同）。
+    /// Child PID (tests assert the new process differs from the old one).
     func testChildPID() -> Int32 {
         #if os(macOS)
         return process?.processIdentifier ?? -1
@@ -576,16 +583,16 @@ actor MCPStdioClient {
         #endif
     }
 
-    /// 最后一次错误描述（测试断言精确值）。
+    /// Last error description (tests assert the exact value).
     func testLastError() -> String? { lastError }
 
-    /// 入站请求应答计数（按 method）。精确值测试断言面（elicit→1、ping→1）。
+    /// Inbound-response counts by method. Exact-value test surface (elicit→1, ping→1).
     func testInboundResponses() -> [String: Int] { inboundResponses }
 
-    /// 子进程 stderr 尾部快照（测试断言面：证据是否真被收下、是否被截断）。
+    /// Snapshot of the child's stderr tail (test surface: was the evidence really taken, was it truncated).
     func testStderrTail() -> String? { stderrTail.snapshot() }
 
-    /// 安全终止子进程。
+    /// Terminates the child safely.
     private func cleanupProcess() {
         #if os(macOS)
         guard let proc = process else { return }
@@ -595,14 +602,14 @@ actor MCPStdioClient {
         #endif
     }
 
-    // MARK: - JSON 工具方法
+    // MARK: - JSON helpers
 
     private func serializeJSON(_ obj: [String: Any]) throws -> String {
         let data = try JSONSerialization.data(withJSONObject: obj, options: .sortedKeys)
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// 解析 tools/list 响应体。
+    /// Parses the tools/list response body.
     private func parseToolsListResponse(_ json: String) -> [[String: Any]] {
         guard let data = json.data(using: .utf8),
             let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -614,27 +621,30 @@ actor MCPStdioClient {
         return list
     }
 
-    /// 解析 tools/call 响应体（Sendable 兼容）。
-    /// 委托 `MCPBridge.parseToolCallJSON`. StructuredContent 优先级链（codex 基准）单一真源。
+    /// Parses the tools/call response body (Sendable-compatible). Delegates to
+    /// `MCPBridge.parseToolCallJSON`, the single source of the structuredContent precedence chain (codex baseline).
     private func parseToolCallResponse(_ json: String) -> [[String: String]] {
         return MCPBridge.parseToolCallJSON(json)
     }
 }
 
-/// 外部 MCP 客户端错误
+/// External MCP client errors.
 enum MCPClientError: Error, LocalizedError {
-    /// 未连接。`stderr` = 最近一次连接尝试里子进程自己留下的证据（nil = 确实没有）。
+    /// Not connected. `stderr` = the evidence the child itself left during the last
+    /// connection attempt (nil = there truly was none).
     case notConnected(String, stderr: String?)
-    /// 超时：带上**生效的那条预算**，因为"多久算超时"是调用方需要知道的契约量，
-    /// 只报"timed out"会让人去查一个代码里根本不存在的默认值（旧文案就是这样）。
+    /// Timeout, carrying the budget in force: "how long counts as a timeout" is a contract
+    /// quantity the caller needs. Reporting only "timed out" sends people to look up a
+    /// default that does not exist in the code.
     case timeout(String, TimeInterval, stderr: String?)
     case protocolError(String, stderr: String?)
-    /// 子进程已退出（termination status 携带）。上层据此区分"重连/放弃"。
+    /// The child exited (the termination status rides along). The caller splits reconnect vs give up on it.
     case childExited(Int32, stderr: String?)
     case platformNotSupported
 
-    // 无证据的同名构造：绝大多数站点确实拿不到 stderr，在每个调用点写 `nil` 只是噪声，
-    // 而"带证据"的那几个点必须显式写出来。它们正是这套诊断的意义所在。
+    // Same-name constructors without evidence: most sites genuinely have no stderr, and a
+    // `nil` at every call site is noise. The evidence-bearing sites must write it out; those
+    // are what this diagnosis exists for.
     static func notConnected(_ name: String) -> MCPClientError { .notConnected(name, stderr: nil) }
     static func timeout(_ name: String, _ seconds: TimeInterval) -> MCPClientError {
         .timeout(name, seconds, stderr: nil)
@@ -644,7 +654,7 @@ enum MCPClientError: Error, LocalizedError {
     }
     static func childExited(_ status: Int32) -> MCPClientError { .childExited(status, stderr: nil) }
 
-    /// 这条诊断携带的 stderr 证据（`nil` = 确实没有，不编一段"大概是因为"）。
+    /// The stderr evidence this diagnosis carries (`nil` = there truly was none; never an invented "probably because").
     var stderrEvidence: String? {
         switch self {
         case .notConnected(_, let tail), .protocolError(_, let tail): return tail
@@ -654,8 +664,9 @@ enum MCPClientError: Error, LocalizedError {
         }
     }
 
-    /// 把证据折进诊断。唯一落点。已有证据就不覆盖：同一死因说两遍等于没说
-    /// （`attemptConnection` 会把内层已带证据的错误再包一次，靠这里挡住重复）。
+    /// Folds evidence into the diagnosis. The one landing point. Existing evidence is never
+    /// overwritten: stating the same cause twice says nothing (`attemptConnection` re-wraps an
+    /// inner error that already carries evidence, and the ?? here blocks the duplicate).
     func withStderr(_ tail: String?) -> MCPClientError {
         guard let tail, !tail.isEmpty else { return self }
         switch self {
@@ -671,7 +682,7 @@ enum MCPClientError: Error, LocalizedError {
         }
     }
 
-    /// 结论本身（不含证据）。这些文案的唯一落点，别再抄第二份。
+    /// The verdict alone (no evidence). The one home of these texts; do not copy a second one.
     var headline: String {
         switch self {
         case .notConnected(let name, _):
@@ -687,26 +698,29 @@ enum MCPClientError: Error, LocalizedError {
         }
     }
 
-    /// 结论 + 证据：没有 stderr 时与过去的文案逐字相同（追加，不改写）。
+    /// Verdict + evidence: with no stderr it matches the old text word for word (appended, never rewritten).
     var errorDescription: String? {
         guard let tail = stderrEvidence, !tail.isEmpty else { return headline }
         return "\(headline) — stderr: \(tail)"
     }
 }
 
-/// 一条外部 MCP 连接生效的响应预算（秒）。
+/// The response budgets in force for one external MCP connection, seconds.
 ///
-/// Sendable + 一个出口方法：actor 的存储属性跨 actor 读不到，把"读生效值"收敛成
-/// 一个类型，公布面、日志和测试读的就是引擎真正用的那两个数，而不是第二份抄件。
+/// Sendable + one exit method: an actor's stored properties cannot be read across actors,
+/// so "read the value in force" collapses into one type. The published surface, the log, and
+/// the tests all read the two numbers the engine actually uses, never a second copy.
 struct MCPRPCBudgets: Sendable, Equatable {
     let startupSeconds: TimeInterval
     let toolSeconds: TimeInterval
 
-    /// **唯一**的预算解析点：client 用它装配自己，bridge 的 ledger 在还没连上时用它公布
-    /// "将要生效的那两个数"。两处读的是同一条规则，门面就不可能报一个引擎没用的数。
+    /// The ONE budget resolution point: the client assembles itself with it, and the bridge
+    /// ledger publishes the two about-to-apply numbers through it before any connect. Both
+    /// readers take the same rule, so the surface cannot report a number the engine does not use.
     ///
-    /// 越界的 wire 值已经在 `$bridge/endpoint/connect` 被拒（命名字段+区间+原值）；这里再
-    /// 钳进 allowedRange，是让"调用方的一个 bug"只损失一次取整而不是买一次挂死。
+    /// Out-of-range wire values were already refused at `$bridge/endpoint/connect` (field,
+    /// range, sent value); clamping into allowedRange here means one caller bug costs one
+    /// rounding, never a hang.
     static func resolve(
         endpointStartup: TimeInterval?,
         endpointTool: TimeInterval?,
@@ -720,16 +734,16 @@ struct MCPRPCBudgets: Sendable, Equatable {
                 endpointTool ?? configTool ?? MCPTimeouts.toolDefault))
     }
 
-    /// 一行可读形态，供日志用（`Logger.Message` 不吃跨行的字面量拼接）。
+    /// One-line readable form for the log (`Logger.Message` rejects multi-line literal concatenation).
     var logWord: String {
         "startupTimeout=\(MCPTimeouts.describe(startupSeconds)) toolTimeout=\(MCPTimeouts.describe(toolSeconds))"
     }
 }
 
-/// 一次 JSON-RPC 走哪条响应预算。判据写成类型，两个数各有一个家。
+/// Which response budget one JSON-RPC takes. The rule is a type; each number has one home.
 enum MCPRPCPhase {
-    /// 握手与发现：`initialize`、`tools/list`。
+    /// Handshake and discovery: `initialize`, `tools/list`.
     case startup
-    /// 任务本身：`tools/call`。
+    /// The task itself: `tools/call`.
     case tool
 }
