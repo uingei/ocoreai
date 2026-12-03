@@ -354,6 +354,13 @@ it waits honestly; every behavior change named here rides an existing flag or re
   internals and one Metal kernel, none of them a symbol this tree names, and they are named here rather than
   stamped clean: the bump's own read owes each of them a verdict (`scripts/upstream-drift.sh`'s ledger is the
   instrument that refuses a silent skip). Bump still the owner's push window (§ Upstream 1: a hand, not a gate).
+- **A rejected-tool-call streak surfaces as a 500, not a usable turn** (Engine/, Handlers/). Measured 12-03 on
+  the board's first LFM3-1.7B run: `changelog-grouped-release-notes` exhausted the std lane's 3-attempt
+  rejected-tool-call retry (`incomplete_output` at the 500-token budget) and the caller got `500 api_error`;
+  the run was voided by the board's own fault rule. The fault reached the engine and was refused — model
+  quality wearing an HTTP-500 coat. The wedge question, not a task today: on a small checkpoint should the
+  exhausted retry answer as a named refusal (or deliver the text turn) instead of a 500? A real harness hitting
+  it decides; the run's traces are named in CHANGELOG 12-03.
 - **A no-tool turn steers and stops, both halves flag-staged** (Engine/). Upstream #608/#798 at the
   `bf5a5d438` pin owns mid-turn input: `steer(_:policy:)` ends a step at the next safe point *inside a
   thought* (upstream-app measured 0.22-0.30 s steer-to-new-text vs 6.9-8.1 s pre-#798), and
