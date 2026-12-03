@@ -5,6 +5,23 @@ as products. This file is the corrected reading: the practice of a mature native
 cited at a file on this machine (`~/references`, read-only), then the delta this tree owes. It is the wedge
 rounds' knowledge base; `comparator-repos.md` keeps the per-tree registry, this file keeps the method.
 
+## What ocoreai IS (owner correction 12-03: "感觉你没搞清楚 ocoreai 是啥产品")
+
+Root § Identity said it all along: **an agent** made for open models, natively local on Apple silicon —
+it sees, hears, speaks and codes, in one binary; deepest slice the coding/computer agent
+(Execute → Verify → Recover); perception and multimodal are product surfaces, not demos; the two engines
+are a property of the agent ("自带"), not a product of their own. So: **product = the agent app**; its faces
+in order — GUI (primary: Welcome, chat/task, sessions, approvals, Models browser with the measured badges),
+ACP (editors drive OUR agent), wire (other harnesses borrow our engine — a channel, not the product), CLI
+verbs. The 12-03 study rounds drifted the wedge toward the serving-engine genre (`serve` → `Ready` →
+harness-config), which is splash/omlx/mlx-serve/ollama's genre — a shelf where entering means chasing their
+tag counts. The corpus teaches the WHOLE by division: codex/claude-code = agent with no engine;
+omlx/splash/mlx-serve = engine with no agent; goose/opencode = agent shell, no engine, cloud-first. **No
+tree ships the assembled whole — that absence is the product.** Each borrowed practice below therefore
+reads as: serves the agent app first, the channel second. Execution order flips accordingly: **P9
+(Welcome → first real task in the GUI) is the first slice**, P8/P3 next, and P6's splash grammar moves to
+the README's wire-channel section, no longer the first screen.
+
 ## The seven practices, each with the file that teaches it
 
 1. **The release is a transaction with evidence, not an event.** `Rapid-MLX/RELEASE.md`: the only manual act
@@ -72,10 +89,10 @@ rounds' knowledge base; `comparator-repos.md` keeps the per-tree registry, this 
 | P3 | One Swift demotion ledger with MTPLX's cost contract and "add, never rename" keys; readers `/v1/stats`, the per-turn `metrics` receipt, a doctor face — assembling today's fragments (`capacityDisposition`, `max_model_len_basis`, `not_observed`, `EngineEvents.passthroughReason`) into one named mechanism | `EngineEvents`, `/v1/stats` (probe 37), `metrics` (11-30) |
 | P4 | One-click redacted diagnostics export + `ocoreai doctor` | os.Logger sites (2 since 12-03), `/v1/stats` |
 | P5 | `docs/internals.md`: per-subsystem engine doc (weight load, KV/prefix, lanes, ANE/CoreAI window, failure traces) — the content exists scattered in area guides | `Sources/ocoreai/Engine/AGENTS.md` et al. |
-| P6 | First screen rebuilt to splash grammar: dmg + brew, `ocoreai serve` → `Ready`, `ocoreai codex` verb, model×draft×measured table (gallery already renders cells) | `scripts/install.sh`, gallery sync, probe 64 |
+| P6 | SECONDARY (product correction 12-03): the README's wire-channel section in splash grammar — dmg + brew, `ocoreai serve` → `Ready`, model×draft×measured table (gallery renders cells); the primary first screen is P9's app, not the serve story | `scripts/install.sh`, gallery sync, probe 64 |
 | P7 | entitlements content read and pinned with per-key reasons; crash-handler reality check; About panel | `ocoreai.entitlements`, `PrivacyInfo.xcprivacy` (two copies — one home) |
 | P8 | Harness integration as a product verb: GUI/dashboard button that WRITES the codex/opencode provider config for the user, and `ocoreai launch codex` handing the harness our resident-model catalog (practices 6-7) | probe 64 face (codex live), `endpoints[]`, `GET /v1/models` |
-| P9 | Welcome first-run: three guided steps to one real task (model dir → start → download → answer) | `loadProgress`, `DownloadProgressStore`, LFM3 default |
+| P9 | **FIRST SLICE (owner ruling 12-03)**: the app's Welcome first-run — three guided steps to one real task in the GUI (model dir → start → download with progress → first chat/coding answer), then the session persists visibly | `loadProgress`, `DownloadProgressStore`, `ChatState`, `SessionManager`, LFM3 default |
 | P10 | Knob code: every user-facing toggle graduates to a settings-UI entry; the `OCOREAI_*` behavior family audited against that rule (no silent env-only switches) | `SettingsStore`, Config struct, `.env.example` |
 | P11 | Release channels (`X.Y.Z.dev1/rc1` tags) + a named `patches/` home for pinned-upstream local fixes | `version.sh`, coreai fork headers, pin policy |
 
