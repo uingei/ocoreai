@@ -66,7 +66,7 @@ func anthropicMessagesHandler(
     }
 
     /// A provider-executed tool (`tools[].type` a versioned Anthropic name) is refused by name
-    /// here, not re-declared as a function: a `tool_use` block for a call this server never ran
+    /// here, never offered as a local function: a `tool_use` block for a call this server never ran
     /// is the protocol-confusion shape, and vllm's Anthropic route refuses the same family.
     /// Gate: `UnsupportedFeatureRefusalsTests` + probe 37 §anthropic-server-tool.
     if let error = request.serverToolRefusal() {
