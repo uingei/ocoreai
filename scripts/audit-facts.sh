@@ -119,6 +119,28 @@ tg = ask_tags("uingei/ocoreai")
 local = len([t for t in __import__("subprocess").run(
     ["git", "tag"], capture_output=True, text=True).stdout.split() if t.startswith("v")])
 print("  ours: releases_visible=%s tags_remote=%s tags_local=%d" % (rel, tg, local))
+
+# The 12-03 batch ruling made external usage the only number a round answers to, so the reading gets
+# a home that compounds: one row per run in docs/agent/adoption-ledger.tsv (date, stars, forks,
+# watchers, open issues, visible releases, cumulative asset downloads). A row is written only when
+# the repo read itself succeeded; a cell that could not be asked keeps its reason, never a zero —
+# the partial-scan rule the comparator half states holds here too.
+ad = fetch("https://api.github.com/repos/uingei/ocoreai")
+if isinstance(ad, dict):
+    dl = fetch("https://api.github.com/repos/uingei/ocoreai/releases?per_page=100")
+    downloads = (sum(a.get("download_count", 0) for r in dl for a in r.get("assets", []))
+                 if isinstance(dl, list) else "cannot-ask-assets")
+    with open("docs/agent/adoption-ledger.tsv", "a") as f:
+        f.write("%s\t%s\t%s\t%s\t%s\t%s\t%s\n" % (
+            __import__("time").strftime("%Y-%m-%d"), ad.get("stargazers_count"),
+            ad.get("forks_count"), ad.get("subscribers_count"), ad.get("open_issues_count"),
+            rel, downloads))
+    print("  ours-adoption: stars=%s forks=%s watchers=%s open_issues=%s releases_visible=%s "
+          "asset_downloads=%s (row appended to docs/agent/adoption-ledger.tsv)"
+          % (ad.get("stargazers_count"), ad.get("forks_count"), ad.get("subscribers_count"),
+             ad.get("open_issues_count"), rel, downloads))
+else:
+    print("  ours-adoption: cannot-ask-%s — no ledger row from a failed read" % str(ad)[:22])
 CADPY
 echo "--- CI state ---"
 if [ -n "${1:-}" ]; then

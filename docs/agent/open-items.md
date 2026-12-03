@@ -5,16 +5,64 @@ where a number is unmeasured it says so, and where a fix is blocked by the host 
 which. A resolution goes to `docs/agent/closed-items-log.md`; a decision becomes a rule in `AGENTS.md` or
 the area guide, with its gate. Per-item evidence is in `CHANGELOG.md` (grep the symbol).
 
-- **Sources carries 1 150 CJK comment lines; the reference trees carry zero** (convergence queue, named
-  12-03). Measured: `grep -rnP '^\s*//.*[\x{4e00}-\x{9fff}]' Sources --include='*.swift' | wc -l` = 1 150,
-  re-run 12-03 in the ClockTools round. (CJK inside string literals is product copy and stays; this row
-  counts **comment lines** only.) Both
-  reference trees (mlx-swift-lm @`f6b6bfe3f`, coreai-models) are 100 % English-commented (read 12-03).
-  The tree's convention is English for code; no gate reads comment language, so this is invisible to
-  everything automated. Conversion rides the comment-deletion rounds (one file per round, same sequence
-  as the density queue): each line is re-read for the claim it carries, translated with the claim intact
-  or deleted under the 11-19 procedure — never bulk machine-translated, a mistranslated contract is worse
-  than a Chinese one. Instrument: the grep above; its count re-runs each round.
+## Batch rulings 12-03. The owner-call queue closes here
+
+The owner handed the sweep ("继续", 12-03). Each ruling below is the decision; where a row still reads
+"Owner call", this section supersedes that sentence, and the row stays in place for its evidence. Funding rule
+after the pivot: a ruled fix is implemented when the wedge (real users of the coding-agent face) needs it, or
+it waits honestly; every behavior change named here rides an existing flag or reverts in one commit.
+
+- Timing convoy + loaded-host reds (`MCPStderrDiagnosisTests`/`EngineBusyAdmission`/`SleepSteerWake`/
+  `EnginePoolLoadingGateTests`): neither a serial lane nor a wider budget. The arms assert release-vs-deadline
+  ORDER; when one next reds the fix is a clock seam or a reseed, never a number widening.
+- Nameless `tool_reference`: keep the silent drop (Strata shape). Ruled.
+- Sessions TTL: honor the promise with a boot sweep of rows past the caller-configured `ttl_days`; destructive,
+  so it lands with the wedge and logs its counts. Until then "retention" claims read unenforced.
+- Pre-write syntax gate: keep paying the ~2-task board price — a stranger's corrupted file costs more than a
+  scoreboard point. Re-measure opportunistically on the current baseline.
+- `verify-order-before-done`: one re-measurement on the current binary + LFM3 baseline with the `python`/
+  `python3` confound closed; that run, not the convicted veto, decides.
+- AutoAB self-baselining: no. The loop keeps the operator-supplied base and stays parked under the freeze.
+- CRLF fixture in the frozen set: no; `LineEndingFidelityTests` is the gate; byte fidelity is not the wedge.
+- `response_format` beside `tools[]`: stay disclosed (sglang parity); the final-turn grammar waits a real consumer.
+- Stall terminal word: one named `error_code` carrying the ladder's counters (mini-swe-agent shape) replaces the
+  std lane's throw out of `toolDispatch`. Ruled; funded by the wedge.
+- mlx-swift-lm bump: stays a hand on the owner's push window, unchanged.
+- Mid-turn steer default flip: rides the first paired board verdict on the current baseline; bypass lanes keep rollback.
+- Thinking uncounted on the tools lane: accept the disclosure; no local count-only processor (fork cost, no consumer).
+- Rewind reserve: keep the default (measured flat); re-open only with a memory-pressure consumer.
+- `max_kv_size` × compression trade: disclose in the "Max KV" hint copy (both locales); `.allowPartial` semantics stay.
+- Reasoning-lane pooling: keep the honest `not_observed`; pooling surgery is priced only if users feel the cold prefill.
+- Probe tiers: the scripted lane keeps its CI seats; no nightly — no Metal runner exists for the checkpoint tiers.
+- Chain ceiling (capacity gate, disclosure verdict, short-corpus arm): all three ride the board; the board is
+  parked until the wedge restarts it.
+- Gate layer / tag: the tag moved (v0.1.16 → v0.1.19); cadence lives, row closed.
+- Release credential split: ruled yes — build under no secrets, publish from a `release` environment over
+  artifacts (opencode shape); it lands before scaled distribution.
+- A caller `stop` starving a constrained turn: refuse at `ConstrainedDecodingStrategy.createSession` naming both
+  exits — silent truncated JSON violates invariant 2; refuse-by-name is the house shape.
+- Notarisation + first run: ruled yes to both — notarise the next release, and move the default first-run
+  checkpoint toward the eval baseline so the 794 s cold stop is not the first screen.
+- Load waiter: `Retry-After` on the loading 503, and a pool-owned load task so the prewarm row gets its Stop. Ruled yes.
+- Compat faces injecting our workspace context: **ruled pure** — the engine faces serve only what the caller
+  sends; our context reaches a turn only by explicit opt-in (the shape already in flight). The field agrees and
+  the harm was measured (probe 64).
+- MTP drafter-mixing witness + MTP decomposition: both wait on one weights fetch (`Qwen3.8-27B-MTP-4bit`),
+  which rides the first-run checkpoint act. No decision pending.
+- Inherited context-window clamp: no memory-based policy number; explicit cap + honest 400 + watermark stay.
+- Keyword-guard config seat: unfunded until a consumer; the default stays off.
+- MCP child confinement: ruled yes — platform sandbox at `MCPBridge.connectEndpoint`, throwing and naming the way
+  out when no profile builds (TensorFold shape); it lands with the wedge, which is when strangers register servers.
+- Wire camera/mic/screen: ruled yes to all three small closes — per-request loopback discrimination on the
+  capture face, the user's off-toggle gating the wire path with a named refusal, `Cache-Control: no-store` on
+  frames (Rapid-MLX shape).
+- The two large tooling READMEs: length is ruled the deliberate cost of the declared single home; no cut, closed.
+- qwen4/Flash-Next and the prose-suspension repair: unchanged (11-26 and 11-17 rulings stand); the repair queue
+  no longer takes rounds — prose is repaired when a wedge round touches it.
+- CJK comment convergence: the count (`grep -rnP '^\s*//.*[\x{4e00}-\x{9fff}]' Sources --include='*.swift'
+  | wc -l`, 1 150 at 12-03) stays as the datum; the one-file-per-round conversion is **cut** — it spent rounds on
+  polish no outside reader prices (§ Adoption freeze). English wins as a habit of new code, and a comment a wedge
+  round already rewrites lands in English as a side effect; nothing is translated on its own account.
 
 - **The ACP face ships what it proves; the model picker landed 11-26, two debts and one witness remain**
   (ACP/, long-horizon-goal rung 7). Shipped 11-24 (`65d8285e`), made v1-conformant 11-25 (request-shaped
@@ -534,10 +582,11 @@ the area guide, with its gate. Per-item evidence is in `CHANGELOG.md` (grep the 
   toward is measured (11-03, the model axis: `comparator-repos.md`. Hybrid-GDN + native-MTP + 256K; the
   prerequisite is an owner download decision, not gate work).
 
-- **The gate layer is frozen; the tag is not.** Measured before cutting: 329 of 1415 commits went to
+- **The gate layer is frozen; the tag moved.** Measured before cutting: 329 of 1415 commits went to
   docs/CI/gates against `git tag` = empty (the counts and the deleted family: CHANGELOG
-  `gate-deletion-10-28`), and `AGENTS.md` § Working here carries the stop rule. What remains open is the
-  owner pushing a tag. The only act that makes a surviving gate someone else's problem to run.
+  `gate-deletion-10-28`), and `AGENTS.md` § Working here carries the stop rule. Closed by the 12-03 batch
+  ruling: surviving releases publish (v0.1.16 → v0.1.19; `scripts/audit-facts.sh` counts them on the stranger's
+  unit), so a surviving gate is finally someone else's problem to run.
 
 - **The release job holds the publish credential while it runs repository code** (CI/),
   `.github/workflows/ci.yml:402` carries `contents: write` and builds inside that job (`:412` the

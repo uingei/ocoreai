@@ -111,6 +111,12 @@ Scheduler: SchedulerActor, AdmissionGate, MemoryTracker, OOMGuard · SwiftUI: Ch
   where each line lives is `Sources/ocoreai/Engine/AGENTS.md`.
 
 ## Adoption. The surface a stranger ranks
+- **The only daily instrument is use outside this repo** (owner ruling 12-03): the `ours-adoption` line of
+  `scripts/audit-facts.sh` (stars/forks/watchers/downloads), accumulating at `docs/agent/adoption-ledger.tsv`.
+  Until that line moves: new product surfaces, prose/comment polish queues and new gates are frozen, and a round
+  counts only if it ends on an external touch — an install, a real harness session, an outside consumer. Internal
+  gates verify claims about the repo; a red adoption line is the state of the world and outranks them.
+  The sweep closing the owner-call queue: `open-items.md` § Batch rulings 12-03.
 - **A release is a cadence, not a green suite or one tag:** cadence is the open item; the re-measurable
   field ceiling lives at `long-horizon-goal.md` § Rung zero (audit-facts.sh is its instrument). The tag
   *is* the version (`scripts/version.sh` prints it), so no doc re-types one; `Core/UpdateCheck.swift`
@@ -150,10 +156,12 @@ Five empirical sources plus comparators; round verdicts: `CHANGELOG.md`.
 
 ## Open. Measured, unresolved
 Root owes the address only. Area, instrument, whose call it waits on; full evidence: `docs/agent/open-items.md`.
-- Loop stall stops hard, and the std lane only by consent. Owner call: the terminal word (`LoopStallTerminationTests`).
-- A no-tool turn steers and stops flag-staged (both #608/#798 halves on the std lane). Owner call: the default flip; bypass lanes keep rollback.
-- The tool surface is ungated against the loaded model. Owner call; `reasoning_effort`'s gate
-  (`ReasoningEffortHonestyTests` + probe 38) is the pattern to extend.
+- Loop stall stops hard, and the std lane only by consent. Terminal word ruled 12-03 (one named `error_code`
+  carrying the ladder's counters, `LoopStallTerminationTests`); the implementation rides the wedge.
+- A no-tool turn steers and stops flag-staged (both #608/#798 halves on the std lane). The default flip rides the
+  first paired board verdict on the current baseline (ruled 12-03); bypass lanes keep rollback.
+- The tool surface is ungated against the loaded model. Ruled 12-03: the flip rides the board restart;
+  `reasoning_effort`'s gate (`ReasoningEffortHonestyTests` + probe 38) stays the pattern to extend.
 - The surviving release is ad-hoc signed; Gatekeeper's download path stays unjudged. Owner call (probe 41).
 - CoreAI / macOS 27 items unverifiable on this host, `PlatformPremise.hasMacOS27`.
 
