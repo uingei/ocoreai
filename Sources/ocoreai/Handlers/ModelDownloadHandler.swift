@@ -120,7 +120,7 @@ func modelDownloadHandler(
                     break
                 }
             }
-            // 终结 chunked 响应（.end）。协议要求，缺它 keep-alive 客户端收不到流结尾
+            // Terminate the chunked response (.end). The protocol requires it; without it a keep-alive client never sees the stream end.
             try? await writer.finish(nil)
         },
     )
@@ -211,7 +211,7 @@ private func downloadFromHF(
     logger: Logger,
     emit: @Sendable @escaping (DownloadSSEEvent) -> Void,
 ) async throws -> String {
-    // M7: 就绪模型目录。ready downloader (same contract as #hubDownloader(),
+    // M7: the ready-model catalog. Ready downloader (same contract as #hubDownloader(),
     // pinned to ModelStore.hubRoot so the registry stays the single source).
     // Auth auto-detection (HF_TOKEN / keychain) is unchanged: HubClient
     // resolves credentials the same way it did under the default cache.

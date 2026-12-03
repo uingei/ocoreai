@@ -9,7 +9,7 @@
 /// 1. Inject system prompt from SystemPromptBuilder
 /// 2. Recall permanent memory from SessionCompressor (consented per context, off by default)
 /// 3. Inject tool definitions as markdown
-/// 4. Inject adaptive reasoning scaffold (三思而后行)
+/// 4. Inject adaptive reasoning scaffold (think-thrice-before-acting)
 ///
 /// This is a pure assembly module. It does NOT dispatch inference,
 /// does NOT touch HTTP, and does NOT depend on Hummingbird.
@@ -325,7 +325,7 @@ actor MessageBuilder {
             )
         }
 
-        // Phase 7: Inject adaptive reasoning scaffold (三思而后行)
+        // Phase 7: Inject adaptive reasoning scaffold (think-thrice-before-acting)
         let userMessage =
             messages.first(where: { $0.role == "user" })?.textContent()
             ?? conversationMessages.first?.textContent() ?? ""

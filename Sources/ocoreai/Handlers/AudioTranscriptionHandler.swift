@@ -1,7 +1,7 @@
 // Copyright © 2026 uingei@163.com.
 // Licensed under MIT.
 /// AudioTranscriptionHandler.swift, `POST /v1/audio/transcriptions`, the wire surface for
-/// 能听 (hearing): speech in, text out, on-device.
+/// Hearing: speech in, text out, on-device.
 ///
 /// ### Why this endpoint exists
 /// Until now the server could *record* a microphone sample (`POST /v1/multimodal/capture`)

@@ -11,7 +11,7 @@
 /// Prompt semantics (A1 / P1): each prompt is wrapped as a single user message
 /// and generated through ``handle/generateFromMessages(_:sampling:options:conversationId:cancellation:)``,
 /// the exact same pipeline the green chat endpoint already uses. That is the
-/// "thin handler reusing the pipeline" path (不造轮子). The true raw-text /
+/// "thin handler reusing the pipeline" path (don't reinvent the wheel). The true raw-text /
 /// no-chat-template MLX entry (vllm /v1/completions semantics;
 /// mlx-swift-lm `UserInput(.text)`) is the post-monolith-split batch. It
 /// touches the 1,857-line `runInferenceBody`, which is deliberately NOT modified
