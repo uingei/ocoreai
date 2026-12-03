@@ -15,14 +15,20 @@ in order — GUI (primary: Welcome, chat/task, sessions, approvals, Models brows
 ACP (editors drive OUR agent), wire (other harnesses borrow our engine — a channel, not the product), CLI
 verbs. The 12-03 study rounds drifted the wedge toward the serving-engine genre (`serve` → `Ready` →
 harness-config), which is splash/omlx/mlx-serve/ollama's genre — a shelf where entering means chasing their
-tag counts. The corpus teaches the WHOLE by division: codex/claude-code = agent with no engine;
-omlx/splash/mlx-serve = engine with no agent; goose/opencode = agent shell, no engine, cloud-first. **No
-tree ships the assembled whole — that absence is the product.** Each borrowed practice below therefore
-reads as: serves the agent app first, the channel second. Execution order flips accordingly: **P9
+tag counts. The corpus teaches the WHOLE by division (second pass 12-04, read at the objects — which convicted my
+first-draft shelf claim "goose = no engine"): codex/claude-code = agent with no local engine;
+omlx/splash/mlx-serve = engine with no agent; **goose is the nearest neighbor and the serious one** — agent
+product + desktop + CLI + ACP backend, plus in-process local models (`crates/goose/providers/avian.rs`,
+`local_inference.rs` — GGUF via llama.cpp, "without Ollama or a separate inference server"), compaction as
+its own crate, and `oi-kit`, the kit seam others build agents from. What goose does NOT ship: native Apple
+shape (Tauri/Rust cross-platform), per-checkpoint MEASURED verdicts, ANE/CoreAI, eyes/ears feature families,
+the regime (notary/entitlements/diagnostics per practice 2-5). So the empty shelf is narrower and truer:
+**the assembled whole IN native Apple form WITH measured honesty** — that exact intersection is the product.
+Each borrowed practice below therefore reads as: serves the agent app first, the channel second. Execution order flips accordingly: **P9
 (Welcome → first real task in the GUI) is the first slice**, P8/P3 next, and P6's splash grammar moves to
 the README's wire-channel section, no longer the first screen.
 
-## The seven practices, each with the file that teaches it
+## The eight practices, each with the file that teaches it
 
 1. **The release is a transaction with evidence, not an event.** `Rapid-MLX/RELEASE.md`: the only manual act
    is merging one commit `chore: bump version to X.Y.Z` carrying a **non-empty** user-readable
@@ -80,6 +86,26 @@ the README's wire-channel section, no longer the first screen.
    formula lives in-tree. (Owner standing ruling unchanged: oMLX is not a concurrency baseline — what is
    borrowed here is product practice, not load numbers.)
 
+8. **The agent-product surfaces** (second pass 12-04, objects read this round).
+   - **Onboarding is an acceptance test.** `TensorFold/README.md`: one invocation
+     (`brew install … && tensorfold start --check`) installs, picks a catalog model THAT FITS THE MACHINE,
+     downloads the pinned checkpoint *after confirmation*, serves, sends one test prompt, prints one reply and
+     stops — the first run ends with proof, not instructions.
+   - **The voice is a versioned artifact.** `hermes-agent/SOUL.md`: one paragraph of behavioral identity
+     ("match the length of your reply to the weight of the ask… finished work gets a short report of what
+     changed, what's verified, what's left… Agree because it's right, not because the user said it").
+   - **Eyes and ears are feature families, not toggles.** `apps/rapid-mac/Sources/Rapid/Dictation/`: hotkey,
+     HUD, recorder, injector (types into other apps), enable-policy, history, snapshot — seven named parts;
+     `ComputerUse/`: a per-target `BrowserAutomationAuthorizer` plus its own server/manager/viewmodel split.
+   - **Release prose is user-observable behavior, platform-tagged, honest about giving up.**
+     `claude-code/CHANGELOG.md` (25 274 lines): every line names a surface a user can feel ("Added a line
+     that says when automatic compaction gives up"; "Windows: Fixed…"), links the issue, and never ships an
+     internal refactor as an entry.
+   - **The kit seam is a product decision.** `goose`: `oi-kit` = state machine + operations (tool execution,
+     approvals, compaction) + providers + context management as the reusable core; the app is its first
+     customer. Our implicit kit (`EnginePool` + `ToolRegistry` + `SessionManager` + steer/approval seams)
+     deserves the same named boundary — it is also the channel where our agent becomes others' infrastructure.
+
 ## The delta this tree owes (each line names its practice number and its existing seam)
 
 | # | Delta | Seam that already exists |
@@ -95,5 +121,10 @@ the README's wire-channel section, no longer the first screen.
 | P9 | **FIRST SLICE (owner ruling 12-03)**: the app's Welcome first-run — three guided steps to one real task in the GUI (model dir → start → download with progress → first chat/coding answer), then the session persists visibly | `loadProgress`, `DownloadProgressStore`, `ChatState`, `SessionManager`, LFM3 default |
 | P10 | Knob code: every user-facing toggle graduates to a settings-UI entry; the `OCOREAI_*` behavior family audited against that rule (no silent env-only switches) | `SettingsStore`, Config struct, `.env.example` |
 | P11 | Release channels (`X.Y.Z.dev1/rc1` tags) + a named `patches/` home for pinned-upstream local fixes | `version.sh`, coreai fork headers, pin policy |
+| P12 | Welcome's last step is a `--check`-style acceptance test: machine-fit model, download after confirmation, ONE verified real answer before the app calls itself ready (practice 8) | P9 slice, `EnginePool` fit data, `ModelWaitFace` |
+| P13 | The agent's voice as a versioned artifact (SOUL-shaped file feeding `SystemPromptBuilder`), with its own adjudication row, not prompt code scatter | `SystemPromptBuilder.swift` |
+| P14 | Dictation and computer-use promoted to feature families: hotkey + HUD + injector + enable-policy; per-target authorizer for browser/screen actions | `MultimodalState` toggles, `captureGate`, `securityPrecheck` |
+| P15 | Release-notes entry law: user-observable, platform-tagged, issue-linked, honest about give-ups — the shape P1's mandatory file must follow | `docs/release-notes/` (P1) |
+| P16 | Name the kit seam (state machine / operations / approvals / compaction / providers) as an explicit boundary before anyone external builds on the agent | `EnginePool`, `ToolEntry`, `SessionManager` |
 
 Notarisation remains the owner's certificate act (passport, practice 1-2 shared precondition).

@@ -330,7 +330,14 @@ Borrow: a published skill for `/v1` is rung 6 of `docs/agent/long-horizon-goal.m
   `CONTRIBUTING.md` when outside intake exists to apply it to
 
 - `goose`. Rust agent platform; `crates/goose-{context-management,download-manager}`,
-  `ui/{desktop,goose-acp}`, `agent-client-protocol = 2.2.0` (`Cargo.toml:23`)
+  `ui/{desktop,goose-acp}`, `agent-client-protocol = 2.2.0` (`Cargo.toml:23`). Product-position threat
+  assessment 12-04 (owner's second "好好学学" forced the object read): the NEAREST neighbor to our identity —
+  agent product + desktop + CLI + ACP backend + in-process local models (`providers/avian.rs`,
+  `local_inference.rs`, GGUF without a separate server) + `oi-kit` kit seam. It lacks: native Apple shape,
+  per-checkpoint measured verdicts, ANE/CoreAI, eyes/ears feature families, the regime. Our differentiation
+  must name exactly that intersection (`docs/agent/apple-product-practice.md` § What ocoreai IS, corrected
+  shelf + practice 8). An earlier draft here said "goose = no engine, cloud-first" — convicted at the object,
+  retired.
 Contains: ACP as a third surface (editors as clients); compaction as its own crate
   (`context-management/lib.rs:49`). Downloads are *not* a gap, `Models/ModelScopeDownloader.swift` resumes
   on Range + If-Range identity. Third axis, read 11-04 at mirror `461285bbf`, unregistered until now:
