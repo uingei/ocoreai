@@ -9,6 +9,7 @@ Long form for § Documentation Map in `AGENTS.md`.
 | `docs/agent/*.md` | Human + Agent, one hop away | when a verdict needs more than three lines, move it here and leave a pointer |
 | `docs/agent/coreai-consumption-refactor.md` | Human + Agent | proposal (owner decision, not implemented): consume coreai-models via trait-gated SPM instead of forking; change surface + phases |
 | `docs/agent/references-problem-map.md` | Human + Agent | the problem-first corpus view (owner ruling 11-20): asked "what problem does tree X solve, and do we have it"; the per-tree content axis stays in `comparator-repos.md`, never re-typed here |
+| `docs/agent/apple-product-practice.md` | Human + Agent | the mature-native-Apple-product practice read at corpus objects (owner ruling chain 12-03): release transaction, updater, demotion ledger, support paths, engineered installer, splash-grammar first screen; the P1-P7 delta this tree owes |
 | `CHANGELOG.md` | Human | every user-visible change, with its commit |
 | `README.md` | Human | the product as it ships today; keep its promises re-greppable against the code that serves (the P10 diff retired 11-16 with the bespoke docs gates) |
 | `README.zh.md` | Human | the faithful Chinese mirror of `README.md`; the only permitted Chinese file (P18) |

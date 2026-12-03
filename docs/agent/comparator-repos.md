@@ -281,10 +281,19 @@ Contains/Borrow: touched, mostly out of stack for a Swift-native engine; where t
   `AGENTS.md`) but nothing proves they survive one. Iteration shape: `docs/agent/competitor-iteration-paths.md`.
 Borrow: consumed. Adoption machine audited 10-28 (`docs/agent/long-horizon-goal.md` § Rung zero)
 
-- `splash`. Python MLX server; `dev/tests/server/test_anthropic_contract.py`, `api_shapes.py`
-Contains: the usage identity a client sums, `count == input + cache_read` (`:889`), and the keys a face must
-  leave absent when it measured no creation.
-Borrow: consumed (`AnthropicCacheUsageTests` + probe 22)
+- `splash`. **Our product twin, not a "Python MLX server" — the row mislabeled it for months and this is now
+  read at the object (12-03).** Promise: a local inference engine for Apple silicon that runs coding agents and
+  OpenAI/Anthropic-compatible applications on one Mac (spec decode, Metal kernels, memory planning, vision,
+  built-in chat page). Delivery machine: `app/` a Swift package with Tests; `install/` an engineered module
+  family (assembly/cached/clients/families/gguf/hub/launcher/local/models/paths); dmg-drag + `brew install
+  incoai/tap/splash`; first run downloads model+draft and prints `Ready`; each harness arrives as a product
+  verb (`splash codex|opencode|claude|hermes|pi`); README carries the model × draft table; 9 296 doc lines
+  incl. `docs/internals.md` (4 091: weight load, kernels, sparse attention, ANE prefill, residency/KV,
+  admission/eviction, disk tier, failure traces) and a `SECURITY.md` with a plain threat model. Practice home:
+  `docs/agent/apple-product-practice.md` 5-6.
+Contains (consumed earlier): the usage identity a client sums, `count == input + cache_read` (`:889`), and the
+  keys a face must leave absent when it measured no creation.
+Borrow: consumed (`AnthropicCacheUsageTests` + probe 22); product-shape borrows ride P6.
 
 - `codex`. Comparator, not authority (owner's ruling 11-03; the policy is root § Upstream 5), Rust. Worth
   copying: how a first-party agent documents itself, 131 273 stars on an **81-line README**, because the

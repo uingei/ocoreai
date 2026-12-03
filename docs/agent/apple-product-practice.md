@@ -1,0 +1,59 @@
+# Apple product practice. What "真正成熟" means, read at the corpus objects (12-03)
+
+The owner's ruling chain (12-03) convicted eight turns of reading comparators as verdict sources and never
+as products. This file is the corrected reading: the practice of a mature native Apple product, each line
+cited at a file on this machine (`~/references`, read-only), then the delta this tree owes. It is the wedge
+rounds' knowledge base; `comparator-repos.md` keeps the per-tree registry, this file keeps the method.
+
+## The six practices, each with the file that teaches it
+
+1. **The release is a transaction with evidence, not an event.** `Rapid-MLX/RELEASE.md`: the only manual act
+   is merging one commit `chore: bump version to X.Y.Z` carrying a **non-empty** user-readable
+   `docs/release-notes/vX.Y.Z.md` (a `check_release_notes.py` gate refuses the bump without it); a preflight
+   run's URL is pasted into the PR and verified against the live head by `version-check.yml`; publishing waits
+   at a protected environment where a reviewer approves the exact SHA. And its own prose stays honest:
+   operator steps "must not be described as already fully automated". This is also the shipped answer to our
+   ruled-but-unbuilt release-credential split.
+2. **The updater is a library with named duties.** `apps/rapid-mac/Package.swift`: Sparkle pinned exact,
+   owning background checks/downloads, install-on-quit, authorization when `/Applications` is unwritable, and
+   atomic replacement — with an in-tree fallback kept only as migration for key-less builds. Notify-only
+   (`Core/UpdateCheck.swift`) is not a genre state, it is a half.
+3. **Honesty machinery has a cost contract and a stability law.** `MTPLX/mtplx/demotions.py`: one
+   process-wide demotion ledger ("Nothing goes slow in silence"); each `KIND` carries its plain-English
+   meaning; the keys are a public surface — "add, never rename"; the header prices the hot path (dictionary
+   increment, no device read, no sync, no formatting, no lock, with the thread justification). Three readers:
+   `/health`, the per-request record, `doctor --explain` — "a slow request can be explained from the product,
+   without a debug switch and without reading source."
+4. **Support and incident paths are product surfaces.** `apps/rapid-mac/Sources/Rapid/DiagnosticsBundle.swift`:
+   one-click "Export diagnostics…" for non-technical users; the report redacts home/username, passes logs
+   through a scrubber so tokens cannot ride, and the machine section carries only facts telemetry already
+   reports. `splash/docs/internals.md` (4 091 lines) documents every engine subsystem per section — weight
+   loading, kernels, sparse attention, Neural Engine prefill, residency/KV, admission/eviction, disk tier, and
+   § "Failures and crash traces"; `splash/SECURITY.md` states the threat model in plain words including that
+   crash traces can hold private conversation data.
+5. **The installer and the app are engineered modules, not one-liners.** `splash/install/` is a package
+   (assembly, cached, clients, families, gguf, hub, launcher, local, models, paths) behind the `curl` line;
+   `splash/app/` is a Swift package with its own Tests. `rapid-mac` carries the boring maturity list: per-target
+   entitlements with each key's reason in prose (JIT/library-validation flagged informationally for notary,
+   microphone on the helper only), a signal-safe pure-C crash handler (Swift static reads compile to
+   `_swift_beginAccess`, which is async-signal-unsafe), `SingleInstanceGuard`, `LegacyPreferenceCleanup`,
+   `AboutPanel`, menu-bar residency.
+6. **The first screen is the product.** `splash/README.md`: one value line, dmg-drag install, `brew install`,
+   first run prints `Ready`, and each harness arrives as a verb of the product (`splash codex`,
+   `splash opencode`, `splash hermes`); the supported-model × draft table is printed in the README. Docs:
+   9 296 lines across api/models/server/internals/validate — the docs ARE a surface, with the model table as
+   its promise layer.
+
+## The delta this tree owes (each line names its practice number and its existing seam)
+
+| # | Delta | Seam that already exists |
+|---|---|---|
+| P1 | Release transaction: bump-commit + mandatory `docs/release-notes/vX.Y.Z.md` + evidence gate + reviewer environment (resolves the 12-03 credential-split ruling with the read shape above) | `package.yml` build half, `version.sh` |
+| P2 | Signed in-app updates (Sparkle exact-pin or App Store auto-update); `UpdateCheck` demotes to migration fallback | `Core/UpdateCheck.swift` |
+| P3 | One Swift demotion ledger with MTPLX's cost contract and "add, never rename" keys; readers `/v1/stats`, the per-turn `metrics` receipt, a doctor face — assembling today's fragments (`capacityDisposition`, `max_model_len_basis`, `not_observed`, `EngineEvents.passthroughReason`) into one named mechanism | `EngineEvents`, `/v1/stats` (probe 37), `metrics` (11-30) |
+| P4 | One-click redacted diagnostics export + `ocoreai doctor` | os.Logger sites (2 since 12-03), `/v1/stats` |
+| P5 | `docs/internals.md`: per-subsystem engine doc (weight load, KV/prefix, lanes, ANE/CoreAI window, failure traces) — the content exists scattered in area guides | `Sources/ocoreai/Engine/AGENTS.md` et al. |
+| P6 | First screen rebuilt to splash grammar: dmg + brew, `ocoreai serve` → `Ready`, `ocoreai codex` verb, model×draft×measured table (gallery already renders cells) | `scripts/install.sh`, gallery sync, probe 64 |
+| P7 | entitlements content read and pinned with per-key reasons; crash-handler reality check; About panel | `ocoreai.entitlements`, `PrivacyInfo.xcprivacy` (two copies — one home) |
+
+Notarisation remains the owner's certificate act (passport, practice 1-2 shared precondition).
