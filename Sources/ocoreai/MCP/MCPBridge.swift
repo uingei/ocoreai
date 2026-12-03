@@ -1,43 +1,37 @@
 // Copyright © 2026 uingei@163.com.
 // Licensed under MIT.
-/// MCP Bridge。双向 MCP client + server 组合。
-///
-/// 职责：
-/// - 本地 ToolRegistry 是工具调用的第一优先级（零跳数）
-/// - 未命中本地 registry 时 fan-out 到外部 MCP server
-/// - 工具调用结果 LRU 缓存（MCPCallCache），减少重复调用
-/// - 外部 server 生命周期管理：connect/disconnect/status
-///
-/// 并发模型：actor 隔离，所有状态变更经 mailbox。
+/// Bidirectional MCP client + server pair. A tool call takes the local
+/// ToolRegistry first (zero hops), fans out to external servers on a local miss,
+/// caches results (`MCPCallCache`), and external server lifecycle is owned here.
+/// Actor-isolated; every state change goes through the mailbox.
 
 import CryptoKit
 import Foundation
 import Logging
 
-// MARK: - 外部 Endpoint
+// MARK: - External endpoint
 
-/// MCP endpoint 描述外部 server 的连接信息。
+/// Connection info for one external MCP server.
 public struct MCPEndpoint: Codable, Sendable {
-    /// Server 名称（唯一标识）
+    /// Unique server name.
     public let name: String
 
-    /// stdio 命令路径（如 "npx", "uvx", "python"）
+    /// stdio command path (npx, uvx, python).
     public let stdioCommand: String
 
-    /// 命令行参数
     public let stdioArgs: [String]
 
-    /// Server 能力列表（如 ["tools", "resources"]）
+    /// Advertised capabilities (tools, resources).
     public let capabilities: [String]
 
-    /// 本 endpoint 的 startup（initialize + 首次 tools/list）超时覆盖（秒）。
-    /// `nil` = 用 ``MCPBridgeConfig/startupTimeoutSeconds``。键名对齐 codex
-    /// `config/src/mcp_types.rs:272`（`startup_timeout_sec`）。
+    /// Per-endpoint startup (initialize + first tools/list) timeout override, seconds.
+    /// `nil` = ``MCPBridgeConfig/startupTimeoutSeconds``. Key name matches codex
+    /// `config/src/mcp_types.rs:272` (`startup_timeout_sec`).
     public var startupTimeoutSeconds: TimeInterval? = nil
 
-    /// 本 endpoint 的 tools/call 超时覆盖（秒）。
-    /// `nil` = 用 ``MCPBridgeConfig/toolTimeoutSeconds``。键名对齐 codex
-    /// `config/src/mcp_types.rs:276`（`tool_timeout_sec`）。
+    /// Per-endpoint tools/call timeout override, seconds.
+    /// `nil` = ``MCPBridgeConfig/toolTimeoutSeconds``. Key name matches codex
+    /// `config/src/mcp_types.rs:276` (`tool_timeout_sec`).
     public var toolTimeoutSeconds: TimeInterval? = nil
 
     public init(
@@ -60,7 +54,7 @@ public struct MCPEndpoint: Codable, Sendable {
 // MARK: - Endpoint Status enum
 
 extension MCPEndpoint {
-    /// Server 连接状态
+    /// Server connection state.
     public enum Status: String, Codable, Sendable {
         case disconnected
         case connecting
@@ -69,27 +63,25 @@ extension MCPEndpoint {
     }
 }
 
-// MARK: - Endpoint 连接状态
+// MARK: - Connected endpoint state
 
-/// 运行中 endpoint 的状态封装。
+/// State wrapper for a live endpoint.
 private struct EndpointHandle {
-    /// Endpoint 配置
     let endpoint: MCPEndpoint
 
-    /// 当前连接状态
     var status: MCPEndpoint.Status
 
-    /// Server 初始化能力（initialize 后填充）
+    /// Server capabilities, filled after initialize.
     var serverCapabilities: [String: String]
 
-    /// 最后一次错误信息
     var lastError: String?
 
-    /// 连接时间
     var connectedAt: Date?
 
-    /// 引擎**实际装配**的预算（连接成功后从 client 取回）。ledger 公布这个数，而不是
-    /// 请求里填的那个数。门面只能宣称引擎交付的那一份（invariant 2）。未连成 = nil。
+    /// The budget the engine actually applied, read back from the client after a
+    /// successful connect. The ledger publishes this number, never the one the request
+    /// carried: the surface claims only what the engine delivered (invariant 2).
+    /// nil until connected.
     var appliedBudget: MCPRPCBudgets?
 
     init(endpoint: MCPEndpoint, status: MCPEndpoint.Status = .disconnected) {
@@ -102,35 +94,28 @@ private struct EndpointHandle {
     }
 }
 
-// MARK: - Bridge 配置
+// MARK: - Bridge configuration
 
-/// MCP Bridge 配置。
 public struct MCPBridgeConfig: Sendable {
-    /// 是否启用工具调用缓存
     public var callCacheEnabled: Bool
 
-    /// 缓存最大条目数
     public var callCacheMaxEntries: Int
 
-    /// 缓存 TTL（秒）
     public var callCacheTTLSeconds: TimeInterval
 
-    /// 外部 server 的 startup（initialize + 首次 tools/list）响应超时（秒）。
-    /// **已交付**：`MCPStdioClient` 用它给 `initialize`/`tools/list` 设死线。
-    /// 前任那条 knob 只声明、无人读取（实测 10-21：全仓 `git grep` 只剩声明与 `self.x = x`），
-    /// 真正的超时是 `MCPStdioClient` 里写死的两处 `15`。旧名字留在 `MCPTimeouts.swift` 的
-    /// 头注释里做来历；本文件由 `MCPTimeoutDeliveryTests` 扫着，它一回来就红。
+    /// Startup (initialize + first tools/list) deadline for external servers, seconds.
+    /// Delivered: `MCPStdioClient` puts deadlines on both calls with it. The knob before
+    /// it was declared and read by nobody; `MCPTimeoutDeliveryTests` scans this file and
+    /// goes red the day such a knob returns. Provenance of the old name: `MCPTimeouts.swift`.
     public var startupTimeoutSeconds: TimeInterval
 
-    /// 外部 server 的 tools/call 响应超时（秒）。同上，已交付。
-    /// 与 startup 分开，因为一次工具调用就是任务本身：写死 15 s 会让一个真正在干活
-    /// 的 MCP 工具被掐死，而本机自己的 shell 工具允许 300 s（`ExecTools`）。
+    /// tools/call deadline for external servers, seconds. Delivered like startup.
+    /// Separate because a tool call is the task itself: a fixed 15 s kills a busy MCP
+    /// tool, while the local shell tool allows 300 s (`ExecTools`).
     public var toolTimeoutSeconds: TimeInterval
 
-    /// Fan-out 策略：并行还是串行
     public var fanOutStrategy: MCPEndpoint.FanOutStrategy
 
-    /// 默认配置
     public static let `default`: MCPBridgeConfig = .init()
 
     public init(
@@ -151,47 +136,39 @@ public struct MCPBridgeConfig: Sendable {
 }
 
 extension MCPEndpoint {
-    /// Fan-out 策略
     public enum FanOutStrategy: String, Sendable {
-        /// 并行请求所有外部 server（P95 更快，但并发开销大）
+        /// Ask every external server at once (faster P95, higher concurrent cost).
         case parallel
-        /// 串行请求外部 server（节省资源，P95 较慢）
+        /// Ask servers one by one (cheaper, slower P95).
         case serial
-        /// 顺序请求直到有一个返回结果
+        /// Ask in order until one returns.
         case firstResponse
     }
 }
 
 // MARK: - MCPBridge Actor
 
-/// MCP Bridge actor。管理本地 + 外部 server 的工具路由。
+/// Routes tool calls across the local registry and external servers.
 actor MCPBridge {
-    // MARK: - 状态
+    // MARK: - State
 
-    /// 工具注册表引用。用于将外部 MCP 工具注册到全局 ToolRegistry
+    /// Global registry: external MCP tools get registered into it here.
     private let toolRegistry: ToolRegistry
 
-    /// 本地工具服务器
     private let server: MCPServer
 
-    /// 工具调用缓存
     private let callCache: MCPCallCache
 
-    /// Bridge 配置
     private let config: MCPBridgeConfig
 
-    /// 外部 endpoint 管理
     private var endpointHandles: [String: EndpointHandle] = [:]
 
-    /// 外部 MCP Stdio 客户端集合
     private var externalClients: [String: MCPStdioClient] = [:]
 
-    /// 日志器
     private let log: Logger
 
-    // MARK: - 初始化
+    // MARK: - Initialization
 
-    /// 初始化 MCP Bridge。
     init(
         toolRegistry: ToolRegistry,
         transport: MCPStdioTransport,
@@ -208,7 +185,6 @@ actor MCPBridge {
         config = bridgeConfig
         self.log = log
 
-        // 预注册初始端点
         for ep in endpoints {
             endpointHandles[ep.name] = EndpointHandle(endpoint: ep)
         }
@@ -218,29 +194,25 @@ actor MCPBridge {
         )
     }
 
-    // MARK: - 消息处理
+    // MARK: - Message handling
 
-    /// 处理一行输入消息（来自 stdio client）。
+    /// Handles one inbound line from the stdio client.
     func handleLine(_ line: String) async -> String? {
         guard !line.isEmpty else { return nil }
         let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
 
-        // 尝试解析为 Bridge 管理命令
         if let cmdResponse = await handleBridgeCommand(trimmed) {
             return cmdResponse
         }
 
-        // 转发到本地 MCP server
-        // 本函数唯一的调用面是 HTTP `POST /mcp`，而 wire 消费者答不了审批：`.ask` 若在这里
-        // park 到 broker，等的是本机 GUI 的一张审批卡，请求方只会一直沉默。实测（10-31，
-        // 默认 interactive 策略）：`tools/call write_file` 十二秒无响应（curl -m 12 → 000），
-        // 文件也没写。三条 chat/completions/anthropic 线都传 `headless: true` 并 fail-closed
-        // 拒绝，只有这条线没报自己的通道。codex `codex-rs/exec/src/lib.rs:566` 同一语义。
+        // Forward to the local MCP server. The only caller is the HTTP POST /mcp route,
+        // whose client cannot answer an approval card, so this line declares its channel:
+        // headless, refused fail-closed at the gate (codex codex-rs/exec/src/lib.rs:566).
         return await server.dispatch(trimmed, headless: true)
     }
 
-    /// 处理 Bridge 管理命令（内部路由）
+    /// Routes `$bridge/` management commands; nil for anything else.
     private func handleBridgeCommand(_ line: String) async -> String? {
         guard let data = line.data(using: .utf8),
             let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -249,7 +221,7 @@ actor MCPBridge {
             return nil
         }
 
-        // 非 bridge 命令直接返回 nil 让其继续到 MCPServer
+        // Non-bridge methods fall through to MCPServer.
         guard method.hasPrefix("$bridge/") else { return nil }
 
         let reqID = obj["id"] as Any?
@@ -266,9 +238,9 @@ actor MCPBridge {
             }
             let args = params["args"] as? [String] ?? []
             let caps = params["capabilities"] as? [String] ?? []
-            // 响应预算可覆盖（codex `startup_timeout_sec` / `tool_timeout_sec`）。越界值
-            // 在这里就拒，命名字段 + 区间 + 原值：一个填错的数字不该换来 15 s 的黑盒等待
-            // 或一条落在过去的死线。
+            // Response budgets are overridable (codex `startup_timeout_sec` /
+            // `tool_timeout_sec`). Out-of-range values are refused here by field name,
+            // range, and sent value: a mistyped number must not buy a silent wait.
             let startupOverride: TimeInterval?
             let toolOverride: TimeInterval?
             do {
@@ -279,7 +251,7 @@ actor MCPBridge {
                     params: params, key: "tool_timeout_sec",
                     configDefault: config.toolTimeoutSeconds)
             } catch {
-                // 这两个参数的任何失败都是 invalid params：-32602 + 名字 + 区间 + 原值。
+                // Any failure on these two params is invalid params: -32602 names field, range, sent value.
                 return jsonError(error.localizedDescription, code: -32602, id: reqID)
             }
             do {
@@ -312,9 +284,9 @@ actor MCPBridge {
         }
     }
 
-    // MARK: - 工具路由
+    // MARK: - Tool routing
 
-    /// 路由工具调用请求到合适的处理者。
+    /// Routes a tool call to its handler: cache, local registry, then external fan-out.
     func routeToolCall(_ toolName: String, arguments: String) async throws -> String {
         // 1. Cache check
         if config.callCacheEnabled {
@@ -325,7 +297,7 @@ actor MCPBridge {
             }
         }
 
-        // 2. 本地 ToolRegistry。通过 dispatch 发送 tools/call 请求
+        // 2. Local ToolRegistry, through a dispatched tools/call.
         do {
             let result = try await callLocalTool(toolName, arguments: arguments)
             if config.callCacheEnabled {
@@ -337,7 +309,7 @@ actor MCPBridge {
             log.debug("Local registry miss: \(toolName)")
         }
 
-        // 3. Fan-out 到外部 MCP servers.
+        // 3. Fan-out to external MCP servers.
         // Security gate FIRST (codex #41094 parity: MCP calls are first-class
         // approval objects, not hook-enumerated). `securityGate(forExternalTool:)`
         // routes through `ToolRegistry.securityPrecheckExternal`: a deny/ask
@@ -370,13 +342,12 @@ actor MCPBridge {
         try await toolRegistry.securityPrecheckExternal(toolName: toolName, arguments: arguments)
     }
 
-    /// 调用本地工具（通过 MCPServer dispatch）。
+    /// Calls a local tool through MCPServer dispatch.
     private func callLocalTool(_ toolName: String, arguments: String) async throws -> String {
         guard !toolName.isEmpty else {
             throw MCPBridgeError.routingFailed(toolName, reason: "Empty tool name")
         }
 
-        // 构造 JSON-RPC 请求
         let params: [String: Any] =
             if let data = arguments.data(using: .utf8),
                 let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
@@ -411,10 +382,9 @@ actor MCPBridge {
                 toolName, reason: "Local tool not found or execution failed")
         }
 
-        // 协议级失败(本地未注册该工具 → result 无 content/structuredContent)必须
-        // throw 回 local-miss → 外部路径 + 安全门；`decodeToolCallResult` 的兜底块
-        // 是"解码失败提示"而非"调用成功"，不得让它在此冒充成功返回（回归:
-        //  .never 门因此被绕过, elicit 入站链全断)。
+        // A protocol-level miss (no content and no structuredContent in result) must throw
+        // as a local miss, so the call reaches the external path and its security gate.
+        // decodeToolCallResult's fallback block is a failure hint, not a success: never let it return here.
         let hasContent = (result["content"] as? [[String: Any]]) != nil
         let hasStructured =
             result["structuredContent"] != nil && !(result["structuredContent"] is NSNull)
@@ -423,14 +393,14 @@ actor MCPBridge {
                 toolName, reason: "Local tool not found or execution failed")
         }
 
-        // 检查是否是错误响应（先于内容解析：错误语义优先，保持既有 throw 语义）
+        // Error response first: its semantics outrank content parsing (throw stays).
         if (result["isError"] as? Bool) == true {
             let first = (result["content"] as? [[String: Any]])?.first
             let errText = (first?["text"] as? String) ?? "Local tool execution failed"
             throw MCPBridgeError.routingFailed(toolName, reason: errText)
         }
 
-        // 解码：委托单一真源（structuredContent 优先于 content，codex 基准）。
+        // Decode through the single source of truth: structuredContent outranks content (codex baseline).
         let blocks = Self.decodeToolCallResult(result)
         let rendered = Self.renderToolResultBlocks(blocks)
 
@@ -441,12 +411,11 @@ actor MCPBridge {
         return rendered
     }
 
-    /// 路由到外部 MCP servers。
+    /// Routes the call to connected external servers per fan-out strategy.
     private func routeToExternalServers(
         _ toolName: String,
         arguments: String,
     ) async throws -> String {
-        // 查找已连接且支持 tools 能力的 external clients
         let clientNames = endpointHandles.values
             .filter { $0.status == .connected && $0.endpoint.capabilities.contains("tools") }
             .map(\.endpoint.name)
@@ -455,7 +424,6 @@ actor MCPBridge {
             throw MCPBridgeError.noServerAvailable(toolName)
         }
 
-        // 解析 arguments JSON
         let argsDict: [String: Any] =
             if let data = arguments.data(using: .utf8),
                 let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
@@ -475,7 +443,7 @@ actor MCPBridge {
         }
     }
 
-    /// 并行 fan-out：同时发给所有外部 server，取第一个成功结果。
+    /// Parallel fan-out: call every external server at once, return the first success.
     private func routeParallel(
         _ toolName: String,
         arguments: [String: Any],
@@ -514,7 +482,7 @@ actor MCPBridge {
         }
     }
 
-    /// 串行 fan-out：按顺序尝试每个 server。
+    /// Serial fan-out: try each server in order.
     private func routeSerial(
         _ toolName: String,
         arguments: [String: Any],
@@ -547,7 +515,7 @@ actor MCPBridge {
         throw lastError ?? MCPBridgeError.allExternalServersFailed(toolName)
     }
 
-    /// 首次响应 fan-out（与串行相同，但只返回第一个结果）。
+    /// First-response fan-out: identical to serial, keeps only the first result.
     private func routeFirstResponse(
         _ toolName: String,
         arguments: [String: Any],
@@ -568,10 +536,11 @@ actor MCPBridge {
     /// the content vanishing (old local/handler paths both did).
     /// Baseline: codex `75cb7c903d` "Preserve MCP tool output as content items"
     /// Non-text content must survive the tool-result channel.
-    // MARK: - tools/call 响应解码（structuredContent 单一真源）
+    // MARK: - tools/call response decoding (structuredContent single source)
 
-    /// 解码 JSON-RPC tools/call **完整响应**（含 `result` 外层）。
-    /// 外部 stdio 客户端路径入口；本地 dispatch 路径用 `decodeToolCallResult`。
+    /// Decodes a full JSON-RPC tools/call response (the `result` wrapper included).
+    /// Entry for the external stdio client path; the local dispatch path calls
+    /// `decodeToolCallResult` directly.
     static func parseToolCallJSON(_ json: String) -> [[String: String]] {
         guard let data = json.data(using: .utf8),
             let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -582,14 +551,17 @@ actor MCPBridge {
         return decodeToolCallResult(result)
     }
 
-    /// 解码 tools/call **result 对象**为内容块（两条 dispatch 路径的单一真源）。
+    /// Decodes the tools/call `result` object into content blocks (the single source
+    /// of truth for both dispatch paths).
     ///
-    /// codex 基准（`codex-rs/protocol/src/models.rs:2227-2266` 真值链）：
-    /// - `structuredContent` 非 null → **序列化后优先于 `content`**（模型的结构化语义视图）；
-    /// - 缺失/显式 null → 回退 `content` 数组（text 直出；非文本块由 renderer 折叠为 `[type]` 占位）；
-    /// - 无 `content` 且无结构化 → 失败提示块。
+    /// Truth chain from codex (`codex-rs/protocol/src/models.rs:2227-2266`):
+    /// - `structuredContent` not null → serialized, ahead of `content` (the model's
+    ///   structured semantic view);
+    /// - missing or explicit null → fall back to the `content` array (text verbatim;
+    ///   non-text blocks collapse to a `[type]` placeholder in the renderer);
+    /// - neither → a failure hint block.
     static func decodeToolCallResult(_ result: [String: Any]) -> [[String: String]] {
-        // codex: structuredContent 非 null 时独占输出（序列化优先于 content 数组）。
+        // codex: a non-null structuredContent owns the output (serialized, ahead of content).
         if let structured = result["structuredContent"], !(structured is NSNull) {
             return [["type": "text", "text": serializeStructuredContent(structured)]]
         }
@@ -597,7 +569,7 @@ actor MCPBridge {
         guard let content = result["content"] as? [[String: Any]] else {
             return [["type": "text", "text": "Failed to parse response"]]
         }
-        // 逐块拍平为 [String: String] 保证 Sendable（renderer 只认 text/type 两键）。
+        // Flatten each block to [String: String] for Sendable (the renderer reads only text and type).
         return content.map { block -> [String: String] in
             var coerced: [String: String] = [:]
             for (key, value) in block {
@@ -607,18 +579,19 @@ actor MCPBridge {
         }
     }
 
-    /// 序列化 structuredContent 为紧凑 JSON 字符串。
+    /// Serializes structuredContent to a compact JSON string.
     ///
-    /// structuredContent 是 MCP spec（2025-06-18）的 **任意 JSON Value**,
-    /// object / array / string / number / boolean 全合法。`JSONSerialization`
-    /// 拒收 top-level scalar/array（`isValidJSONObject` 只许 NSDictionary/NSArray），
-    /// 故统一走 `JSONEncoder` + `JSONValue`（Codable），四种形态全覆盖。
-    // 注: JSONValue / toJSONValue 为 internal。测试 target 走 @testable import（仓库既有惯例）。
+    /// MCP spec (2025-06-18) makes structuredContent an arbitrary JSON value: object,
+    /// array, string, number, and boolean are all legal. `JSONSerialization` rejects
+    /// top-level scalars and arrays (`isValidJSONObject` allows only NSDictionary and
+    /// NSArray), so everything goes through `JSONEncoder` + `JSONValue` (Codable).
+    /// `JSONValue` and `toJSONValue` are internal; the test target reaches them by
+    /// `@testable import`, the existing repo convention.
     internal static func serializeStructuredContent(_ value: Any) -> String {
         let encoder = JSONEncoder()
         guard let jv = Self.toJSONValue(value), let data = try? encoder.encode(jv)
         else {
-            // 非 JSON 输入（Date 等极端情形）：降级 Swift 描述，绝不静默吞。
+            // Non-JSON input (a Date, say): degrade to the Swift description, never swallow it.
             return String(describing: value)
         }
         return String(decoding: data, as: UTF8.self)
@@ -626,9 +599,9 @@ actor MCPBridge {
 
     private static func toJSONValue(_ v: Any) -> JSONValue? {
         if v is NSNull { return .null }
-        // NSNumber/Bool 桥接歧义: `1 as? Bool` 与 `true as? Int` 都成功。任何固定
-        // 先/后顺序都会失真其中一个。按底层类型身份判别: JSONSerialization 的
-        // JSON true/false 是 CFBoolean(@?)；其余 NSNumber 一律数值。
+        // NSNumber/Bool bridging is ambiguous: `1 as? Bool` and `true as? Int` both
+        // succeed, so any fixed order distorts one. Judge by underlying type identity:
+        // JSONSerialization emits CFBoolean (@?) for true/false; every other NSNumber is numeric.
         if let num = v as? NSNumber {
             if CFGetTypeID(num as CFTypeRef) == CFBooleanGetTypeID() {
                 return .bool(num.boolValue)
@@ -658,10 +631,11 @@ actor MCPBridge {
         return nil
     }
 
-    // MARK: - JSON 值类型（structuredContent 任意 JSON Value 编码）
+    // MARK: - JSON value type (arbitrary structuredContent encoding)
 
-    /// MCP `structuredContent` 是任意 JSON Value（object / array / string / number / bool / null）。
-    /// `JSONEncoder`/`JSONSerialization` 拒收 top-level scalar/array，故用本类型统一编码。
+    /// MCP `structuredContent` is an arbitrary JSON value (object, array, string,
+    /// number, bool, null). `JSONEncoder` and `JSONSerialization` reject top-level
+    /// scalars and arrays, so this type encodes all of them.
     enum JSONValue: Codable, Sendable {
         case null
         case bool(Bool)
@@ -729,7 +703,7 @@ actor MCPBridge {
         return parts.joined(separator: "\n---\n")
     }
 
-    /// 向指定客户端转发工具调用，合并内容块为字符串。
+    /// Forwards a tool call to one client and merges the content blocks into a string.
     private func forwardToolCall(
         to client: MCPStdioClient,
         tool: String,
@@ -752,7 +726,7 @@ actor MCPBridge {
         return rendered
     }
 
-    // MARK: - Endpoint 管理
+    // MARK: - Endpoint management
 
     /// Discover tools from an MCP endpoint and register them to the global ToolRegistry.
     /// Tools are tagged with `mcpSource` so they can be batch-unregistered on disconnect.
@@ -778,12 +752,12 @@ actor MCPBridge {
         for toolInfo in tools {
             let toolName = (toolInfo["name"] as? String) ?? ""
             guard !toolName.isEmpty else { continue }
-            // MCP 工具级 description 必须透传。外部工具模型同样要看到"这工具干嘛"。
+            // The tool-level description must pass through: the model needs to see what an external tool does.
             let mcpDescription = (toolInfo["description"] as? String) ?? ""
 
             // Build schema from MCP inputSchema
-            // 参数面形状保真（保 JSON Schema 形状：number 不截整、
-            // object 保嵌套 properties、array 保 items、required 保子集）。
+            // Argument-shape fidelity: number stays fractional, object keeps nested
+            // properties, array keeps items, required keeps its subset.
             let inputSchema = toolInfo["inputSchema"] as? [String: Any] ?? [:]
             let inputRequired = inputSchema["required"] as? [String]
             func mapMCPParam(_ dict: [String: Any], name: String) -> ToolParameter {
@@ -796,7 +770,7 @@ actor MCPBridge {
                 switch typeString {
                 case "string":
                     if let items = dict["items"] as? [String: Any] {
-                        // 字符串数组(如 tags: [string])
+                        // A string with items is a string array (e.g. tags).
                         return ToolParameter(
                             type: .array,
                             description: description,
@@ -895,7 +869,7 @@ actor MCPBridge {
         return results
     }
 
-    /// ledger 口径：已装配优先，否则按唯一解析点算"将要生效"的值。
+    /// Ledger rule: the applied budget wins; otherwise the about-to-apply value from the one resolver point.
     nonisolated fileprivate static func effectiveBudget(
         for handle: EndpointHandle, config: MCPBridgeConfig
     ) -> MCPRPCBudgets {
@@ -907,11 +881,11 @@ actor MCPBridge {
                 configTool: config.toolTimeoutSeconds)
     }
 
-    /// 从 `$bridge/endpoint/connect` 的 params 里取一条响应预算。
+    /// Reads one response budget from `$bridge/endpoint/connect` params.
     ///
-    /// 缺席 = `nil`（交给 bridge config）；非数字或越界 = 抛错，由调用方译成
-    /// JSON-RPC -32602，命名「字段 + 区间 + 原值」。绝不静默取整成别的数：调用方
-    /// 必须知道自己那次覆盖到底生效了没有。
+    /// Absent = `nil` (the bridge config decides); a non-number or out-of-range value
+    /// throws, and the caller answers JSON-RPC -32602 naming field, range, and sent
+    /// value. Never round silently: the caller must know whether its override took effect.
     nonisolated static func wireTimeout(
         params: [String: Any], key: String, configDefault: TimeInterval
     ) throws -> TimeInterval? {
@@ -924,10 +898,10 @@ actor MCPBridge {
             field: key, explicit: raw.doubleValue, fallback: configDefault)
     }
 
-    /// 连接外部 MCP endpoint（启动子进程 + initialize + discover tools）。
+    /// Connects an external MCP endpoint: spawn the child, initialize, discover tools.
     ///
-    /// 两个超时参数是 per-endpoint 覆盖（nil = 用 config）；数值域已由 wireTimeout
-    /// 把过，此处不再判一遍（一个决定一个家）。
+    /// The two timeouts are per-endpoint overrides (nil = config). Their range was already
+    /// checked by `wireTimeout`, so nothing is checked twice (one decision, one home).
     func connectEndpoint(
         name: String,
         command: String,
@@ -982,7 +956,7 @@ actor MCPBridge {
         }
     }
 
-    /// 断开外部 MCP endpoint。
+    /// Disconnects an external MCP endpoint.
     func disconnectEndpoint(name: String) async {
         // Unregister tools from this MCP source before disconnecting
         await toolRegistry.unregisterToolsFromSource(name)
@@ -1002,9 +976,8 @@ actor MCPBridge {
         log.info("Endpoint \(name) disconnected")
     }
 
-    // MARK: - 状态查询
+    // MARK: - Status
 
-    /// Bridge 状态。
     private func bridgeStatus() -> [String: Any] {
         var connected = 0
         for handle in endpointHandles.values where handle.status == .connected {
@@ -1017,14 +990,14 @@ actor MCPBridge {
             "endpoints": endpointHandles.count,
             "connectedEndpoints": connected,
             "cacheEnabled": config.callCacheEnabled,
-            // 未覆盖 endpoint 的默认预算。超时会改变调用方的行为，写进值里才谈得上
-            // 被验证（AGENTS.md：值里的效果要有读它的门）。
+            // The default budget for endpoints without an override. A timeout changes
+            // caller behaviour, so the value must be published to be verifiable.
             "startupTimeoutSeconds": config.startupTimeoutSeconds,
             "toolTimeoutSeconds": config.toolTimeoutSeconds,
         ]
     }
 
-    /// 列出已注册的远程端点。
+    /// Lists the registered remote endpoints.
     func listEndpoints() -> [[String: Any]] {
         endpointHandles.values.map { handle in
             [
@@ -1034,8 +1007,9 @@ actor MCPBridge {
                 "capabilities": handle.endpoint.capabilities,
                 "status": handle.status.rawValue,
                 "lastError": handle.lastError as Any,
-                // 生效预算：连成过的报 client 装配的那两个数；没连成的报同一条规则算出来的
-                // 将要生效值。操作员由此看得见"这台 server 的调用最多等多久"，不必猜常数。
+                // Effective budget: a connected endpoint reports the two numbers its client
+                // applied; an unconnected one reports the value the same rule resolves. The
+                // operator sees the max wait per call without guessing a constant.
                 "startupTimeoutSeconds": Self.effectiveBudget(for: handle, config: config)
                     .startupSeconds,
                 "toolTimeoutSeconds": Self.effectiveBudget(for: handle, config: config).toolSeconds,
@@ -1064,21 +1038,18 @@ actor MCPBridge {
         }
     }
 
-    // MARK: - 缓存
+    // MARK: - Cache
 
-    /// 清空缓存。
     func clearCache() async {
         await callCache.clear()
     }
 
-    // MARK: - JSON 辅助
+    // MARK: - JSON helpers
 
-    /// 构造 JSON-RPC 响应消息。
     private func jsonResult(_ body: Any) -> String {
         jsonResult(body, id: nil)
     }
 
-    /// 带请求 id 的 JSON-RPC 响应。
     private func jsonResult(_ body: Any, id: Any?) -> String {
         var dict: [String: Any] = ["jsonrpc": "2.0", "result": body]
         if let id { dict["id"] = id }
@@ -1090,7 +1061,6 @@ actor MCPBridge {
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// 构造 JSON-RPC 错误消息。
     private func jsonError(_ message: String, code: Int) -> String {
         jsonError(message, code: code, id: nil)
     }
@@ -1110,17 +1080,16 @@ actor MCPBridge {
 
     // MARK: - Cache key
 
-    /// 生成工具调用缓存 key。
     private func cacheKey(for toolName: String, args: String) -> String {
         let hash = Insecure.MD5.hash(data: args.data(using: .utf8) ?? Data())
         let hashStr = hash.map { String(format: "%02x", $0) }.joined()
         return "\(toolName):\(hashStr)"
     }
 
-    // MARK: - Test hooks（shutdown 锁测试断言面）
+    // MARK: - Test hooks (shutdown assertion surface)
 
-    /// 每个 external endpoint 当前 client 的子进程 PID（-1 = 无 client / 无进程）。
-    /// 测试断言 shutdown 前后 PID 存活状态翻转（terminate 生效）。
+    /// Child PID of each external endpoint's client (-1 = no client or no process).
+    /// Tests assert liveness flips across shutdown (terminate took effect).
     func testClientPIDs() async -> [String: Int32] {
         var m: [String: Int32] = [:]
         for (name, client) in externalClients {
@@ -1129,7 +1098,7 @@ actor MCPBridge {
         return m
     }
 
-    /// endpoint 状态快照（测试断言 shutdown 后 handle 为 .disconnected 或 absent）。
+    /// Endpoint status snapshot (tests assert each handle is .disconnected or absent after shutdown).
     func testEndpointStatuses() -> [String: String] {
         var m: [String: String] = [:]
         for (name, handle) in endpointHandles {
@@ -1138,8 +1107,8 @@ actor MCPBridge {
         return m
     }
 
-    /// 每个 endpoint client 的子进程是否仍在运行（进程句柄层面，zombie 安全）。
-    /// shutdown 后应全为 false（terminate 生效，无孤儿存活）。
+    /// Whether each client's child is still running (process-handle level, zombie-safe).
+    /// All false after shutdown: terminate took effect, no orphan survives.
     func testClientChildRunning() async -> [String: Bool] {
         var m: [String: Bool] = [:]
         for (name, client) in externalClients {
@@ -1150,7 +1119,7 @@ actor MCPBridge {
 
     // MARK: - Shutdown
 
-    /// 优雅关闭所有资源。
+    /// Gracefully shuts down every resource.
     ///
     /// Contract: every connected external endpoint is fully torn down,
     /// `client.disconnect()` → `cleanup()` → `cleanupProcess()` → `proc.terminate()`,
@@ -1168,19 +1137,23 @@ actor MCPBridge {
         log.info("MCPBridge shutdown complete")
     }
 
-    // MARK: - 入站请求应答（MCP stdio 双向通道）
+    // MARK: - Inbound request responses (MCP stdio is bidirectional)
 
-    /// 外部 MCP server 的入站请求应答面（`MCPStdioClient.incomingRequestHandler`）。
+    /// The response surface for inbound requests from external MCP servers
+    /// (`MCPStdioClient.incomingRequestHandler`).
     ///
-    /// MCP stdio 是双向 JSON-RPC：elicitation server 会在 `tools/call` 响应**之前**
-    /// 发 `elicit`（user-verification）/ `ping` 入站请求（codex `555b82afa9`
-    /// "Add opt-in MCP user-verification transport" 的 server 面）。应答语义：
-    /// - `elicit` → 审批门裁决（`securityElicitationAccepts`，`.never`→decline /
-    ///   `.auto`→accept / `.interactive`→UI 裁决挂起）→ wire `{"action":"accept",
-    ///   "content":{...}}` / `{"action":"decline"}`（MCP elicitation response shape）
-    /// - `ping` → `{}` 空 result（MCP spec：无数据）
-    /// - notification → `nil`（不应答）；其余入站请求 → 不猜不答（`nil`），记 warning。
-    /// - Returns: 要写回 server 的 JSON-RPC 响应行；`nil` = 不应答。
+    /// MCP stdio is bidirectional JSON-RPC: an elicitation server sends `elicit`
+    /// (user-verification) and `ping` requests *before* the `tools/call` answer (the
+    /// server side of codex `555b82afa9` "Add opt-in MCP user-verification transport").
+    /// Response semantics:
+    /// - `elicitation/create` → the approval gate decides (`securityElicitationAccepts`:
+    ///   `.never` declines, `.auto` accepts, `.interactive` suspends for a UI verdict) →
+    ///   wire `{"action":"accept","content":{...}}` or `{"action":"decline"}` (the MCP
+    ///   elicitation response shape).
+    /// - `ping` → `{}` empty result (MCP spec: no data).
+    /// - notification → `nil` (no answer); any other inbound request → no guess, no
+    ///   answer (`nil`), warning logged.
+    /// - Returns: the JSON-RPC response line to write back; `nil` = do not answer.
     func respondInboundRequest(_ line: String, from endpointName: String) async -> String? {
         guard
             let data = line.data(using: .utf8),
@@ -1192,9 +1165,9 @@ actor MCPBridge {
         }
         let id = obj["id"] as Any?
         switch method {
-        // MCP spec 2025-06-18（client/elicitation）wire method 名 = `elicitation/create`
-        // （codex 权威常量 `MCP_ELICITATION_CREATE_METHOD = "elicitation/create"`；
-        // 旧实现写 `"elicit"`。规范 server 发的请求会落 default 分支被丢弃）。
+        // The spec (2025-06-18 client/elicitation) wire method name is `elicitation/create`
+        // (codex constant `MCP_ELICITATION_CREATE_METHOD`); a spec server's request would
+        // otherwise fall into `default` and be dropped.
         case "elicitation/create":
             let params = obj["params"] as? [String: Any]
             if let message = params?["message"] as? String {
@@ -1202,17 +1175,18 @@ actor MCPBridge {
                     try await toolRegistry.securityElicitationAccepts(
                         server: endpointName, message: message)
                 } catch {
-                    // spec 三动作模型：decline = 用户显式拒绝，content 省略。
+                    // The spec's three-action model: decline is an explicit refusal, content omitted.
                     let decline: [String: Any] = [
                         "jsonrpc": "2.0", "id": id as Any, "result": ["action": "decline"],
                     ]
                     return Self.inboundResponseJSON(decline)
                 }
             }
-            // accepted：form-mode 的 content 承载表单数据。本 client 无交互式表单面，
-            // gate 语义下以空 content 应答（schema default 由 server 侧兜底）；
-            // 与 spec "action: accept + content 匹配请求 schema" 相容（content 可省略于
-            // 无数据可提交的场景，如 URL-mode 即显式省略 content）。
+            // Accepted: in form-mode `content` carries the form data. This client has no
+            // interactive form surface, so it answers with empty content under gate semantics
+            // (the server applies the schema default). That stays compatible with the spec's
+            // "action: accept + content matching the request schema": content may be omitted
+            // when there is nothing to submit, as URL-mode does explicitly.
             let accept: [String: Any] = [
                 "jsonrpc": "2.0", "id": id as Any, "result": ["action": "accept"],
             ]
@@ -1229,7 +1203,9 @@ actor MCPBridge {
         }
     }
 
-    /// 序列化入站请求应答行（JSON 键序无意义；失败回退固定安全形状。宁可错形也不返回 nil 让 server 挂等）。
+    /// Serializes the inbound response line. JSON key order carries no meaning. On a
+    /// serialization failure the fixed safe shape answers: a wrong shape beats returning
+    /// nil and leaving the server waiting.
     private static func inboundResponseJSON(_ dict: [String: Any]) -> String {
         guard let data = try? JSONSerialization.data(withJSONObject: dict)
         else {
@@ -1238,7 +1214,7 @@ actor MCPBridge {
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// 每个 endpoint client 最近一次应答过的入站请求计数快照（测试断言面）。
+    /// Snapshot of inbound responses each client answered (test assertion surface).
     func testClientElicitationStats(name: String) async -> (elicitationCount: Int, pongCount: Int) {
         guard let client = externalClients[name] else {
             return (0, 0)
@@ -1248,9 +1224,8 @@ actor MCPBridge {
     }
 }
 
-// MARK: - Bridge 错误类型
+// MARK: - Bridge errors
 
-/// MCP Bridge 错误类型。
 public enum MCPBridgeError: Error, Sendable {
     case routingFailed(String, reason: String)
     case noServerAvailable(String)
