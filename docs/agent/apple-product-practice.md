@@ -5,7 +5,7 @@ as products. This file is the corrected reading: the practice of a mature native
 cited at a file on this machine (`~/references`, read-only), then the delta this tree owes. It is the wedge
 rounds' knowledge base; `comparator-repos.md` keeps the per-tree registry, this file keeps the method.
 
-## The six practices, each with the file that teaches it
+## The seven practices, each with the file that teaches it
 
 1. **The release is a transaction with evidence, not an event.** `Rapid-MLX/RELEASE.md`: the only manual act
    is merging one commit `chore: bump version to X.Y.Z` carrying a **non-empty** user-readable
@@ -44,6 +44,25 @@ rounds' knowledge base; `comparator-repos.md` keeps the per-tree registry, this 
    9 296 lines across api/models/server/internals/validate — the docs ARE a surface, with the model table as
    its promise layer.
 
+7. **The agent product: serving shaped for harnesses, integration without config editing**
+   (`omlx/` — read at the object 12-03, after its wire behavior had already moved our 11-30 `metrics` ruling
+   without its product ever being read). The thesis is agent-readiness as engineering: tiered KV (hot RAM +
+   cold SSD) survives mid-conversation context change "making local LLMs practical for real coding work with
+   tools like Claude Code"; § "Claude Code Optimization" reports the model's REAL context window so the
+   harness auto-compacts, plus SSE keep-alive through long prefill. Delivery: a Welcome screen with three
+   steps (model dir → server start → first download); one-click harness setup for eight harnesses from the
+   admin dashboard, "no manual config editing required"; `omlx launch codex` starts the harness server-side
+   and hands it a catalog of every resident model so `/model` and the app picker stay live; a menu-bar app +
+   a `~/.omlx/bin/omlx` shim (terminal AND Apple Shortcuts) all consume ONE admin API — one authority, many
+   skins. Its agent rules (`AGENTS.md`) carry a knob code that indicts our flag piles: no fix by disabling a
+   feature or adding a switch, no constant tuning without a confirmed cause, **no behavior env var — a
+   toggle a user needs becomes a setting with a settings-UI entry**; per-model settings are three dataclasses
+   (`Server/Model/SchedulerSettings`) mirrored in UI. Upstream fixes ride a named `omlx/patches/` module per
+   patch against the pinned mlx — our coreai-header stamps and pin policy want that home. Release channels
+   are tags too (`v0.8.5.dev1 → rc1 → v0.8.5`, 153 tags, active daily); 5 README locales; the brew tap
+   formula lives in-tree. (Owner standing ruling unchanged: oMLX is not a concurrency baseline — what is
+   borrowed here is product practice, not load numbers.)
+
 ## The delta this tree owes (each line names its practice number and its existing seam)
 
 | # | Delta | Seam that already exists |
@@ -55,5 +74,9 @@ rounds' knowledge base; `comparator-repos.md` keeps the per-tree registry, this 
 | P5 | `docs/internals.md`: per-subsystem engine doc (weight load, KV/prefix, lanes, ANE/CoreAI window, failure traces) — the content exists scattered in area guides | `Sources/ocoreai/Engine/AGENTS.md` et al. |
 | P6 | First screen rebuilt to splash grammar: dmg + brew, `ocoreai serve` → `Ready`, `ocoreai codex` verb, model×draft×measured table (gallery already renders cells) | `scripts/install.sh`, gallery sync, probe 64 |
 | P7 | entitlements content read and pinned with per-key reasons; crash-handler reality check; About panel | `ocoreai.entitlements`, `PrivacyInfo.xcprivacy` (two copies — one home) |
+| P8 | Harness integration as a product verb: GUI/dashboard button that WRITES the codex/opencode provider config for the user, and `ocoreai launch codex` handing the harness our resident-model catalog (practices 6-7) | probe 64 face (codex live), `endpoints[]`, `GET /v1/models` |
+| P9 | Welcome first-run: three guided steps to one real task (model dir → start → download → answer) | `loadProgress`, `DownloadProgressStore`, LFM3 default |
+| P10 | Knob code: every user-facing toggle graduates to a settings-UI entry; the `OCOREAI_*` behavior family audited against that rule (no silent env-only switches) | `SettingsStore`, Config struct, `.env.example` |
+| P11 | Release channels (`X.Y.Z.dev1/rc1` tags) + a named `patches/` home for pinned-upstream local fixes | `version.sh`, coreai fork headers, pin policy |
 
 Notarisation remains the owner's certificate act (passport, practice 1-2 shared precondition).

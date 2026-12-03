@@ -56,7 +56,15 @@ Contains: per-model serving knobs, and the four-part install machine. DMG, in-ap
   `~/.omlx/bin/omlx` shim, a self-serve tap in `Formula/omlx.rb` whose optional-kernel flag degrades instead
   of failing (`README.md:53`, `:58`; mechanics: `adoption-runbook.md` § The install machine).
 Borrow: consumed, that quartet is rung 2 of `docs/agent/long-horizon-goal.md`, and degraded-not-failed is
-  invariant 2 applied to packaging
+  invariant 2 applied to packaging. Agent-serving layer read at the object 12-03 (owner named it after the
+  first study round skipped it — the row already said "closest distribution analogue" and it still did not get
+  opened): tiered KV across a mid-conversation context change is its agent-readiness thesis, § Claude Code
+  Optimization (real window reported so the harness auto-compacts + SSE keep-alive), one-click setup for eight
+  harnesses from the admin dashboard, `omlx launch codex` with a resident-model catalog, Welcome three-step,
+  one admin API under three skins, the env-var-forbidding knob code, named `patches/` per upstream fix,
+  `dev1→rc1` tag channels. Full practice: `docs/agent/apple-product-practice.md` 7 + P8-P11. Its wire behavior
+  already moved our 11-30 `metrics` ruling; the product was read only now. Standing ruling: not a concurrency
+  baseline — product practice is what is borrowed.
 
 - `hermes-agent`. Agent-loop reference (#2 in the category: 257 756 stars, 5 714 commits in 14 d, 234 tags)
 Contains: loop shape, tool-result handling. Second axis (10-28): the ops machine behind the number, 57 workflow
