@@ -68,9 +68,24 @@ struct SDKContinuationDeadlineTests {
         #expect(voice.contains("authorizationTimeoutSeconds"))
     }
 
+    @Test("AudioIO and the composer paste bridges carry the same deadline race")
+    func audioAndPasteBridges() throws {
+        let audio = codeOnly(try source("Sources/ocoreai/Multimodal/AudioIO.swift"))
+        #expect(count("withCheckedContinuation", in: audio) == 1)
+        #expect(count("ResumeOnce()", in: audio) == 1)
+
+        let paste =
+            codeOnly(
+                try source("Sources/ocoreai/UI/ViewModels/ChatState+ComposerIngest.swift"))
+        #expect(count("withCheckedContinuation", in: paste) == 2)
+        #expect(count("ResumeOnce()", in: paste) == 2)
+    }
+
     @Test("the ceilings are the pinned values, and unknown duration falls back honestly")
     func ceilingValues() throws {
         #expect(PlatformSTTTranscriber.authorizationTimeoutSeconds == 120)
+        #expect(AudioIO.authorizationTimeoutSeconds == 120)
+        #expect(ChatState.pasteLoadTimeoutSeconds == 30)
         #expect(PlatformSTTTranscriber.recognitionFloorSeconds == 60)
         #expect(PlatformSTTTranscriber.recognitionPerSecondFactor == 2)
         #expect(PlatformSTTTranscriber.recognitionOverheadSeconds == 30)

@@ -305,14 +305,31 @@ extension AudioIO {
 // MARK: - Speech-to-Text with VAD
 
 extension AudioIO {
-    /// Request authorization for speech recognition
-    func requestSpeechPermission() async -> Bool {
-        let granted = await withCheckedContinuation { continuation in
+    /// Authorization wait ceiling — liveness, not UX (same value and reasoning as
+    /// `SpeechTools.authorizationTimeoutSeconds`: the system prompt is the only
+    /// resumer and a headless host can never answer it). `nonisolated`: the value is
+    /// pure and tests read it off the main actor's island.
+    nonisolated static let authorizationTimeoutSeconds: TimeInterval = 120
+
+    /// Request authorization for speech recognition.
+    ///
+    /// Ceiling on the wait: same family and shape as `SpeechTools`' cloud leg
+    /// (root § Code Conventions: a continuation wrapped around an SDK callback
+    /// needs a deadline; the `ResumeOnce` race is the house shape). `nil` means no
+    /// decision was observed within the ceiling — the caller must not read it as a
+    /// denial.
+    func requestSpeechPermission() async -> Bool? {
+        await withCheckedContinuation {
+            (cont: CheckedContinuation<Bool?, Never>) in
+            let box = ResumeOnce()
             SFSpeechRecognizer.requestAuthorization { status in
-                continuation.resume(returning: status == .authorized)
+                box.fire { cont.resume(returning: status == .authorized) }
+            }
+            Task {
+                try? await Task.sleep(for: .seconds(Self.authorizationTimeoutSeconds))
+                box.fire { cont.resume(returning: nil) }
             }
         }
-        return granted
     }
 
     /// Check microphone permission. MacOS uses AVCaptureDevice.requestAccess
@@ -337,10 +354,15 @@ extension AudioIO {
     func transcribe(timeout: TimeInterval = 30, useVAD: Bool = true, feedback: Bool = true) async
         -> String?
     {
-        // 1. Check authorization
-        let authorized = await requestSpeechPermission()
-        guard authorized else {
-            audioLogger.error("[AudioIO] Speech recognition not authorized")
+        // 1. Check authorization. `nil` is "no decision within the ceiling", not a
+        // denial — the log names what was observed (invariant 2).
+        let decision = await requestSpeechPermission()
+        guard let decision, decision else {
+            let reason =
+                decision == nil
+                ? "speech recognition authorization was not answered within \(Int(Self.authorizationTimeoutSeconds))s"
+                : "Speech recognition not authorized"
+            audioLogger.error("[AudioIO] \(reason)")
             return nil
         }
 

@@ -7,7 +7,9 @@ questions: what improved, what same-session output proves it, and which gate goe
 note and `README.md`; a `## <dates>` section below groups the rounds of an older period, and dates on a
 heading are when the work landed (measured from git).
 
-## [Unreleased], 2026-09-05 → 2026-12-03
+## [Unreleased], 2026-09-05 → 2026-12-04
+
+**12-04 全仓 review 修复⑧:期限族补网——语音授权路径与粘贴板桥不再 park(G1/G2,第一轮的漏网后裔)**。改了什么:①`AudioIO.requestSpeechPermission`——与 F1 同族(`SFSpeechRecognizer.requestAuthorization` 的 continuation 无期限),第一轮 grep 列表里见到未读,本轮补上:120s 上限 + `ResumeOnce` 竞速;返回形 `Bool → Bool?`,`nil` = 「未观察到决定」,调用方日志区分「未答」与「未授权」(resume `false` 会谎称未授权,invariant 2)。②`ChatState` 的 NSItemProvider 双桥(粘贴板文件/图像)——30s 上限,超时 resume `nil`,composer 不再被一个不会到来的回调挂住。门:`SDKContinuationDeadlineTests` 扩两文件扫描(AudioIO 1 continuation / ComposerIngest 2,各配 `ResumeOnce`)+ 两常量精确值钉(`nonisolated`,测试可读)。本会话证明:build exit 0;新门 6/6;音频/多模态/composer 回归 148/148;format-check 零重排。红门:同扫描(撤任一 box 即计数红)。**记录不修、席位另落**:crash handler 信号路径定罪((a)/(b) 待 owner 选)与 `SessionWorkspace.git` 无期限等待(投机性 backstop)各入 open-items 裁决席位,见下轮记录段。
 
 **12-04 全仓 review 修复⑦:静默失败出声 + 三条 Sendable 警告清零**。改了什么:①`SemanticSearch.embedMessage_impl` 的 UPDATE 失败被 `try?` 吞掉无日志——嵌入失败的消息永久缺席语义搜索且无痕迹,改 do/catch+logger.warning(行保持未嵌入,日志说出原因)。②`HarnessConnect.probeServer` 的三条 captured-var 警告(failure/statusCode/body 在 @Sendable 闭包内变更)——信号量的 happens-before 边真实但类型检查器不可见,收进 `ProbeBox`(@unchecked Sendable,逐字段 justification:handler 写、signal/wait 定序、waiter 读;超时路径的迟到写无人读,box 因闭包持有而活过调用),警告清零。本会话证明:build 警告列表 HarnessConnect 条目=0;Client/Semantic 区回归 110/110;format-check 零重排。红门:不新设(警告清零是编译层自证;嵌入失败日志为行为补全,既有 SemanticSearch 套件绿)。
 

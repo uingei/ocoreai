@@ -187,30 +187,51 @@ extension ChatState {
     //
     // `NSItemProvider` on this deployment target only exposes completion-handler
     // loading, so each bridge resumes exactly once on every path. Including the
-    // error path, which resumes `nil` rather than leaving the composer hanging.
+    // error path, which resumes `nil` rather than leaving the composer hanging —
+    // and now the deadline path: a load whose completion never arrives (a huge or
+    // locked pasteboard item) resumes `nil` too, so the composer is never parked
+    // (root § Code Conventions: a continuation wrapped around an SDK callback needs
+    // a deadline; the `ResumeOnce` race is the house shape).
+
+    /// Pasteboard-load ceiling. A local pasteboard read lands in milliseconds; 30 s
+    /// is generous enough for a large clipboard image and short enough that the
+    /// composer is never held on a load that will not arrive.
+    nonisolated static let pasteLoadTimeoutSeconds: TimeInterval = 30
 
     private static func pastedFileURL(_ provider: NSItemProvider) async -> URL? {
-        await withCheckedContinuation { continuation in
+        await withCheckedContinuation { (cont: CheckedContinuation<URL?, Never>) in
+            let box = ResumeOnce()
             provider.loadItem(
                 forTypeIdentifier: UTType.fileURL.identifier, options: nil
             ) { item, _ in
-                if let url = item as? URL {
-                    continuation.resume(returning: url)
-                } else if let fileURL = item as? NSURL {
-                    continuation.resume(returning: fileURL as URL)
-                } else {
-                    continuation.resume(returning: nil)
+                box.fire {
+                    if let url = item as? URL {
+                        cont.resume(returning: url)
+                    } else if let fileURL = item as? NSURL {
+                        cont.resume(returning: fileURL as URL)
+                    } else {
+                        cont.resume(returning: nil)
+                    }
                 }
+            }
+            Task {
+                try? await Task.sleep(for: .seconds(Self.pasteLoadTimeoutSeconds))
+                box.fire { cont.resume(returning: nil) }
             }
         }
     }
 
     private static func pastedImageData(_ provider: NSItemProvider) async -> Data? {
-        await withCheckedContinuation { continuation in
+        await withCheckedContinuation { (cont: CheckedContinuation<Data?, Never>) in
+            let box = ResumeOnce()
             provider.loadDataRepresentation(
                 forTypeIdentifier: UTType.image.identifier
             ) { data, _ in
-                continuation.resume(returning: data)
+                box.fire { cont.resume(returning: data) }
+            }
+            Task {
+                try? await Task.sleep(for: .seconds(Self.pasteLoadTimeoutSeconds))
+                box.fire { cont.resume(returning: nil) }
             }
         }
     }
