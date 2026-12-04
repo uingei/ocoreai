@@ -373,9 +373,11 @@ extension DirectInferenceClient {
             }
         }
 
-        // 2. Signal scheduler completion synchronously. Avoids actor mailbox round-trip
-        //    and ensures the scheduling request's memory reservation is cleared
-        //    immediately when this scope exits.
+        // 2. Release the scheduler reservation when this scope exits. Fire-and-forget
+        //    on purpose: a defer cannot await, and the unwind must not hold the actor
+        //    mailbox. It is NOT cleared "immediately" — a submit racing right behind
+        //    may briefly see the old reservation, which is conservative (it can
+        //    refuse, never over-admit) and self-heals once the task runs.
         defer {
             Task {
                 await scheduler.complete(schedulingRequest.id)
@@ -768,9 +770,11 @@ extension DirectInferenceClient {
             }
         }
 
-        // 2. Signal scheduler completion synchronously. Avoids actor mailbox round-trip
-        //    and ensures the scheduling request's memory reservation is cleared
-        //    immediately when this scope exits.
+        // 2. Release the scheduler reservation when this scope exits. Fire-and-forget
+        //    on purpose: a defer cannot await, and the unwind must not hold the actor
+        //    mailbox. It is NOT cleared "immediately" — a submit racing right behind
+        //    may briefly see the old reservation, which is conservative (it can
+        //    refuse, never over-admit) and self-heals once the task runs.
         defer {
             Task {
                 await scheduler.complete(schedulingRequest.id)

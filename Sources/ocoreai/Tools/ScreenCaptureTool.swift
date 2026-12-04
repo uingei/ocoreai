@@ -66,6 +66,8 @@ protocol ScreenCaptureBackend: Sendable {
 
 /// Real capture via `ScreenshotService` (macOS: ScreenCaptureKit one-shot;
 /// iOS: unimplemented → `nil` → honest `error:` text, never a silent pass).
+/// `@unchecked Sendable` is safe: no stored properties — it only forwards to
+/// the service singleton.
 struct PlatformScreenCapture: ScreenCaptureBackend, @unchecked Sendable {
     nonisolated func captureScreen() async -> String? {
         await ScreenshotService.shared.captureScreen()

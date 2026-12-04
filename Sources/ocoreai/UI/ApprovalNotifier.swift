@@ -119,6 +119,8 @@ enum ApprovalNotifier {
 
 /// Tap → jump to Chat tab. The banner there holds the adjudication buttons;
 /// this handler does NOT approve/deny (single decision surface by design).
+/// `@unchecked Sendable` is safe: no stored instance state — the delegate methods
+/// are stateless and the tap path hops to MainActor.
 final class ApprovalTapHandler: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
     static let shared = ApprovalTapHandler()
 
