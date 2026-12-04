@@ -9,6 +9,10 @@
 import Foundation
 import Logging
 
+#if canImport(Darwin)
+import Darwin
+#endif
+
 /// Connection status of an external MCP server.
 enum MCPClientConnectionStatus: String, Codable {
     case disconnected
@@ -370,7 +374,7 @@ actor MCPStdioClient {
 
     /// Cleans up the subprocess and the transport.
     private func cleanup() async {
-        cleanupProcess()
+        await cleanupProcess()
         await transport.close()  // Actor close() handles pipe cleanup internally
         status = .disconnected
         #if os(macOS)
@@ -511,6 +515,10 @@ actor MCPStdioClient {
             status = .connected
             log.info("Connected to '\(endpoint.name)' (pid: \(proc.processIdentifier))")
         } catch {
+            // A failed handshake must not orphan the spawned child: a server that never
+            // answers `initialize` keeps running with the pipes this scope is about to
+            // drop. Same escalation as disconnect.
+            await cleanupProcess()
             process = nil
             status = .error
             // Keep both the type and the evidence: folding .childExited / .timeout into
@@ -536,8 +544,9 @@ actor MCPStdioClient {
         // The child has exited: clean up, then reconnect.
         if let proc = process {
             _ = proc.terminationStatus  // make sure terminationStatus has synced
-            // Still running (extreme race): interrupt so it cannot wedge the pipe.
-            if proc.isRunning { proc.interrupt() }
+            // Still running (extreme race): escalate so it cannot wedge the pipe or
+            // outlive the reconnect — SIGTERM → grace → SIGKILL, the disconnect path's shape.
+            await Self.terminateWithEscalation(proc)
             process = nil
             await transport.close()
         }
@@ -592,12 +601,31 @@ actor MCPStdioClient {
     /// Snapshot of the child's stderr tail (test surface: was the evidence really taken, was it truncated).
     func testStderrTail() -> String? { stderrTail.snapshot() }
 
-    /// Terminates the child safely.
-    private func cleanupProcess() {
+    /// Terminates the child with escalation (see ``terminateWithEscalation(_:graceSeconds:)``).
+    private func cleanupProcess() async {
         #if os(macOS)
         guard let proc = process else { return }
+        await Self.terminateWithEscalation(proc)
+        #endif
+    }
+
+    /// SIGTERM → bounded grace → SIGKILL. House shape: `ExecSessions` (killGraceSeconds,
+    /// forceKill). `terminate()` alone leaves a child that ignores SIGTERM running after
+    /// cleanup drops the handle — and MCP children are third-party code, the population
+    /// least likely to behave. The bounded wait polls `isRunning`; by the time it reads
+    /// false Foundation has reaped the child, so the status is readable straight after
+    /// (ExecSessions' probe note). Testable on its own: a child that traps SIGTERM away
+    /// must still be dead when this returns.
+    static func terminateWithEscalation(_ proc: Process, graceSeconds: TimeInterval = 2) async {
+        #if os(macOS)
+        guard proc.isRunning else { return }
+        proc.terminate()
+        let deadline = Date().addingTimeInterval(graceSeconds)
+        while proc.isRunning, Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
         if proc.isRunning {
-            proc.terminate()
+            kill(proc.processIdentifier, SIGKILL)
         }
         #endif
     }
