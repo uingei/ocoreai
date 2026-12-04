@@ -9,6 +9,27 @@
 /// pattern without requiring the framework.
 import Foundation
 
+/// Runs a blocking synchronous file-tool body on a background queue.
+/// House discipline (ClockTools' header: a blocking wait never rides the caller's
+/// executor; `ExecTools.run` wraps `runSync` in the same shape): the `.py` verdict
+/// spawns py_compile and polls with `Thread.sleep` up to
+/// `PostWriteSyntax.timeoutSeconds`, and the file I/O around it blocks too — both
+/// move off whatever actor mailbox or cooperative-pool thread the tool dispatch
+/// rides. The body stays bounded (I/O + the verdict ceiling).
+private func offPool<Result: Sendable>(
+    _ body: @escaping @Sendable () throws -> Result
+) async throws -> Result {
+    try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Result, Error>) in
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                cont.resume(returning: try body())
+            } catch {
+                cont.resume(throwing: error)
+            }
+        }
+    }
+}
+
 /// Bootstrap the tool registry with built-in tools.
 ///
 /// - Parameters:
@@ -229,7 +250,9 @@ func bootstrapBuiltInTools(
                 ], required: ["path", "content"]),
             isDestructive: true
         ) { args in
-            try FileTools.write(path: args.path, content: args.content)
+            let path = args.path
+            let content = args.content
+            return try await offPool { try FileTools.write(path: path, content: content) }
         }
     )
 
@@ -284,13 +307,20 @@ func bootstrapBuiltInTools(
                 ], required: ["path", "oldString", "newString"]),
             isDestructive: true
         ) { args in
-            try FileTools.editFile(
-                path: args.path,
-                oldString: args.oldString,
-                newString: args.newString,
-                occurrences: args.occurrences,
-                replaceAll: args.replaceAll
-            )
+            let path = args.path
+            let oldString = args.oldString
+            let newString = args.newString
+            let occurrences = args.occurrences
+            let replaceAll = args.replaceAll
+            return try await offPool {
+                try FileTools.editFile(
+                    path: path,
+                    oldString: oldString,
+                    newString: newString,
+                    occurrences: occurrences,
+                    replaceAll: replaceAll
+                )
+            }
         }
     )
 
@@ -346,12 +376,14 @@ func bootstrapBuiltInTools(
                 ], required: ["path", "start_line", "end_line", "new_text"]),
             isDestructive: true
         ) { args in
-            try FileTools.editLines(
-                path: args.path,
-                startLine: args.startLine,
-                endLine: args.endLine,
-                newText: args.newText
-            )
+            let path = args.path
+            let startLine = args.startLine
+            let endLine = args.endLine
+            let newText = args.newText
+            return try await offPool {
+                try FileTools.editLines(
+                    path: path, startLine: startLine, endLine: endLine, newText: newText)
+            }
         }
     )
 
