@@ -109,6 +109,12 @@ final class ACPAgent {
     /// id we sent, so one response line resumes exactly one parked tool call.
     private var permissionContinuations: [Int: CheckedContinuation<ACPPermissionOutcome, Never>] =
         [:]
+    /// Which session each parked permission request belongs to. `session/cancel` cancels turn
+    /// tasks, but a continuation parked on `session/request_permission` is cancel-blind: without
+    /// this map a stopped turn stays parked until the editor answers that request or the
+    /// connection drops — codex #58350's ownership link (resolve a prompt when its request
+    /// ends), on the ACP side. The GUI face already carries it (`Agents/Approval.swift`).
+    private var permissionSessionOf: [Int: String] = [:]
     /// Starts above the range an editor counts its own request ids in, so an echoed id can never
     /// be ambiguous about which direction the message went.
     private var nextPermissionID = 100_000
@@ -238,6 +244,7 @@ final class ACPAgent {
                 returning: ACPPermissionOutcome(outcome: "cancelled", optionId: nil))
         }
         permissionContinuations.removeAll()
+        permissionSessionOf.removeAll()
         await OcoreaiEngine.shared.activeApprovalBroker?.cancelAll()
     }
 
@@ -1055,6 +1062,18 @@ final class ACPAgent {
         turnCancellations[sessionId]?.cancel()
         turnClientStops[sessionId]?.cancel()
         turnTasks[sessionId]?.cancel()
+        // A parked permission request is cancel-blind: cancelling the turn task does
+        // not wake the continuation. Resolve this session's parked ones now —
+        // "cancelled" maps to the named denial in askClientAbout, the same outcome a
+        // declined prompt produces — or a stopped turn stays parked until the editor
+        // answers that request or the connection drops (clientGone).
+        for requestID in permissionSessionOf.filter({ $0.value == sessionId }).keys {
+            permissionSessionOf.removeValue(forKey: requestID)
+            if let continuation = permissionContinuations.removeValue(forKey: requestID) {
+                continuation.resume(
+                    returning: ACPPermissionOutcome(outcome: "cancelled", optionId: nil))
+            }
+        }
     }
 
     // MARK: - Permissions
@@ -1070,6 +1089,7 @@ final class ACPAgent {
         }
         let requestID = nextPermissionID
         nextPermissionID += 1
+        permissionSessionOf[requestID] = sessionId
         let outcome: ACPPermissionOutcome = await withCheckedContinuation { continuation in
             permissionContinuations[requestID] = continuation
             write(
@@ -1116,6 +1136,7 @@ final class ACPAgent {
         guard case .number(let requestID) = response.id,
             let continuation = permissionContinuations.removeValue(forKey: requestID)
         else { return }
+        permissionSessionOf.removeValue(forKey: requestID)
         guard response.errorCode == nil, let data = response.resultJSON,
             let decoded = try? JSONDecoder().decode(ACPPermissionResult.self, from: data)
         else {
