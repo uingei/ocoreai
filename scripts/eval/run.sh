@@ -55,6 +55,11 @@ mkdir -p "$OUT"
 EVAL_WS="${OCOREAI_EVAL_WORKSPACE:-$(mktemp -d -t ocoreai-eval-ws-XXXXXX)}"
 mkdir -p "$EVAL_WS"
 export OCOREAI_WORKSPACE="$EVAL_WS"
+# The board is our own agent lane, so it states the consent the compat faces no longer assume
+# (12-03): without this the wire answers a turn with no `working_directory:` line, the anchor-class
+# tasks lose the path the 10-22 round proved they need, and a `with_docs` arm's premise floor
+# ("systemChars ≥ the doc's own bytes") is red by construction rather than measuring a doc.
+export OCOREAI_WIRE_WORKSPACE_INSTRUCTIONS=1
 
 # Which instruction doc this arm hands the workspace. `WorkspaceContext.buildSection` injects
 # `<workspace>/AGENTS.md` into the system prompt, so this is the paired arm the goal asks for: the

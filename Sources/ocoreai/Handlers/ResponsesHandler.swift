@@ -48,6 +48,9 @@ func responsesHandler(
     toolsSurfaceEnforced: Bool = false,
     /// Same read-side consent as the other two faces (`settings.memory.recall.enabled`).
     memoryRecallEnabled: Bool = false,
+    /// Same workspace-instruction consent as the other two faces
+    /// (`OCOREAI_WIRE_WORKSPACE_INSTRUCTIONS`); see ``MessageBuilderContext/workspaceContextEnabled``.
+    workspaceContextEnabled: Bool = false,
 ) async throws -> Response {
     // ═══════════════════════════════════════════════════════
     // Phase 0: This face's own boundary. Cheapest checks in the request, on the DTO alone.
@@ -222,6 +225,7 @@ func responsesHandler(
             tools: chatRequest.tools,
             sessionId: sessionId,
             memoryRecallEnabled: memoryRecallEnabled,
+            workspaceContextEnabled: workspaceContextEnabled,
         ))
 
     var fullMessages = assembledMessages

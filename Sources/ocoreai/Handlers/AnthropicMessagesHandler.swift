@@ -57,6 +57,9 @@ func anthropicMessagesHandler(
     /// turn cannot recall on one wire and not the other). Default false; see
     /// ``MessageBuilderContext/memoryRecallEnabled``.
     memoryRecallEnabled: Bool = false,
+    /// Consent for the workspace instruction section, same flag and same default as the OpenAI
+    /// face; see ``MessageBuilderContext/workspaceContextEnabled``.
+    workspaceContextEnabled: Bool = false,
 ) async throws -> Response {
     /// Required-field gate, before the numeric gate: `max_tokens` is required on this wire, so
     /// its absence is refused by name before any engine work, never defaulted to a 200 the real
@@ -237,7 +240,8 @@ func anthropicMessagesHandler(
     // ═══════════════════════════════════════════════════════
     let assembledMessages = try await buildAnthropicMessageList(
         request: request, messageBuilder: messageBuilder,
-        memoryRecallEnabled: memoryRecallEnabled)
+        memoryRecallEnabled: memoryRecallEnabled,
+        workspaceContextEnabled: workspaceContextEnabled)
 
     /// Steering for this conversation enters at the head of the turn. The same seam and
     /// the same rule as `ChatHandler`, because `/v1/steer` promises that a steer no live
@@ -494,6 +498,7 @@ func buildAnthropicMessageList(
     request: AnthropicMessageRequest,
     messageBuilder: MessageBuilder,
     memoryRecallEnabled: Bool = false,
+    workspaceContextEnabled: Bool = false,
 ) async throws -> [Message] {
     let rawMessages = try anthropicConversationMessages(request: request)
 
@@ -507,6 +512,7 @@ func buildAnthropicMessageList(
             tools: request.tools?.map { $0.toOpenAITool() },
             sessionId: request.metadata?.sessionId ?? UUID().uuidString,
             memoryRecallEnabled: memoryRecallEnabled,
+            workspaceContextEnabled: workspaceContextEnabled,
         ))
 }
 

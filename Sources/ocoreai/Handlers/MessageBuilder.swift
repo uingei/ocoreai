@@ -51,6 +51,15 @@ struct MessageBuilderContext {
     /// read side rode every turn of every caller with no seat at all. A summarizer or any lane
     /// that does not carry the consent gets no injection by construction.
     var memoryRecallEnabled: Bool = false
+
+    /// Consent for Phase 3's workspace section: the `working_directory:` line plus this server's
+    /// discovered `AGENTS.md` chain. Default **false**. A compat face answers an OpenAI/Anthropic
+    /// request, and measured 12-03 it appended ~16.7 KB of this server's own prose to a caller that
+    /// sent two messages (`systemChars` 19 365 against 2 692 with no workspace; the harm's trace is
+    /// in `docs/agent/open-items.md`, the Codex row). So the answer is per lane, never ambient: the
+    /// GUI/ACP direct lane states true (it IS this server's agent), the wire lanes pass
+    /// ``WorkspaceContext/wireInstructionsEnabled(environment:)``, and a summarizer gets none by construction.
+    var workspaceContextEnabled: Bool = false
 }
 
 // MARK: - Instruction-role extraction
@@ -249,7 +258,8 @@ actor MessageBuilder {
             SessionWorkspace.currentDirectory()
             ?? WorkspaceContext.configuredDirectory()
             ?? ""
-        let workspaceSection = WorkspaceContext.buildSection(cwd: workspaceCwd)
+        let workspaceSection =
+            context.workspaceContextEnabled ? WorkspaceContext.buildSection(cwd: workspaceCwd) : ""
 
         // One client-instructions channel, both spellings: the non-spec top-level `system`
         // field some SDKs send, plus whatever the request wrote as `system`/`developer`

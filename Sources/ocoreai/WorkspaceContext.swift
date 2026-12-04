@@ -43,6 +43,26 @@ enum WorkspaceContext {
     /// stored setting because a headless operator states it per run.
     static let workspaceEnvironmentKey = "OCOREAI_WORKSPACE"
 
+    /// Headless opt-in for one thing only: may a wire turn carry this server's workspace
+    /// instructions. Default absent = no. Measured 12-03 on this host against a live `serve`: a
+    /// caller that sent `{"messages":[{"role":"user","content":"hi"}]}` to `/v1/chat/completions`
+    /// was answered with `systemChars=19 365` while the same server with no workspace stated sent
+    /// `systemChars=2 692`, because the compat faces appended this server's own instruction chain
+    /// to a stranger's prompt. The kept codex transcript shows the cost
+    /// (`docs/agent/open-items.md`, the Codex row): it read our README's probe lines out of its own
+    /// prompt, decided "the task seems to be about running probes", and one run wrote a deliverable
+    /// into the battery's directory because the injected chain named that path. vllm, sglang and
+    /// ollama serve only what the caller sends. The lane that IS this server's agent states the env:
+    /// `scripts/eval/run.sh`, whose anchor and `with_docs` arms are priced on the injected
+    /// `working_directory:` line (`WorkspaceContext.environmentDirectory`'s 10-22 measurement).
+    static let wireInstructionsEnvironmentKey = "OCOREAI_WIRE_WORKSPACE_INSTRUCTIONS"
+
+    static func wireInstructionsEnabled(
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> Bool {
+        environment[wireInstructionsEnvironmentKey] == "1"
+    }
+
     static func environmentDirectory(
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> String? {

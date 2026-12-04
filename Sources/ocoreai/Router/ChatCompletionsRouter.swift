@@ -540,6 +540,7 @@ func buildRouter(
             logger: logger,
             toolsSurfaceEnforced: SettingsStore.shared.toolsSurfaceEnforce,
             memoryRecallEnabled: SettingsStore.shared.memoryRecallEnabled,
+            workspaceContextEnabled: WorkspaceContext.wireInstructionsEnabled(),
         )
     }
 
@@ -563,6 +564,7 @@ func buildRouter(
             logger: logger,
             toolsSurfaceEnforced: SettingsStore.shared.toolsSurfaceEnforce,
             memoryRecallEnabled: SettingsStore.shared.memoryRecallEnabled,
+            workspaceContextEnabled: WorkspaceContext.wireInstructionsEnabled(),
         )
     }
 
@@ -574,8 +576,9 @@ func buildRouter(
     /// server that would have served the conversation fine.
     ///
     /// The list counted is ``buildAnthropicMessageList``. The same builder
-    /// `/v1/messages` feeds the model: the agent context this server injects (skills,
-    /// workspace, recalled memory, reasoning scaffold), the caller's `system`, the
+    /// `/v1/messages` feeds the model: the agent context this server injects (skills, recalled
+    /// memory, reasoning scaffold, and the workspace chain only where that chain was consented,
+    /// since both sites read the same flag), the caller's `system`, the
     /// conversation, and the tool declarations the shared assembly renders into the system
     /// message. Counting only the client's own messages would under-report the request by
     /// hundreds of tokens on this server (measured 10-19: 24 against the 774 the same
@@ -603,7 +606,8 @@ func buildRouter(
         // section, breaking the parity this endpoint's contract is built on.
         let messages = try await buildAnthropicMessageList(
             request: countRequest, messageBuilder: messageBuilder,
-            memoryRecallEnabled: SettingsStore.shared.memoryRecallEnabled)
+            memoryRecallEnabled: SettingsStore.shared.memoryRecallEnabled,
+            workspaceContextEnabled: WorkspaceContext.wireInstructionsEnabled())
         guard messages.contains(where: { !$0.textContent().isEmpty }) else {
             throw AppError.invalidRequest(
                 "Nothing to count: `messages`/`system` carry no text "
@@ -709,6 +713,7 @@ func buildRouter(
             logger: logger,
             toolsSurfaceEnforced: SettingsStore.shared.toolsSurfaceEnforce,
             memoryRecallEnabled: SettingsStore.shared.memoryRecallEnabled,
+            workspaceContextEnabled: WorkspaceContext.wireInstructionsEnabled(),
         )
     }
 
@@ -780,6 +785,7 @@ func buildRouter(
             logger: logger,
             toolsSurfaceEnforced: SettingsStore.shared.toolsSurfaceEnforce,
             memoryRecallEnabled: SettingsStore.shared.memoryRecallEnabled,
+            workspaceContextEnabled: WorkspaceContext.wireInstructionsEnabled(),
         )
     }
 

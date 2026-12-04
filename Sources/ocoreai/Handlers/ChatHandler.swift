@@ -156,6 +156,10 @@ func chatCompletionsHandler(
     /// `MessageBuilder` Phase 2 and this handler's recalled-context message). Default false;
     /// the Router passes `SettingsStore.shared.memoryRecallEnabled`.
     memoryRecallEnabled: Bool = false,
+    /// Consent for the workspace instruction section (the `working_directory:` line plus this
+    /// server's `AGENTS.md` chain). Default false = the caller gets the engine, not our context.
+    /// The Router passes ``WorkspaceContext/wireInstructionsEnabled(environment:)``.
+    workspaceContextEnabled: Bool = false,
 ) async throws -> Response {
     /// Numeric domain gate. First line, before model resolution, before the safety guards,
     /// before the scheduler reserves anything.
@@ -426,6 +430,7 @@ func chatCompletionsHandler(
                 tools: request.tools,
                 sessionId: request.sessionID ?? UUID().uuidString,
                 memoryRecallEnabled: memoryRecallEnabled,
+                workspaceContextEnabled: workspaceContextEnabled,
             ))
 
         /// Mid-turn steering enters the model here. `POST /v1/steer` documents

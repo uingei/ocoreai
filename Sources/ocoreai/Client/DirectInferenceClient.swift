@@ -302,6 +302,10 @@ extension DirectInferenceClient {
             sessionId: request.sessionId ?? _sessionlessKey,
             // Fast Path is the same operator's setting as the wire lanes: one seat, both faces.
             memoryRecallEnabled: SettingsStore.shared.memoryRecallEnabled,
+            // This lane IS this server's agent (the GUI, and ACP over it), so it carries the
+            // workspace chain the wire lanes no longer do: the person at the box chose the
+            // directory, and relative paths anchor there (`WorkspaceContext` 10-22 measurement).
+            workspaceContextEnabled: true,
         )
         let fullMessages = try await messageBuilder.buildMessages(context: context)
 
@@ -697,6 +701,10 @@ extension DirectInferenceClient {
             sessionId: request.sessionId ?? _sessionlessKey,
             // Fast Path is the same operator's setting as the wire lanes: one seat, both faces.
             memoryRecallEnabled: SettingsStore.shared.memoryRecallEnabled,
+            // This lane IS this server's agent (the GUI, and ACP over it), so it carries the
+            // workspace chain the wire lanes no longer do: the person at the box chose the
+            // directory, and relative paths anchor there (`WorkspaceContext` 10-22 measurement).
+            workspaceContextEnabled: true,
         )
         let fullMessages = try await messageBuilder.buildMessages(context: context)
 

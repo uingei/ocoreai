@@ -74,7 +74,9 @@ actor SummarizerActor {
             sessionId: "summarizer",
             // `memoryRecallEnabled` stays at its default false BY CONSTRUCTION: a background
             // summary turn carries no user consent, so it must not widen the recall's reach
-            // beyond the lanes that hold the operator's setting.
+            // beyond the lanes that hold the operator's setting. `workspaceContextEnabled` likewise:
+            // a bullet summary of a conversation needs no project instruction chain, and before
+            // 12-03 every one of these turns silently paid for it.
         )
         let fullMessages = try await messageBuilder.buildMessages(context: context)
 
