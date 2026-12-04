@@ -133,15 +133,40 @@ struct PlatformSTTTranscriber: STTTranscriber, @unchecked Sendable {
         return await transcribeCloud(url: url, locale: locale)
     }
 
-    /// Cloud 文件识别, `SFSpeechURLRecognitionRequest`(macOS 10.15+ / iOS 13+)。
-    /// 失败路径均返回 `.failed` 带可诊断 reason(授权缺失/服务不可用/识别失败)。
+    /// Cloud file recognition, `SFSpeechURLRecognitionRequest` (macOS 10.15+ / iOS 13+).
+    /// Failure paths all return `.failed` with a diagnosable reason (authorization
+    /// missing / service unavailable / recognition failed / deadline).
+    ///
+    /// Both SDK callbacks below can simply never arrive: the authorization prompt
+    /// cannot be presented on a headless host, and cloud recognition carries no
+    /// timeout of its own. A parked continuation hangs the whole agent turn — tool
+    /// dispatch has no per-call timeout and the inference watchdog's one-shot
+    /// cancel cannot wake a cancellation-blind continuation (measured shape: the
+    /// camera leg of the same species parked ≥45 s, CHANGELOG 10-15 ④). House
+    /// shape (`CaptureService.frameTimeout`, `AppLifecycleTools`' OpenBox): a
+    /// `ResumeOnce` deadline race, whoever fires first wins. The suspended frame
+    /// holds `recognizer`/`request` until the resume, so callback-object lifetime
+    /// is the caller's by construction.
     nonisolated private func transcribeCloud(url: URL, locale: Locale) async -> STTOutcome {
-        let authorized: Bool = await withCheckedContinuation { continuation in
-            SFSpeechRecognizer.requestAuthorization {
-                continuation.resume(returning: $0 == .authorized)
+        let authorization: Bool? = await withCheckedContinuation {
+            (cont: CheckedContinuation<Bool?, Never>) in
+            let box = ResumeOnce()
+            SFSpeechRecognizer.requestAuthorization { status in
+                box.fire { cont.resume(returning: status == .authorized) }
+            }
+            Task {
+                try? await Task.sleep(for: .seconds(Self.authorizationTimeoutSeconds))
+                box.fire { cont.resume(returning: nil) }
             }
         }
-        guard authorized else {
+        guard let authorization else {
+            return .failed(
+                "speech recognition authorization was not answered within "
+                    + "\(Int(Self.authorizationTimeoutSeconds))s — on a headless host the system "
+                    + "prompt cannot be presented; enable in System Settings ▸ Privacy & Security "
+                    + "▸ Speech Recognition")
+        }
+        guard authorization else {
             return .failed(
                 "speech recognition not authorized — enable in "
                     + "System Settings ▸ Privacy & Security ▸ Speech Recognition")
@@ -156,19 +181,59 @@ struct PlatformSTTTranscriber: STTTranscriber, @unchecked Sendable {
         }
         let request = SFSpeechURLRecognitionRequest(url: url)
         request.shouldReportPartialResults = false
-        return await withCheckedContinuation { continuation in
+        let budget = Self.recognitionBudget(for: url)
+        return await withCheckedContinuation { (cont: CheckedContinuation<STTOutcome, Never>) in
+            let box = ResumeOnce()
             recognizer.recognitionTask(with: request) { result, error in
-                if let result {
-                    let text =
-                        result.bestTranscription.formattedString
-                        .trimmingCharacters(in: .whitespacesAndNewlines)
-                    continuation.resume(returning: text.isEmpty ? .noSpeech : .success(text: text))
-                } else {
-                    continuation.resume(
-                        returning: .failed(error?.localizedDescription ?? "recognition failed"))
+                box.fire {
+                    if let result {
+                        let text =
+                            result.bestTranscription.formattedString
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                        cont.resume(returning: text.isEmpty ? .noSpeech : .success(text: text))
+                    } else {
+                        cont.resume(
+                            returning: .failed(error?.localizedDescription ?? "recognition failed"))
+                    }
+                }
+            }
+            Task {
+                try? await Task.sleep(for: .seconds(budget))
+                box.fire {
+                    cont.resume(
+                        returning: .failed(
+                            "recognition did not complete within \(Int(budget))s — the cloud "
+                                + "service stalled; retry, or use a shorter file"))
                 }
             }
         }
+    }
+
+    /// Authorization wait ceiling. The system prompt is the only resumer of that
+    /// callback and on a headless host nobody can answer it — the ceiling is turn
+    /// liveness, not UX. 120 s is generous for a human to reach System Settings on
+    /// a GUI host.
+    static let authorizationTimeoutSeconds: TimeInterval = 120
+    /// Recognition ceiling priced off the file's own length: cloud recognition runs
+    /// roughly in real time, so a legitimate long file must not be cut off by a
+    /// fixed short deadline, and a stalled network must not park the turn forever.
+    static let recognitionFloorSeconds: TimeInterval = 60
+    static let recognitionPerSecondFactor: Double = 2
+    static let recognitionOverheadSeconds: TimeInterval = 30
+    static let recognitionCeilingSeconds: TimeInterval = 900
+    /// Fallback when the file's duration is unreadable: a stated choice, not a measurement.
+    static let recognitionUnknownDurationSeconds: TimeInterval = 300
+
+    /// Recognition deadline = 2× the file's length + overhead, clamped to
+    /// [floor, ceiling]. Unknown duration falls back to the stated constant.
+    static func recognitionBudget(for url: URL) -> TimeInterval {
+        let seconds = AVURLAsset(url: url).duration.seconds
+        guard seconds.isFinite, seconds > 0 else { return recognitionUnknownDurationSeconds }
+        return min(
+            max(
+                recognitionFloorSeconds,
+                seconds * recognitionPerSecondFactor + recognitionOverheadSeconds),
+            recognitionCeilingSeconds)
     }
 }
 

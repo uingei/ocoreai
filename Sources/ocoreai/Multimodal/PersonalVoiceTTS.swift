@@ -67,15 +67,33 @@ public enum PersonalVoiceTTS {
     /// Prompt the user to authorize Personal Voice for this app.
     /// Per the SDK contract, the OS caches the answer. Repeated calls do
     /// not re-prompt once the user has decided.
+    ///
+    /// Ceiling on the authorization wait: the system prompt is the only resumer of
+    /// this callback and on a headless host nobody can answer it (same reasoning as
+    /// `SpeechTools.authorizationTimeoutSeconds`). On timeout the resume carries
+    /// `.notDetermined` — "no decision was observed" is the honest value, timeout
+    /// is not a denial; the one caller (SettingsViewModel) ignores the result and
+    /// re-reads `isAuthorized` from the OS.
     public static func requestAuthorization() async
         -> AVSpeechSynthesizer.PersonalVoiceAuthorizationStatus
     {
-        await withCheckedContinuation { continuation in
+        await withCheckedContinuation {
+            (cont: CheckedContinuation<AVSpeechSynthesizer.PersonalVoiceAuthorizationStatus, Never>)
+            in
+            let box = ResumeOnce()
             AVSpeechSynthesizer.requestPersonalVoiceAuthorization { status in
-                continuation.resume(returning: status)
+                box.fire { cont.resume(returning: status) }
+            }
+            Task {
+                try? await Task.sleep(for: .seconds(Self.authorizationTimeoutSeconds))
+                box.fire { cont.resume(returning: .notDetermined) }
             }
         }
     }
+
+    /// Authorization wait ceiling — liveness, not UX (see requestAuthorization).
+    /// `nonisolated`: the value is pure and tests read it off the main actor's island.
+    nonisolated static let authorizationTimeoutSeconds: TimeInterval = 120
 
     /// True iff Personal Voice is both eligible on this OS band and currently
     /// authorized. (Eligibility is the floor 14/17. I.e. all eight target

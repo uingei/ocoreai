@@ -34,6 +34,14 @@ final class ScreenshotService {
     static let shared = ScreenshotService()
     static let isAvailable = true
 
+    /// How long a one-shot capture may stay outstanding before the caller is told
+    /// it failed. A delivered frame lands in ~1 s (probe 04 measures it); 10 s is
+    /// loose enough for a cold WindowServer session and short enough that the tool
+    /// call and the sampler tick are never parked on a wedged capture. Fires before
+    /// the probe's 15 s per-leg ceiling, so a stall answers honestly first.
+    /// `nonisolated`: ``captureOnce()`` is a nonisolated static and reads it there.
+    nonisolated static let captureTimeoutSeconds: TimeInterval = 10
+
     var isCapturing: Bool = false
     private(set) var screenCount: Int = 0
     private(set) var latestFrameDataURL: String?
@@ -118,28 +126,48 @@ final class ScreenshotService {
         config.width = screen.width
         config.height = screen.height
 
+        // SCStream-backed capture can hang on a locked display or a wedged capture
+        // session (the headless-stream variant is an open item), and the completion
+        // can simply never arrive: a parked continuation hangs the tool call or the
+        // sampler tick. House shape (`CaptureService.frameTimeout`): a `ResumeOnce`
+        // deadline race, whoever fires first wins.
+        let budget = Self.captureTimeoutSeconds
         return await withCheckedContinuation { cont in
+            let box = ResumeOnce()
             SCScreenshotManager.captureImage(
                 contentFilter: filter,
                 configuration: config
             ) { cgImageRef, error in
-                if let err = error {
-                    screenshotLogger.error(
-                        "[ScreenshotService] SCScreenshotManager error: \(err.localizedDescription)"
-                    )
+                box.fire {
+                    if let err = error {
+                        screenshotLogger.error(
+                            "[ScreenshotService] SCScreenshotManager error: \(err.localizedDescription)"
+                        )
+                        cont.resume(
+                            returning: (nil, "SCScreenshotManager: \(err.localizedDescription)"))
+                        return
+                    }
+
+                    guard let cgImage = cgImageRef else {
+                        screenshotLogger.error(
+                            "[ScreenshotService] SCScreenshotManager returned nil image")
+                        cont.resume(returning: (nil, "SCScreenshotManager returned no image"))
+                        return
+                    }
+
+                    cont.resume(returning: (Self.encodeFrame(cgImage), nil))
+                }
+            }
+            Task {
+                try? await Task.sleep(for: .seconds(budget))
+                box.fire {
                     cont.resume(
-                        returning: (nil, "SCScreenshotManager: \(err.localizedDescription)"))
-                    return
+                        returning: (
+                            nil,
+                            "SCScreenshotManager did not deliver a frame within \(Int(budget))s — "
+                                + "display locked or the capture session is wedged"
+                        ))
                 }
-
-                guard let cgImage = cgImageRef else {
-                    screenshotLogger.error(
-                        "[ScreenshotService] SCScreenshotManager returned nil image")
-                    cont.resume(returning: (nil, "SCScreenshotManager returned no image"))
-                    return
-                }
-
-                cont.resume(returning: (Self.encodeFrame(cgImage), nil))
             }
         }
     }
