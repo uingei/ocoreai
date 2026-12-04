@@ -56,6 +56,15 @@ actor MemoryTracker {
     /// Callback to notify OOMGuard of level changes.
     private var oomCallback: (@Sendable (MemoryLevel) async -> Void)?
 
+    /// Delivery chain: one task per level transition, each linked to the previous
+    /// transition's task, so delivery order == transition order. Independent
+    /// `Task { }` per transition (the shape this replaced) carries no cross-
+    /// transition ordering: actor re-entrancy at the await points let a later
+    /// transition's callback reach OOMGuard first, and a latched `.refuse` with no
+    /// further transition left to lift it is the one-way latch the 12-04 fix removed
+    /// (CHANGELOG: OOMGuard refuse ladder), resurrected through a scheduling window.
+    private var deliveryTask: Task<Void, Never>?
+
     /// Reference to OOMGuard for budget sync.
     private let oomGuard: OOMGuard?
 
@@ -154,16 +163,25 @@ actor MemoryTracker {
     /// Report a memory deallocation.
     /// - Parameter bytes: Number of bytes freed.
     func deallocation(_ bytes: UInt64) {
-        reservedBytes = max(0, reservedBytes - bytes)
+        // Floor BEFORE the subtraction: `max(0, reservedBytes - bytes)` evaluates its
+        // argument first, and an over-release trapped the process on UInt64 arithmetic
+        // overflow (measured 12-04, crash report: this exact line, driven by
+        // MemoryTrackerDeliveryOrderTests). Same species and same lesson as the
+        // `max_tokens:-5` SIGTRAP the KVCacheBudget floor exists for (SchedulerActor's
+        // comment, measured 10-17): a floor that cannot trap.
+        reservedBytes = reservedBytes > bytes ? reservedBytes - bytes : 0
         checkAllocationLevel()
     }
 
     /// Report GPU active memory from MLX `Memory.activeMemory`.
     /// - Parameter bytes: MLX GPU actively used bytes.
     ///
-    /// Updates ``gpuActiveBytes`` without touching ``reservedBytes``.
-    /// On UMA, GPU active memory counts against the same physical RAM budget,
-    /// so this is included in headroom calculations via ``currentUsage()``.
+    /// Updates ``gpuActiveBytes`` without touching ``reservedBytes``. Consumers:
+    /// the HardwareRouter channel recommendation (via AdmissionGate.queryHeadroom)
+    /// and engine-pool/inference telemetry. It is NOT part of the admission headroom
+    /// math (budget − our reservations) nor of the level chain (``checkAllocationLevel``
+    /// reads ``reservedBytes`` only); ``currentUsage()`` returns the whole-machine
+    /// poll — or ``reservedBytes`` as fallback — and never sums this value in.
     func reportGPUActiveBytes(_ bytes: UInt64) {
         gpuActiveBytes = bytes
         checkAllocationLevel()
@@ -247,11 +265,19 @@ actor MemoryTracker {
                 logger.warning(
                     "Memory level: \(currentLevel.rawValue) → \(newLevel.rawValue) (\(pct)%)")
                 currentLevel = newLevel
-                if let oomg = oomGuard {
-                    Task { await oomg.updateUsage(reservedBytes, budget: budgetBytes) }
-                }
-                if let callback = oomCallback {
-                    Task { await callback(newLevel) }
+                // Usage is captured at transition time, not read at delivery time;
+                // the chain keeps delivery in transition order (see deliveryTask).
+                let usage = reservedBytes
+                let budget = budgetBytes
+                let previous = deliveryTask
+                deliveryTask = Task {
+                    await previous?.value
+                    if let oomg = oomGuard {
+                        await oomg.updateUsage(usage, budget: budget)
+                    }
+                    if let callback = oomCallback {
+                        await callback(newLevel)
+                    }
                 }
             }
         }

@@ -52,13 +52,10 @@ struct OOMGuardBehavioralTests {
         #expect(await oomGuard.currentQuantization() == .bits8)
     }
 
-    @Test("normal does NOT recover from refuse — manual setLevel required")
-    func noAutoRecoveryFromRefuse() async {
-        let oomGuard = OOMGuard()
-        await oomGuard.respond(to: .oom)
-        await oomGuard.respond(to: .normal)
-        #expect(await oomGuard.currentQuantization() == .refuse)
-    }
+    // The arm that used to sit here ("normal does NOT recover from refuse — manual
+    // setLevel required") asserted the one-way latch the 12-04 OOMGuard fix convicted:
+    // recovery now mirrors the downgrade rung-for-rung, pinned by exact value in
+    // SchedulerOOMRefusedChainTests.refuseLadderRecovers — one home per decision.
 
     @Test("full downgrade chain: warning→oom→refuse")
     func fullDowngradeChain() async {
