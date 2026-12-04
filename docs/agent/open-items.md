@@ -64,6 +64,9 @@ it waits honestly; every behavior change named here rides an existing flag or re
   polish no outside reader prices (§ Adoption freeze). English wins as a habit of new code, and a comment a wedge
   round already rewrites lands in English as a side effect; nothing is translated on its own account.
 
+- **The crash handler's signal path is not async-signal-safe — it can deadlock on exactly the crashes it exists for** (Security/). Convicted 12-04 by the full-repo review, site read at the object: the POSIX signal handler in `GlobalCrashHandler.swift` calls `writeCrash`, which builds Foundation strings, formats a date, walks `Thread.callStackSymbols` and writes a file atomically — none async-signal-safe. A SIGSEGV/SIGBUS landing inside malloc makes the handler allocate on the held lock: the process hangs, no crash log, no OS report, `abort()` never reached; and a SIGSEGV runs `writeCrash` twice (handler → `abort()` → the SIGABRT handler). The file's own comment claims "Thread-safe on macOS", conflating thread safety with signal safety. Registered at all three entries (GUI `Application.swift`, headless `HeadlessServer.swift`, ACP `ACPAgent.swift`). The corpus ships the counter-shape: Rapid-MLX's pure-C async-signal-safe handler (`apple-product-practice.md` practice 5). **Owner call, two options**: (a) minimal signal-safe handler — pre-opened fd + `write(2)` of a static string, zero allocation; (b) drop the POSIX signal handlers, keep `NSUncaughtExceptionHandler` (normal context) and let OS crash reports be the diagnosis. Either way the comment's claim goes. P7's "crash-handler reality check" row is this seat's delta home.
+- **The worktree git call waits without a deadline** (SQLite/). `SessionWorkspace`'s private `git` helper ends in `proc.waitUntilExit()` — the last unbounded process wait outside the CLI design path (12-04 sweep: `ExecTools` deadline-kills before waiting, `ExecSessions` documents the avoidance, `HarnessConnect`'s wait IS the product). Mode: a hung `git worktree` operation parks the worktree-session task forever. Likelihood: low — local operations with `standardInput = nullDevice`. Cost of the fix: trivial (the `PostWriteSyntax`-shaped bounded poll + terminate). Speculative per § Working here: named here for the owner's buy-in, not fixed unasked.
+
 - **The ACP face ships what it proves; the model picker landed 11-26, two debts and one witness remain**
   (ACP/, long-horizon-goal rung 7). Shipped 11-24 (`65d8285e`), made v1-conformant 11-25 (request-shaped
   permission, negotiated `initialize`, no un-advertised notices), made durable the same day, against the
@@ -613,7 +616,8 @@ it waits honestly; every behavior change named here rides an existing flag or re
   `curl` and the cache-path correction have one home: diary 11-01(97), re-measured by 11-01(101). The
   surviving verdict: the hub path is the limit, so no harness change reaches the 5-min budget with a
   3.58 GB default, and nothing is notarised, so Gatekeeper and the cask stay outside every figure.
-  Owner: notarisation + the first-run checkpoint.
+  Owner: notarisation + the first-run checkpoint — ruled 12-03 (§ Batch rulings: notarise the next
+  release, move the default first-run checkpoint toward the eval baseline); the row stays for its evidence.
 - **The request that triggers a load waits out the whole load** (Engine/, Config/, UI/). A waiter is
   released at 120 s with `AppError.modelLoading` while the *owning* request waits out the ~13 min fetch
   (diary 11-01(99), re-measured (101)). Closed since: the measurement crosses the wire (11-02(107),

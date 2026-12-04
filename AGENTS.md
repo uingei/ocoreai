@@ -167,7 +167,7 @@ Root owes the address only. Area, instrument, whose call it waits on; full evide
   first paired board verdict on the current baseline (ruled 12-03); bypass lanes keep rollback.
 - The tool surface is ungated against the loaded model. Ruled 12-03: the flip rides the board restart;
   `reasoning_effort`'s gate (`ReasoningEffortHonestyTests` + probe 38) stays the pattern to extend.
-- The surviving release is ad-hoc signed; Gatekeeper's download path stays unjudged. Owner call (probe 41).
+- The surviving release is ad-hoc signed; the download path is measured per route, not open: terminal and brew downloads carry no quarantine attribute (11-07, CHANGELOG) so Gatekeeper never meets them, probe 41 verifies the bundle passes codesign, and the browser path's quarantine caveat is the READMEs' right-click line. Notarising the next release is ruled (Batch 12-03); it rides the owner's certificate act.
 - CoreAI / macOS 27 items unverifiable on this host, `PlatformPremise.hasMacOS27`.
 
 ## Documentation Map. Agent-facing vs Human-facing

@@ -60,6 +60,10 @@ Three lines of that output are the calibration, and one of them is about us in t
   holders owns a live input device. § The wire that points the box at the world.
 - **The zeros at MAJORITY-and-above: typed install 16/24, ACP 8/14, harness-wiring 11/12.** Two of those three
   were already direction items; the third is new to this corpus today and is § The protocol that spread.
+  (Corrected 12-04 against `comparator-consensus.md` § Direction (11-29): ACP is held since 11-24
+  (`65d8285e`, item 8) and harness-wiring since the wire half 11-08 + `ocoreai connect` (item 3); typed
+  install stays half-shipped (item 2). The two stale zeros are the exact class § *What this costs* convicts —
+  counts not re-grepped before being quoted.)
 - **Confinement was the only MINORITY mechanism with a user-safety payload; the device route is the second** (6/14
   for confinement, and per § *Where the field confines a child* it tracks whose code the child runs; 3/12 for a route
   that points the host's screen or camera at a caller, 1/12 for a live input, § The wire that points the box at the
