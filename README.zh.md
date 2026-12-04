@@ -1,6 +1,6 @@
 # ocoreai。为开放模型而生的 Agent · 原生本地
 
-**为创作、工作与代码而生**。面向编码与知识工作的完整 agentic 系统。macOS/iOS 上的一个 Swift 6.2 二进制：端侧推理（MLX Metal + CoreAI，上游衍生）、Agent 工具循环、会话记忆、Apple 原生多模态 I/O、OpenAI/Anthropic 兼容 HTTP 网关。单进程无 IPC。
+**面向 Apple Silicon 的本地 AI Agent 应用。** 打开 app、选一个开放权重模型，它来干活：在你的仓库里写码、用你的 Mac 跑起来的模型对答、留存可全文搜索的会话。摄像头、麦克风、屏幕只在你亲自打开的开关上工作。一个自带引擎的 Swift 二进制（MLX Metal + CoreAI，上游衍生）——没有 Docker、不需要另装推理服务、不上传任何东西。
 
 [![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange.svg)](https://www.swift.org)
 [![macOS 14+ | iOS 17+](https://img.shields.io/badge/macOS%2014%20%7C%20iOS%2017-blue.svg)](https://www.apple.com)
@@ -10,6 +10,17 @@
 [![Package dry-run](https://github.com/uingei/ocoreai/actions/workflows/package.yml/badge.svg)](https://github.com/uingei/ocoreai/actions/workflows/package.yml)
 
 ---
+
+## 一屏看懂它是什么
+
+**产品就是这个 agent app**：双击打开、选模型、把真活干完——引擎装在里面，不需要再装任何东西。一个引擎，四个面，按「给谁的」排序：
+
+1. **App（主面）**：在本地开放模型上对话与做任务；会话持久、可搜索；Models 页按你这台机器推荐装得下的模型；摄像头/麦克风/屏幕是逐通道开关，不开就完全不工作。
+2. **你的编辑器（ACP）**：会说 ACP 的编辑器经 stdio 直接驱动这个 agent；重开的会话连存下的工具调用一起回放。
+3. **你的 harness（wire）**：OpenAI/Anthropic 兼容 HTTP，Codex、Claude Code 们可以跑在我们的引擎上——`ocoreai connect claude-code` 一条命令接好，不写任何配置文件。
+4. **你的脚本**：`ocoreai serve` 无头模式，机读契约在 `GET /openapi.json`。
+
+差异化是刻意收窄的：组装完整的整体（agent + 引擎 + 感知）装进一个原生 Swift app，且每一条能力宣称都对着出厂的那个 checkpoint 实测过——没测过的位置，同一根 wire 回答 `not_observed`，app 也不打印引擎没挣到的结论。还不成立的事都写在下方「已知的边界」里，不藏在上面。
 
 ## 快速开始
 

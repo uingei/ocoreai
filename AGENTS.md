@@ -33,6 +33,11 @@
   and multimodal are product surfaces, not demos.
 - Stack: Swift 6.2 · SwiftPM · Hummingbird 2 · SwiftUI · SQLite + FTS5. Two engines:
   MLX Metal GPU + CoreAI (§ Upstream 2).
+- Product position (owner ruling chain 12-03/12-04): the product is the **agent app**; faces in order — GUI
+  (primary) → ACP (editors) → wire (other harnesses borrow the engine: a channel, not the product) → CLI.
+  The shelf gap it aims at, measured across `~/references`: assembled whole × native Apple shape ×
+  per-checkpoint measured honesty (goose is the near neighbor; splash/omlx own the engine-channel genre).
+  Full argument: `docs/agent/apple-product-practice.md` § What ocoreai IS.
 
 ## Two invariants
 Almost every rule below is a corollary; when a shortcut collides with an invariant, the invariant wins.

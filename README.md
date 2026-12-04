@@ -1,6 +1,6 @@
 # ocoreai. An Agent Made for Open Models. Natively Local.
 
-**Built for creativity, work, and code**. A complete agentic system designed for coding and knowledge work: one Swift 6.2 binary on macOS/iOS: on-device inference (MLX Metal + CoreAI, upstream-derived), agent tool loop, session memory, Apple-native multimodal I/O, and an OpenAI/Anthropic-compatible HTTP gateway. Single process, no IPC.
+**A local AI agent app for Apple silicon.** You open the app, pick an open-weights model, and it does the work: codes in your repos, answers with the model your Mac runs, keeps sessions you can search. Camera, microphone and screen work only through toggles you turn on. One Swift binary that owns its engines (MLX Metal + CoreAI, upstream-derived) — no Docker, no separate inference server, nothing uploaded.
 
 [![swift 6.2](https://img.shields.io/badge/Swift-6.2-orange.svg)](https://www.swift.org)
 [![macOS 14+ / iOS 17+](https://img.shields.io/badge/macOS%2014%20%7C%20iOS%2017-blue.svg)](https://www.apple.com)
@@ -10,6 +10,25 @@
 [![Package dry-run](https://github.com/uingei/ocoreai/actions/workflows/package.yml/badge.svg)](https://github.com/uingei/ocoreai/actions/workflows/package.yml)
 
 ---
+
+## What it is, in one screen
+
+**The product is the agent app**: double-click, pick a model, get real work done — the engine ships inside
+it, so nothing else has to be installed. Four surfaces on one engine, ordered by who they are for:
+
+1. **The app** (primary): chat and tasks on local open models; sessions that persist and are searchable; a
+   Models page that offers what fits your Mac; camera, microphone and screen as per-channel toggles that
+   stay off until you turn them on.
+2. **Your editor** (ACP): an ACP-speaking editor drives this same agent over stdio; reopened sessions
+   carry the full stored exchange, tool calls included.
+3. **Your harness** (wire): OpenAI- and Anthropic-compatible HTTP so Codex, Claude Code and friends run on
+   this engine — `ocoreai connect claude-code` wires one up without writing any config file.
+4. **Your scripts**: `ocoreai serve` headless, and `GET /openapi.json` for the machine-readable contract.
+
+The difference is narrow on purpose: the assembled whole (agent + engines + perception) in one native Swift
+app, with every capability claim measured against the checkpoint that ships it — the same wire answers
+`not_observed` where nothing was measured, and the app prints no verdict the engine did not earn. What is
+not true yet is listed under Known boundaries below, not hidden up here.
 
 ## Quick start
 
