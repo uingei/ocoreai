@@ -102,28 +102,31 @@ enum HarnessConnect {
         var request = URLRequest(url: url)
         request.timeoutInterval = timeout
         let gate = DispatchSemaphore(value: 0)
-        var statusCode = 0
-        var body = Data()
-        var failure: String?
+        // The semaphore orders handler-write → waiter-read on every path that reads;
+        // the box makes that handoff explicit to the checker (captured `var`s inside
+        // a @Sendable closure are flagged, correctly, as unordered by default). On
+        // the timeout path the handler may still write afterwards; nobody reads, and
+        // the box outlives the call because the closure retains it.
+        let box = ProbeBox()
         let task = URLSession.shared.dataTask(with: request) { data, response, error in
             defer { gate.signal() }
             if let error {
-                failure = error.localizedDescription
+                box.failure = error.localizedDescription
                 return
             }
-            statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
-            body = data ?? Data()
+            box.statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+            box.body = data ?? Data()
         }
         task.resume()
         if gate.wait(timeout: .now() + timeout + 1) == .timedOut {
             task.cancel()
             return .unreachable(baseURL: baseURL, reason: "no answer within \(Int(timeout))s")
         }
-        if let failure { return .unreachable(baseURL: baseURL, reason: failure) }
-        let parsed = try? JSONSerialization.jsonObject(with: body)
-        let isOurs = statusCode == 200 && (parsed as? [String: Any])?["data"] is [Any]
+        if let failure = box.failure { return .unreachable(baseURL: baseURL, reason: failure) }
+        let parsed = try? JSONSerialization.jsonObject(with: box.body)
+        let isOurs = box.statusCode == 200 && (parsed as? [String: Any])?["data"] is [Any]
         if isOurs { return .ours(baseURL: baseURL) }
-        return .notOurs(baseURL: baseURL, httpStatus: statusCode)
+        return .notOurs(baseURL: baseURL, httpStatus: box.statusCode)
     }
 
     /// The printed plan, one line per subject, so the user reads detection, trust and the exact
@@ -244,4 +247,16 @@ enum HarnessConnect {
           Supported harnesses: \(harnesses.keys.sorted().joined(separator: ", "))
         """
     }
+}
+
+/// Probe-result handoff for ``HarnessConnect/probeServer(baseURL:timeout:)``: the
+/// URL completion writes, the semaphore orders, the waiter reads. See the call site.
+private final class ProbeBox: @unchecked Sendable {
+    // Justification: written only by the URL completion handler, read only after
+    // `gate.wait` returned `.success` (the signal/wait pair is the happens-before
+    // edge); a late write on the timeout path is read by nobody and the box outlives
+    // the call because the handler closure retains it.
+    var statusCode = 0
+    var body = Data()
+    var failure: String?
 }

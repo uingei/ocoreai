@@ -8,6 +8,7 @@
 /// in SQLite's `embed_vector` BLOB column.
 
 import Foundation
+import Logging
 
 /// Semantic search result. Message matched by vector similarity.
 struct SemanticSearchResult: Identifiable, Sendable {
@@ -22,6 +23,7 @@ struct SemanticSearchResult: Identifiable, Sendable {
 actor SemanticSearch {
     private let store: SQLiteStore
     private let embeddingService: EmbeddingService
+    private let logger = Logger(label: "ocoreai.sqlite.semantic")
 
     // The BLOB's width IS the embedder's output width. One home (§ one decision,
     // one owner): EmbeddingService owns the number the vectors were produced with.
@@ -56,11 +58,16 @@ actor SemanticSearch {
     private func embedMessage_impl(_ messageId: Int64, text: String) {
         Task {
             let data = try? await embeddingService.embedText(text)
-            if let data {
-                _ = try? await store.execute(
+            guard let data else { return }
+            do {
+                _ = try await store.execute(
                     sql: "UPDATE messages SET embed_vector = ? WHERE id = ?",
                     parameters: [data, messageId]
                 )
+            } catch {
+                // Silent loss would make the message permanently absent from semantic
+                // search with no trace; the row stays unembedded and the log says why.
+                logger.warning("semantic embed write failed for message \(messageId): \(error)")
             }
         }
     }
