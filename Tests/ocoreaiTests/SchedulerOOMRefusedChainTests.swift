@@ -53,4 +53,52 @@ struct SchedulerOOMRefusedChainTests {
         let id = try await scheduler.submit(request)
         #expect(id == "oom-chain-ok")
     }
+
+    /// The refuse latch this file's sibling fix removed. Measured 12-04 read: the pre-fix
+    /// `respond(to:)` rescued only `.bits4` on `.normal`, so one sustained tracker `.oom`
+    /// latched `.refuse` forever — the tracker keeps firing as bytes free back, `submit` keeps
+    /// throwing `.oomRefused`, and no production path calls `setLevel`. Each arm states the rung
+    /// by exact value; every arm is red against the pre-fix shape (refuse never left).
+    @Test("refuse recovers rung-for-rung, and the recovered guard admits again")
+    func refuseLadderRecovers() async throws {
+        let oomGuard = OOMGuard()
+
+        // Latch it the way production does: the tracker's `.oom` reading.
+        await oomGuard.respond(to: .oom)
+        #expect(await oomGuard.currentQuantization() == .refuse)
+        #expect(await oomGuard.shouldAcceptRequest() == false)
+
+        // Pressure easing to a degraded reading lifts refuse to the degraded rung, not to full.
+        await oomGuard.respond(to: .critical)
+        #expect(await oomGuard.currentQuantization() == .bits4)
+        #expect(await oomGuard.shouldAcceptRequest())
+
+        // And full recovery from 4-bit stays what it always was.
+        await oomGuard.respond(to: .normal)
+        #expect(await oomGuard.currentQuantization() == .bits8)
+
+        // The one sentence the operator acts on: after ONE `.oom` → one `.normal` pair, a real
+        // SchedulerActor submit succeeds. Against the pre-fix shape this is the line that
+        // throws `.oomRefused` forever.
+        await oomGuard.respond(to: .oom)
+        await oomGuard.respond(to: .normal)
+        #expect(await oomGuard.currentQuantization() == .bits8)
+        let scheduler = SchedulerActor(oomGuard: oomGuard)
+        let id = try await scheduler.submit(
+            SchedulingRequest(
+                id: "oom-chain-recovered", priority: .chat, modelId: "test",
+                prompt: "after recovery")
+        )
+        #expect(id == "oom-chain-recovered")
+
+        // Downgrade direction unchanged: `.warning` still takes 8-bit down to 4-bit, and a
+        // `.warning` reading never lifts a fresh refuse past its rung.
+        await oomGuard.respond(to: .warning)
+        #expect(await oomGuard.currentQuantization() == .bits4)
+        await oomGuard.respond(to: .oom)
+        await oomGuard.respond(to: .warning)
+        #expect(await oomGuard.currentQuantization() == .bits4)
+        await oomGuard.respond(to: .normal)
+        #expect(await oomGuard.currentQuantization() == .bits8)
+    }
 }

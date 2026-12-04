@@ -116,24 +116,34 @@ actor OOMGuard {
     ///
     /// UMA-correct downgrade: 8bit → 4bit → refuse.
     /// CPU fallback removed. On UMA it doesn't free memory, only adds latency.
+    ///
+    /// Recovery is part of the chain, not an afterthought. Measured 12-04 read: the pre-fix
+    /// `.normal` branch rescued only `.bits4`, so one sustained ≥80%-of-budget episode (tracker
+    /// `.oom`, `MemoryTracker.checkAllocationLevel`) latched `.refuse` forever — the tracker
+    /// keeps firing as bytes free back (`App.swift` wires the callback once), `submit` keeps
+    /// throwing `.oomRefused` (SchedulerActor), and nothing in production calls `setLevel`.
+    /// A server that permanently refuses after a pressure spike is a liveness defect wearing
+    /// a memory-protection coat.
     func respond(to level: MemoryLevel) {
         let fromLevel = currentLevel
         switch level {
         case .normal:
-            // Recover to 8-bit if we're at 4-bit
-            if currentLevel == .bits4 {
+            // Full recovery rung: from 4-bit, or out of refuse once pressure is fully past.
+            if currentLevel == .bits4 || currentLevel == .refuse {
                 currentLevel = .bits8
                 emitEvent(from: fromLevel, to: .bits8, trigger: level)
             }
         case .warning:
-            // Downgrade to 4-bit (releases ~vocab_size × 4 bytes of weight memory)
-            if currentLevel == .bits8 {
+            // Downgrade to 4-bit (releases ~vocab_size × 4 bytes of weight memory); from
+            // refuse this lifts the refusal while keeping the degraded posture — one rung
+            // up per trigger, mirroring the downgrade ladder rung-for-rung.
+            if currentLevel == .bits8 || currentLevel == .refuse {
                 currentLevel = .bits4
                 emitEvent(from: fromLevel, to: .bits4, trigger: level)
             }
         case .critical:
-            // Force to 4-bit if still at 8-bit
-            if currentLevel == .bits8 {
+            // Force to 4-bit if still at 8-bit, or lift refuse to the degraded rung.
+            if currentLevel == .bits8 || currentLevel == .refuse {
                 currentLevel = .bits4
                 emitEvent(from: fromLevel, to: .bits4, trigger: level)
             }
