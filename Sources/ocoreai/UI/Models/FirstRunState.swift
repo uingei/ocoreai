@@ -3,8 +3,8 @@
 /// FirstRunState.swift. The first-run decision core (P9, owner ruling 12-03).
 ///
 /// What this file is: the pure phase resolution plus the verification runner of the
-/// acceptance tail (P12). What it is not: a view, a driver, or a store — the observable
-/// driver and the Welcome surface consume it in the next slice. The split is deliberate:
+/// acceptance tail (P12). What it is not: a view, a driver, or a store — `FirstRunDriver`
+/// and `WelcomeView` consume it (P9 slice 2, 12-05). The split is deliberate:
 /// the decisions a stranger's first run makes must be reachable from weight-free tests
 /// before any pixels exist, and a decision that cannot be tested is a claim.
 ///

@@ -138,6 +138,33 @@ struct FirstRunDriverTests {
         #expect(calls.checks == 1)
     }
 
+    @Test("a kick in flight is never re-kicked, even when facts flip to cached-idle under it")
+    func kickInFlightIsNotReKicked() async {
+        var factsNow = Self.facts()  // stranger: nothing on disk yet
+        let (driver, calls) = makeDriver(
+            [Self.facts()],
+            kick: {
+                // The bytes land under an in-flight kick, then the load fails across an
+                // actor hop: the yield makes that hop explicit inside the test. Without
+                // the kickTask guard the tick below starts a second load (kicks == 2).
+                factsNow = Self.facts(cached: true)
+                await Task.yield()
+                return .failed("boom")
+            })
+        driver.readFacts = { factsNow }
+        await driver.tick()  // .needsModel
+        driver.confirmDownload()
+        await Task.yield()  // let the kick task reach its in-flight suspension
+        await driver.tick()  // cached+idle with a kick in flight: must NOT re-kick
+        await driver.settle()
+        #expect(calls.kicks == 1)
+        #expect(
+            driver.phase
+                == .failed(
+                    reason:
+                        "the model could not be loaded: boom — retry, or choose another model"))
+    }
+
     @Test("a download already in flight renders; the driver does not re-kick it")
     func inFlightDownloadIsRenderedNotKicked() async {
         let (driver, calls) = makeDriver([Self.facts(download: true)])

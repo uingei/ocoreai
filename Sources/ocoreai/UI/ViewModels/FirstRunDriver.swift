@@ -216,7 +216,15 @@ final class FirstRunDriver {
             }
         case .loading:
             publish(.loading)
-            if facts.defaultModelCached, !facts.loadActive, !facts.downloadActive {
+            // A failing load releases its slot before the kick task resumes to
+            // publish; a tick inside that hop must not start a second load and
+            // clobber the first task's handle (gate: kickInFlightIsNotReKicked).
+            // A failing load releases its slot before the kick task resumes to
+            // publish; a tick inside that hop must not start a second load and
+            // clobber the first task's handle (gate: kickInFlightIsNotReKicked).
+            if facts.defaultModelCached, !facts.loadActive, !facts.downloadActive,
+                kickTask == nil
+            {
                 startKick()  // The resolver's rung: cached but idle → the driver kicks.
             }
         case .downloading:
