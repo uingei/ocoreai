@@ -47,6 +47,11 @@ KNOWN_OPEN="${OCOREAI_PROBE40_KNOWN_OPEN:-0}"
 
 SCRATCH="$(mktemp -d -t ocoreai-skilltask-XXXXXX)"
 probe_atexit "rm -rf '$SCRATCH'"
+# Hygiene: a run that died without its atexit trap leaves its scratch behind, and a later
+# agent can glob for it — measured 12-05: the model fixated on a stale `note.txt` directory
+# from a dead run instead of the server's search surface. Sweep sibling scratches older than
+# an hour; a live run's is younger, and the pattern is this probe's own.
+find "$(dirname "$SCRATCH")" -maxdepth 1 -name 'ocoreai-skilltask-*' -mmin +60 -exec rm -rf {} + 2>/dev/null || true
 KEY="skillnote$(openssl rand -hex 3 2>/dev/null || date +%s)"
 VALUE="sksecret$(openssl rand -hex 5 2>/dev/null || date +%N)"
 

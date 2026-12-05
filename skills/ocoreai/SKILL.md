@@ -56,6 +56,7 @@ gracefully. `Sources/ocoreai/Core/CLIMode.swift:35-49` is the authority for the 
 <!-- exec: GET /v1/models 200 | "object" | "data" -->
 <!-- exec: GET /v1/capabilities 200 | engineBackend | tokenizerBackend | endpoints | capabilities | instructionBudget -->
 <!-- exec: GET /v1/tools 200 | "object" | "function" | parameters -->
+<!-- exec: GET /sessions/search 400 | Missing 'q' -->
 <!-- exec: GET /skills 200 | "terminal" | "file" -->
 <!-- exec: GET /openapi.json 200 | openapi | paths | components | ErrorEnvelope -->
 <!-- exec: GET /v1/stats 200 | totalRequests | avgTTFBSeconds -->
@@ -82,6 +83,10 @@ gracefully. `Sources/ocoreai/Core/CLIMode.swift:35-49` is the authority for the 
   checkpoint — structure is always true, rows only when something is downloaded.
 - **`GET /v1/tools`** is what the agent side can execute, in OpenAI typed form. A caller may send its own
   narrower `tools[]` per turn; the registry is not a promise that the loaded checkpoint can drive all of it.
+- **`GET /sessions`, `GET /sessions/search?q=…`** read the durable store (SQLite + FTS5): list stored
+  sessions, or full-text search their history — what a past turn said stays findable there even when the
+  context window no longer carries it. `q` is required; the 400 without it names the parameter. Full shape:
+  `references/wire.md`.
 - That 404 marker is documentation, not noise: an unknown route answers `404` with the offending
   method+path **and** the two routes that enumerate the surface. Treat the body as a pointer.
 
