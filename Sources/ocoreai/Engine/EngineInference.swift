@@ -2942,13 +2942,14 @@ extension EnginePool {
                 // via poolRefForRelease and nil out chatSession to prevent double release.
                 if let rewind = acquired.rewind, rewind.historyEnd < mlxMessages.count {
                     // The pool refused this conversation but left a resumable cache behind:
-                    // `fork(history:)` (ChatSession.swift:1741) gives back a session that
+                    // `fork(history:)` gives back a session that
                     // anchor:mlx-swift-lm Libraries/MLXLMCommon/ChatSession.swift func fork(history
                     // holds *this* transcript and keeps only the KV rows its prompt starts
-                    // with, so an edited resend stops costing a full re-prefill. The pool
-                    // could not do this itself, `[Chat.Message]` is not `Sendable`, so the
-                    // transcript cannot cross into the pool actor. Hence the split: the pool
-                    // decided soundness, this site owns the messages.
+                    // with, so an edited resend stops costing a full re-prefill. The fork is
+                    // caller-side by history, not by necessity: `[Chat.Message]` was not
+                    // `Sendable` when the split was made, and the conformance landed upstream
+                    // (#810, 11-30) inside the 12-02 bump window. Hence the split still: the
+                    // pool decided soundness, this site owns the messages.
                     let forked = await rewind.source.session.fork(
                         history: Array(mlxMessages[0 ..< rewind.historyEnd]))
                     // A fork inherits the parent's configuration, and sampling lives on the

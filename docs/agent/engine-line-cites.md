@@ -21,8 +21,8 @@ premise-floor reader is live, `DependencyPinStatementTests`) and `closed-items-l
 <!-- anchor:. Sources/ocoreai/Engine/SessionPool.swift Self.rewindHistoryEnd( -->
 <!-- anchor:. Sources/ocoreai/Engine/EngineInference.swift rewind.source.session.fork( -->
 <!-- anchor:. Sources/ocoreai/Engine/MLXBridge.swift let kvCacheRewindReserveTokens = kvCacheRewindReserveResolution -->
-<!-- anchor:mlx-swift-lm Libraries/MLXLMCommon/Chat.swift public struct Message { -->
-<!-- anchor:mlx-swift-lm Libraries/MLXLMCommon/UserInput.swift public struct Image { -->
+<!-- anchor:mlx-swift-lm Libraries/MLXLMCommon/Chat.swift public struct Message: Sendable { -->
+<!-- anchor:mlx-swift-lm Libraries/MLXLMCommon/UserInput.swift public struct Image: Sendable { -->
 <!-- anchor:mlx-swift-lm Libraries/MLXLMCommon/ChatSession.swift func fork(history -->
 <!-- anchor:mlx-swift-lm Libraries/MLXLMCommon/ChatSession.swift func requirePlan -->
 <!-- anchor:mlx-swift-lm Libraries/MLXLMCommon/KVCache.swift var maxTrimCount -->

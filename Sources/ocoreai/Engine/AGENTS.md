@@ -26,24 +26,28 @@ signed bundle (nested code object ⇒ CodeSign dies). Gate: `MetalShaderLibraryT
   not evidence of prefill reuse. A HIT that reports 0 reused tokens reused 0 tokens.
   Publish the measured number as `prefixReuse` on `/v1/models/:model/kv-cache` and the misses as
   `reuseRefusals`: a lane that builds its own cache (guided gen, MTP) is booked as the refusal it was.
-- Polling: `EnginePool.waitForLoading` is the worked instance of the root's one-poll-interval rule
-  (`EnginePool.swift:767`).
+- Polling: `EnginePool.waitForLoading` is the worked instance of the root's one-poll-interval rule.
 
 ## An edited resend rewinds; it does not re-prefill
 The pool may not *answer* a conversation that diverged from its resident cache
 (`canReusePooledSession`) — but that is not a reason to discard the cache. `rewindHistoryEnd`
-(`SessionPool.swift:1591`, called at `SessionPool.swift:687`) decides whether the cache can be
+(`SessionPool.swift`) decides whether the cache can be
 rewound onto the conversation that arrived and hands the boundary to the caller as
-`AcquireResult.rewind`; the fork itself is `EngineInference.swift:3275`, the only such site,
-because the transcript cannot cross into the pool actor — upstream `mlx-swift-lm` `Chat.Message`
-(`Libraries/MLXLMCommon/Chat.swift:14`) is not `Sendable` and carries `UserInput.Image`
-(`Libraries/MLXLMCommon/UserInput.swift:131`). The pool judges, the caller forks.
+`AcquireResult.rewind`; the fork itself is the `rewind.source.session.fork(history:)` site in
+`EngineInference.swift`, the only such site. Its necessity ended upstream: the fork is
+caller-side because the split was made when `[Chat.Message]` was not `Sendable` and the
+transcript could not cross into the pool actor — but `Chat.Message`
+(`Libraries/MLXLMCommon/Chat.swift:14`) and `UserInput.Image`
+(`Libraries/MLXLMCommon/UserInput.swift:131`) are `Sendable` at the pin (conformance #810,
+11-30, inside the 12-02 bump window). The caller-side fork stands as the current shape; moving
+it into the pool actor is an engine re-derivation, not a necessity. The pool judges, the caller forks.
 
 Three conditions, and two of the ways they fail are silent (measured, not inferred):
 - **The reserve must be requested.** A rotating cache past its window reports `maxTrimCount == 0`
-  (upstream `mlx-swift-lm` `KVCache.swift:997`), so `RewindToCommonPrefixRule` downgrades the trim to
+  (upstream `mlx-swift-lm` `RotatingKVCache.maxTrimCount`, `Libraries/MLXLMCommon/KVCache.swift`), so
+  `RewindToCommonPrefixRule` downgrades the trim to
   `.rebuild`: the answer stays correct and `cached_tokens` stays 0.
-  `kvCacheRewindReserveTokens` (`MLXBridge.swift:955`) is therefore passed at all three exits of
+  `kvCacheRewindReserveTokens` (`MLXBridge.swift`) is therefore passed at all three exits of
   `makeKVCacheConfiguration`, including the unquantized one that used to return nil.
   The reserve is a stated plan, not a hidden constant: the kv-cache endpoint publishes
   `rewindReserve{requested,tokens,basis,rawEnvironment}` and `OCOREAI_KV_REWIND_RESERVE_TOKENS`
@@ -75,8 +79,8 @@ name the line that delivers on the next request, or its contract is fiction
 
 ## Video is disclosed where a turn completes, not where bytes arrive
 `/v1/models` may say `video_input=delivered` only once a turn that carried frames has *completed*:
-the single record site is `recordVideoDelivery` (`EngineInference.swift:3100`), called from the
-completion path (`EngineInference.swift:4646`), and the prompt size in its evidence line is upstream's
+the single record site is `recordVideoDelivery` (`EngineInference.swift`), called from the
+completion path, and the prompt size in its evidence line is upstream's
 `completionInfo.promptTokenCount` — never a bytes/4 heuristic.
 Counting at the media hand-off instead would claim video for turns that never produced an answer;
 reading `processor_class` would claim it for checkpoints whose processor ignores `input.videos`
@@ -97,7 +101,7 @@ checkpoint. Gate: `CapabilityMeasurementHonestyTests`.
 <!-- anchor:. Sources/ocoreai/Engine/EngineInference.swift items: videoInputCount, promptTokens -->
 
 ## Known defect, deliberately unfixed — do not "fix" it blind
-`_applyBitmask` (`EngineInference.swift:1423`) multiplies by `-Float.leastNormalMagnitude`
+`_applyBitmask` (`EngineInference.swift`) multiplies by `-Float.leastNormalMagnitude`
 (≈ −1.18e-38, i.e. no mask) while its own doc says −inf, and `return`s on the first out-of-range
 index instead of `continue`ing. Its only caller is `@available(macOS 27.0, *)`
 `_runConstrainedDecoding`, so no host here can execute it. Land the fix on macOS 27 with a run, or

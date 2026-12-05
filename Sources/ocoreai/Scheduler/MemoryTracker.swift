@@ -16,13 +16,14 @@ import Logging
 
 /// OOM severity levels for the downgrade chain.
 public enum MemoryLevel: String, Sendable, Codable {
-    case normal
     /// < 20% used
-    case warning
+    case normal
     /// 20-50% used. Consider downgrading
-    case critical
+    case warning
     /// 50-80% used. Force downgrade
-    case oom/// > 80% used — start refusing new requests
+    case critical
+    /// > 80% used — start refusing new requests
+    case oom
 }
 
 /// MemoryTracker monitors memory and triggers OOMGuard.

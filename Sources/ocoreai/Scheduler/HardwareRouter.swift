@@ -34,11 +34,12 @@ import Logging
 
 /// Recommended compute accelerator for an inference request.
 public enum ComputeChannel: String, Sendable, Codable, CaseIterable {
-    case gpu
     /// GPU via MLX (Metal). Dynamic graph, best dev experience
-    case ane
+    case gpu
     /// ANE via CoreAI. Static graph, 10x energy efficiency
-    case cpu/// CPU fallback — lowest performance, most resilient
+    case ane
+    /// CPU fallback — lowest performance, most resilient
+    case cpu
 }
 
 // MARK: - Routing Policy

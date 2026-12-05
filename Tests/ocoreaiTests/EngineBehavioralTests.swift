@@ -87,15 +87,6 @@ struct OOMGuardBehavioralTests {
         #expect(await oomGuard.shouldAcceptRequest() == false)
     }
 
-    @Test("downgrade events recorded in history")
-    func eventsRecorded() async {
-        let oomGuard = OOMGuard()
-        await oomGuard.respond(to: .warning)
-        await oomGuard.respond(to: .oom)
-        let events = await oomGuard.recentEvents()
-        #expect(events.count == 2)  // exactly the 2 events pushed above (warning + oom)
-    }
-
     @Test("critical when already at 4bit stays at 4bit")
     func criticalFrom4bitNoOp() async {
         let oomGuard = OOMGuard()

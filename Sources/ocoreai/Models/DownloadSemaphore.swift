@@ -35,11 +35,12 @@ final class DownloadSemaphore: @unchecked Sendable {
 
     /// Result of a try-acquire attempt.
     enum Result: Sendable {
-        case ok
         /// Slot acquired. Caller must call `release(for:)` when done
-        case duplicate
+        case ok
         /// Same model already downloading
-        case busy/// All slots full
+        case duplicate
+        /// All slots full
+        case busy
     }
 
     /// Try to acquire a download slot. Thread-safe, non-blocking, synchronous.
