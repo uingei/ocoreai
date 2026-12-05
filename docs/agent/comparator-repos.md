@@ -492,15 +492,20 @@ Contains: two mechanisms this repo already gates harder. i18n: `src/i18n/transla
   bodies … use `git commit -F <file>`" (`AGENTS.md:16-18`). The incident class our `-F -` habit exists for.
 Borrow: axis only, no new gate. No engine here, so its axes are UI state and locale, not serving.
 
-- `Qwen3.8-Flash-Next`, `QwenLM` README + 28-page tech report, registered 11-03 (HEAD `6988587`, 08-27);
-  the corpus's first **model** tree. The other 24 are engines, harnesses and products, and nothing read the
-  axis of what the next twelve months will run on.
+- `Qwen4`, `QwenLM` README + 28-page tech report, registered 11-03 as `Qwen3.8-Flash-Next` (HEAD `6988587`,
+  08-27); upstream renamed the repo `QwenLM/Qwen4` — same history, `6988587` an ancestor of HEAD `a2d8b7b`
+  "Update Qwen4 (#14)" 12-04 (README-only +52/−45; the tech report untouched since the initial commit) — and
+  the coverage gate's red named the rename the day the disk moved (12-05: a row with no clone beside a clone
+  with no row). The corpus's first **model** tree. The other 24 are engines, harnesses and products, and
+  nothing read the axis of what the next twelve months will run on.
 Contains: 125B-A6B MoE, a 3×Gated DeltaNet + 1 full-attention layer schedule (QSA from CPT on), 7.6× prefill
 / 4.9× decode at 1M kernel level, RULER >512K 90.08 → 93.00. Plus a **native MTP module** reusing QSA
 top-k indices across draft steps (mean accepted length **4.06** at four steps, Tab. 4: the number our lane owes
 at rung 3's acceptance gap); +51B N-gram embedding tables prefetched from host memory. The capacity route
-unified memory is built for, rung 4's wedge made concrete; 256K native (`../references/Qwen3.8-Flash-Next/README.md:115`);
-and a NoPE ablation whose post-training endless-generation rate jumps (§2.1.1). The field's stalls are
+unified memory is built for, rung 4's wedge made concrete; 256K native was cited off the README's serve line
+(`--context-length 262144`, old README:115) — that line died in the rename's rewrite; the untouched tech
+report still holds the Flash-Next numbers; and a NoPE ablation whose post-training endless-generation rate
+jumps (§2.1.1). The field's stalls are
 trained-in, one more datum on the terminal-word call. The load gap **closed at the 12-02 bump** (pin
 `bf5a5d438 → f6b6bfe3f`, `a390d50` #818 "Add Qwen3.8-Flash-Next (qwen4_exp)" 11-30 crossed): the LLM factory
 now registers `"qwen4_exp"` and its `Models/Qwen4Exp.swift` header states the shape in upstream's own words,
@@ -510,6 +515,13 @@ measured 11-26, is superseded, not re-typed here). What that closes is **model c
 no Flash-Next weights on this host (the `Jundot` `…-mtp` entries stayed KB README stubs, re-measured 11-26),
 and "our engine loads it" stays inference from the factory route until a real checkpoint answers. The
 `Qwen35`/`Qwen35MTP` registrations and dense `Qwen3.8-27B-4bit` remain as before.
+The rename's README adds the Qwen4 side, read whole at `a2d8b7b` 12-05: **Qwen4-35B-A3B weights are out**
+(12-04, `../references/Qwen4/README.md:50`; id `Qwen/Qwen4-35B-A3B` `:56`), the Qwen4 architecture claims a
+**native 1,000,000-token window** on the GDN+QSA hybrid + Gated Residual + host-offloaded N-gram embedding +
+Muon stack (`../references/Qwen4/README.md:23,40-44`), and the Mac axis widened: **mlx-vlm supports Qwen4
+(vision + text)** (`../references/Qwen4/README.md:107`), alongside llama.cpp/transformers/LiteRT-LM and
+SGLang/vLLM/TokenSpeed serving recipes (`:131,138`). Weights are public; the host still holds none — the
+download stays the owner's act, and the MTP weights fetch is unchanged (12-05).
 Borrow: the priced shape the board's one-checkpoint curve aims at (§ Open in `open-items.md`); what it cannot
 price is exactly what this family is: MTP acceptance, GDN cache economics, 256K tool calls. The upstream port
 half is **done by #818**; what remains is the owner's download and one board arm.

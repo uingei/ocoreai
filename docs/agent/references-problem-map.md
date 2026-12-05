@@ -31,6 +31,14 @@ bullet. Row added; the script runs green.
 `openai-openapi` (the wire standard itself, this round's spec authority). The script went red naming both;
 both rows landed the same day, zero unread-window this time.
 
+**Re-measured 12-05: the gate's first catch that was not an arrival — a rename.** Disk is still 60, but
+`~/references/Qwen3.8-Flash-Next` is now `~/references/Qwen4`: upstream renamed `QwenLM/Qwen3.8-Flash-Next`
+to `QwenLM/Qwen4` (HEAD `a2d8b7b` 12-04, README-only +52/−45, the old row's HEAD `6988587` an ancestor; the
+tech report untouched since the initial commit). The script named it in one run — the hole (a clone with no
+row) is the defect, the orphan row (a row with no clone) a note. The registry row, this table's row, the
+consensus script's exclusion set and the innovation table's label moved with the disk; a rename is not an
+arrival, and the registry silence it would have left is absence to the next reader either way.
+
 ## Field-solved here (open. The six findings that change something; the fifth is an absence)
 
 1. **`foundation-models-utilities` is a consumer channel we already satisfy and never advertise.**
@@ -86,9 +94,9 @@ both rows landed the same day, zero unread-window this time.
    its own version boundary. The image path uses the compiled verifier but "that sampled comparison has
    not yet been repeated for images" (`README.md:34`). Our pin's inability re-measured today: `qsa` and
    `ngram` are zero times in the built checkout's sources (grep, exit 1). No new consequence. The
-   owner's download-plus-upstream-port decision already lives in the `Qwen3.8-Flash-Next` row, but the
-   pressure is now "a small tree ships it", which is the same class as the ladder's field-ceiling
-   pattern.
+   owner's download-plus-upstream-port decision already lives in the `Qwen4` row (registered as
+   `Qwen3.8-Flash-Next`; upstream renamed the repo 12-04), but the pressure is now "a small tree ships it",
+   which is the same class as the ladder's field-ceiling pattern.
 5. **`mlx` is not where the flagship loads: an absence, measured.** At `5598dfa0a` (11-24) the words `qsa`,
    `ngram`, `MTP` and `speculative` appear **zero times in the whole clone** (grep, 0 files each), and the
    pin-1 window is unchanged at **+9** (`api.github.com` compare `bf5a5d438...main` re-read 11-25; upstream
@@ -180,7 +188,7 @@ detail; "registry (dated)" there means the problem statement is that row's, not 
 | nanochat | one-knob training reference | no; out of stack | registry (dated) |
 | llm.c | pretraining reference (dormant) | no; out of stack | registry (dated) |
 | Qwen3.8 | what the family promises (wire words) | feeds § Open thinking row | registry (dated) |
-| Qwen3.8-Flash-Next | what the next year runs on | **yes; model code on the pin since the 12-02 bump (#818); weights still not on host** | registry row rewritten 12-02, measured in resolved checkout |
+| Qwen4 (renamed from Qwen3.8-Flash-Next, 12-04) | what the next year runs on | **yes; model code on the pin since the 12-02 bump (#818); weights still not on host** | registry row rewritten 12-02, follows the disk's rename 12-05 |
 | nginx | what a forwarded header canonically means | consumed as authority | registry (dated) |
 | cursor-plugins | none; the owner's own tooling repo | n/a | new row, measured 11-20 |
 | tokenspeed | datacenter-class agentic serving; KV/lifecycle safety moved to compile time | no; Metal-only engine, axis only | new row, measured 12-02 |

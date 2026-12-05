@@ -269,7 +269,7 @@ that catches a drifted cite; where a number moved since the last read it is stat
 | `coreai-models` | Same, plus a local OpenAI-compatible server of its own | 3 `skills/**/SKILL.md`; `../references/coreai-models/swift/Sources/Tools/llm-server/ChatHandler.swift:45` | singleton among the pins |
 | `SWE-bench` | A vacuity floor argued in prose and enforced by a regex | `swebench/harness/grading.py:31` `SUITE_RAN = re.compile(` | confirmation, not an axis |
 | `Qwen3.8` | The trainer's own wire words | `../references/Qwen3.8/README.md:25` "Reasoning depth can be tuned with `reasoning_effort`, and reasoning context from historical messa…" | the vendor's, not ours |
-| `Qwen3.8-Flash-Next` | A native MTP module + N-gram embedding tables in the checkpoint | README serve line now reads `--context-length 262144 --reasoning-…` (the row's other numbers are in `comparator-repos.md`) | the model, not the harness |
+| `Qwen4` (renamed from `Qwen3.8-Flash-Next`, 12-04) | A native MTP module + N-gram embedding tables in the checkpoint | the pre-rename README's serve line read `--context-length 262144 --reasoning-…` (that line died in `a2d8b7b`'s rewrite; the row's numbers live in `comparator-repos.md`) | the model, not the harness |
 | **ocoreai** | The one wire in the corpus whose capture happens on the box behind the address, not in the caller | `Sources/ocoreai/Router/ChatCompletionsRouter.swift:895` + `Handlers/MultimodalHandler.swift:24-28`; `ours-alone: none` still prints (3/12) | live input behind a route: 1 of 12; a combination otherwise |
 
 ## Diffusion observed. Four cases where I could see the mechanism move

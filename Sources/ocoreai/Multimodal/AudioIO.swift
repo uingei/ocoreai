@@ -337,6 +337,16 @@ extension AudioIO {
         await AVCaptureDevice.requestAccess(for: .audio)
     }
 
+    /// The transcript a session ends with: the final text when the recognizer
+    /// delivered one, its best partial when the session ended before `isFinal`
+    /// (VAD silence, deadline, Stop) — the partial is what the engine delivered,
+    /// and nil over it would claim a silence that never happened. Pure so the
+    /// choice is gated without a microphone.
+    nonisolated static func finalTranscript(recognized: String, partial: String) -> String? {
+        if !recognized.isEmpty { return recognized }
+        return partial.isEmpty ? nil : partial
+    }
+
     /// Continuous speech recognition with VAD-gated auto-stop.
     ///
     /// Voice Activity Detection: Monitors audio power level via metering.
@@ -349,7 +359,9 @@ extension AudioIO {
     ///   - feedback: Play start/end system feedback sounds (default: true).
     ///     Continuous perception loops pass false. Beeping every cycle is not
     ///     feedback, it's noise.
-    /// - Returns: Final transcribed text, or nil on cancel/error.
+    /// - Returns: Final transcribed text — or the best partial when the session
+    ///   ended before the recognizer finalized; nil only when neither arrived,
+    ///   and when the engine failed to start (the cause is logged, not returned).
     ///   Partial results streamed to `partialText` property.
     func transcribe(timeout: TimeInterval = 30, useVAD: Bool = true, feedback: Bool = true) async
         -> String?
@@ -409,7 +421,18 @@ extension AudioIO {
             audioLogger.info("[AudioIO] VAD enabled — RMS-based silence detection")
         }
 
-        try? audioEngine.start()
+        do {
+            try audioEngine.start()
+        } catch {
+            // A mic that never starts is a cause, not a silence: name it in the
+            // framework's own words instead of running the session to its
+            // deadline and returning an empty transcript (invariant 2).
+            audioLogger.error(
+                "[AudioIO] audio engine failed to start: \(error.localizedDescription)")
+            audioEngine.inputNode.removeTap(onBus: 0)
+            audioEngine.stop()
+            return nil
+        }
         isRecognizing = true
         recognizedText = ""
         partialText = ""
@@ -461,11 +484,11 @@ extension AudioIO {
                 try await Task.sleep(nanoseconds: 100_000_000)  // 100ms
             }
 
-            // Check if we got final text
-            let finalText = recognizedText.isEmpty ? partialText : recognizedText
-            if finalText.isEmpty && !recognizedText.isEmpty {
-                recognizedText = recognizedText
-            }
+            // Captured before the reset below: on the two normal exits (VAD
+            // silence, deadline) the session ends without `isFinal`, and the
+            // best partial is what the engine delivered.
+            let finalText = AudioIO.finalTranscript(
+                recognized: recognizedText, partial: partialText)
 
             task.cancel()
             audioEngine.inputNode.removeTap(onBus: 0)
@@ -474,10 +497,7 @@ extension AudioIO {
             partialText = ""
             if feedback { AudioFeedback.playTranscriptionEnd() }
 
-            if !recognizedText.isEmpty {
-                return recognizedText
-            }
-            return nil
+            return finalText
         } catch {
             audioLogger.error("[AudioIO] STT error: \(error.localizedDescription)")
             audioEngine.inputNode.removeTap(onBus: 0)

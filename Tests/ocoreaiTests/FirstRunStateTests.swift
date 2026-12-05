@@ -55,13 +55,13 @@ struct FirstRunStateTests {
 
     @Test("verification: a real answer verifies, verbatim")
     func verifiedVerbatim() async {
-        let phase = await FirstRunVerification.run(modelId: "m") { "READY" }
+        let phase = await FirstRunVerification.run { "READY" }
         #expect(phase == .verified(answer: "READY"))
     }
 
     @Test("verification: whitespace-only is an empty answer, not a verified one")
     func whitespaceOnlyFails() async {
-        let phase = await FirstRunVerification.run(modelId: "m") { "  \n " }
+        let phase = await FirstRunVerification.run { "  \n " }
         guard case .failed(let reason) = phase else {
             Issue.record("expected failed, got \(phase)")
             return
@@ -73,7 +73,7 @@ struct FirstRunStateTests {
     @Test("verification: a thrown lane failure names the cause and keeps the way out")
     func thrownFails() async {
         struct Boom: Error {}
-        let phase = await FirstRunVerification.run(modelId: "m") { throw Boom() }
+        let phase = await FirstRunVerification.run { throw Boom() }
         guard case .failed(let reason) = phase else {
             Issue.record("expected failed, got \(phase)")
             return

@@ -85,7 +85,7 @@ enum FirstRunVerification {
     /// proves the real lane, not a copy of it. Tests inject it; every rung is weight-free.
     typealias Lane = () async throws -> String
 
-    static func run(modelId: String, lane: Lane) async -> FirstRunPhase {
+    static func run(lane: Lane) async -> FirstRunPhase {
         do {
             let answer = try await lane()
             let trimmed = answer.trimmingCharacters(in: .whitespacesAndNewlines)

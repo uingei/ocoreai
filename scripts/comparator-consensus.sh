@@ -85,7 +85,7 @@ SEG = {
     # Ships something a stranger installs or runs: everything except the trees that are a model's
     # README, a benchmark for other people's code, or a pin we compile rather than distribute.
     "shippable": [t for t in trees if t not in
-                  {"Qwen3.8", "Qwen3.8-Flash-Next", "SWE-bench", "mlx-swift-lm", "coreai-models"}],
+                  {"Qwen3.8", "Qwen4", "SWE-bench", "mlx-swift-lm", "coreai-models"}],
 }
 CODE = r"\.(py|ts|tsx|js|jsx|go|rs|swift|kt|java|zig|c|cpp|hpp|m|mm|rb|dart|scala)$"
 # SRC = CODE plus the build/prose-tooling layer. A mechanism that lives in a shell script or a Makefile is
