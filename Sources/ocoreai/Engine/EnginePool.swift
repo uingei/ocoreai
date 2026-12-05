@@ -681,6 +681,23 @@ actor EnginePool {
         touchModelAccess(modelId)
     }
 
+    /// Whether the boot prewarm may act on this id right now: an existing local
+    /// path, or a hub id whose weights are already on disk. Prewarm LOADS; it
+    /// never DOWNLOADS — the stranger's download is the first-run flow's confirmed
+    /// act (P12), and a silent gigabyte at boot is the 794 s first screen wearing
+    /// a disguise (measured 12-05: a cold bundle opened its transfer before any
+    /// confirmation). `nonisolated` and pure, so the gate reads disk truth
+    /// without a pool.
+    nonisolated static func prewarmEligible(_ modelId: String) -> Bool {
+        if modelId.hasPrefix("/") || modelId.hasPrefix("~/") {
+            return FileManager.default.fileExists(
+                atPath: (modelId as NSString).expandingTildeInPath)
+        }
+        // Any other spelling answers through the ready dirs alone: a garbage id
+        // has no bytes under any layout, so it is ineligible without a shape rule.
+        return ModelStore.hasReadyWeights(ModelStore.normalizeModelId(modelId))
+    }
+
     /// Best-effort prewarm: load ``modelId`` ahead of the first real request.
     ///
     /// Runs on a background task at startup so the user's first inference
@@ -703,13 +720,9 @@ actor EnginePool {
         // A script is the model: prewarming the configured default here would load real weights and
         // need Metal, which is exactly what this lane exists to avoid.
         if ScriptedInference.isEnabled { return }
-        guard
-            isHubModel(modelId)
-                || FileManager.default.fileExists(
-                    atPath: (modelId as NSString).expandingTildeInPath)
-        else {
+        guard Self.prewarmEligible(modelId) else {
             logger.debug(
-                "Prewarm skipped: \((modelId).prefix(24)) is neither hub id nor existing local path"
+                "Prewarm skipped: \((modelId).prefix(24)) has no weights on disk — prewarm loads, it never downloads"
             )
             return
         }

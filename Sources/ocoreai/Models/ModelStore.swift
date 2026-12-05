@@ -267,6 +267,14 @@ enum ModelStore {
         return entries.contains { extensions.contains($0.pathExtension) }
     }
 
+    /// Are this repo's weights already on disk, in any ready layout (hub snapshot,
+    /// MS flat/legacy)? One home for "bytes here": the boot prewarm's eligibility
+    /// and the first-run driver's cached fact both ask it, so neither can invent a
+    /// second spelling of ready.
+    static func hasReadyWeights(_ repoId: String) -> Bool {
+        hubReadyDir(repoId) != nil || msReadyDir(repoId) != nil
+    }
+
     /// The HF repo's ready directory. Resolved in order, returning the first candidate that
     /// holds a non-empty safetensors:
     /// 1) new root `root/huggingface/models--<ns>--<name>/snapshots/<rev>/` (HubCache shape, the write anchor)
