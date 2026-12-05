@@ -661,6 +661,21 @@ public enum StringKey: String, CaseIterable, Sendable {
     case quickModelQwen36 = "QuickModel.Qwen36"
     case quickModelGemmaE2B = "QuickModel.GemmaE2B"
     case quickModelGemma26B = "QuickModel.Gemma26B"
+
+    // First-run flow (P9). The verified answer and the failure reason are data,
+    // not keys — the view renders them verbatim.
+    case firstRunTitle = "FirstRun.Title"
+    case firstRunChecking = "FirstRun.Checking"
+    case firstRunNeedsModelDesc = "FirstRun.NeedsModelDesc"
+    case firstRunDownloadAction = "FirstRun.DownloadAction"
+    case firstRunDownloading = "FirstRun.Downloading"
+    case firstRunLoading = "FirstRun.Loading"
+    case firstRunVerifying = "FirstRun.Verifying"
+    case firstRunVerifiedTitle = "FirstRun.VerifiedTitle"
+    case firstRunAnswerLabel = "FirstRun.AnswerLabel"
+    case firstRunContinueAction = "FirstRun.ContinueAction"
+    case firstRunFailedTitle = "FirstRun.FailedTitle"
+    case firstRunChooseAnotherModel = "FirstRun.ChooseAnotherModel"
 }
 
 // MARK: - Translation Table (per locale)
@@ -1234,6 +1249,21 @@ enum L10nTables {
         .quickModelQwen36: "Qwen3.6 35B MoE 4-bit · strong reasoning · ~20.4 GB",
         .quickModelGemmaE2B: "Gemma 4 E2B 4-bit · lightweight instruction-tuned · ~3.58 GB",
         .quickModelGemma26B: "Gemma 4 26B 4-bit · strong hybrid attention · ~15.4 GB",
+
+        // First-run flow (P9)
+        .firstRunTitle: "Get set up",
+        .firstRunChecking: "Checking this machine…",
+        .firstRunNeedsModelDesc:
+            "The default model isn't on this machine yet. Download it, and ocoreai verifies the whole chain with one real answer before it calls itself ready.",
+        .firstRunDownloadAction: "Download & set up",
+        .firstRunDownloading: "Downloading…",
+        .firstRunLoading: "Loading the model…",
+        .firstRunVerifying: "Verifying with one real question…",
+        .firstRunVerifiedTitle: "The chain is verified.",
+        .firstRunAnswerLabel: "The model answered:",
+        .firstRunContinueAction: "Start working",
+        .firstRunFailedTitle: "Setup failed",
+        .firstRunChooseAnotherModel: "Choose another model",
     ]
 
     /// Translation overrides per locale (zh-Hans).
@@ -1762,6 +1792,21 @@ enum L10nTables {
         .quickModelQwen36: "Qwen3.6 35B MoE 4-bit · 强推理 · ~20.4 GB",
         .quickModelGemmaE2B: "Gemma 4 E2B 4-bit · 轻量指令微调 · ~3.58 GB",
         .quickModelGemma26B: "Gemma 4 26B 4-bit · 强混合注意力 · ~15.4 GB",
+
+        // 首跑流程(P9)
+        .firstRunTitle: "开始设置",
+        .firstRunChecking: "正在检查这台机器…",
+        .firstRunNeedsModelDesc:
+            "默认模型还没在这台机器上。下载它,ocoreai 会用一次真实回答验证整条链路,然后才宣布就绪。",
+        .firstRunDownloadAction: "下载并开始",
+        .firstRunDownloading: "正在下载…",
+        .firstRunLoading: "正在加载模型…",
+        .firstRunVerifying: "正在用一次真实提问验证…",
+        .firstRunVerifiedTitle: "链路验证通过。",
+        .firstRunAnswerLabel: "模型的回答:",
+        .firstRunContinueAction: "开始使用",
+        .firstRunFailedTitle: "设置失败",
+        .firstRunChooseAnotherModel: "选择其他模型",
     ]
 
 }

@@ -158,8 +158,16 @@ struct UIFocusDisciplineTests {
             "a default button claims bare ↵ for the whole window — the composer must stay typeable")
         let defaults = try Self.filesContaining(".keyboardShortcut(.defaultAction)")
         #expect(
-            defaults == ["Sources/ocoreai/UI/Views/ProjectsView.swift"],
-            "only the modal sheet's add button is a default action")
+            defaults
+                == [
+                    "Sources/ocoreai/UI/Views/ProjectsView.swift",
+                    // The first-run window is a single-purpose context, refined
+                    // into the contract 12-05: routing (OcoreaiShellView) renders
+                    // WelcomeView XOR the shell, so its bare ↵ can never reach the
+                    // composer. Any OTHER file claiming .defaultAction still reds.
+                    "Sources/ocoreai/UI/Views/WelcomeView.swift",
+                ],
+            "only single-purpose contexts own the bare ↵: the modal sheet, the first-run window")
     }
 
     // MARK: - The numbering rule

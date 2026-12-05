@@ -35,9 +35,11 @@ Dark Mode + Dynamic Type, destructive-confirmation wording, and answering in the
   unreadable once they are gone, the defect is the layout — fix the layout, not the labels.
 - Colored pictographs are not icons: `Image(systemName:)` for icons, `↓ ★ ·` as punctuation, emoji only where emoji *is* the data. Gate: Class-K.
 Measured thinness, floored as ceilings (a `>=` floor cannot see a defect grow): `keyboardShortcut`
-in 5 files, `textSelection` in 5, `accessibilityLabel` in 17, across every `Sources/` file.
-<!-- claim:ui_keyboard_shortcut_files<=5 :: git grep -l keyboardShortcut -- Sources | wc -l -->
-<!-- claim:ui_text_selection_files<=5 :: git grep -l textSelection -- Sources | wc -l -->
+in 6 files, `textSelection` in 6, `accessibilityLabel` in 17, across every `Sources/` file.
+(12-05: WelcomeView took the first two to 6 — its HIG duties are a primary action per phase,
+selectable proof/failure text, and labelled spinners; the accessibility ceiling held at 17.)
+<!-- claim:ui_keyboard_shortcut_files<=6 :: git grep -l keyboardShortcut -- Sources | wc -l -->
+<!-- claim:ui_text_selection_files<=6 :: git grep -l textSelection -- Sources | wc -l -->
 <!-- claim:ui_accessibility_files<=17 :: git grep -l accessibilityLabel -- Sources | wc -l -->
 Gate for the keyboard contract: `UIFocusDisciplineTests` pins the single focus site, the one key monitor,
 the ⌘ map (⌘↵, ⇧⌘V, Esc, ⌘, and ⌘1–⌘8 derived from `AppTab`'s sidebar groups) — a self-flooring scan.

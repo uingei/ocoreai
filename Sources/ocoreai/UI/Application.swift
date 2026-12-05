@@ -228,13 +228,19 @@ struct OcoreaiShellView: View {
     @Bindable private var appState = AppState.shared
 
     var body: some View {
-        NavigationSplitView {
-            SidebarView()
-                .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 280)
-        } detail: {
-            TabDetailView()
+        // First-run routing (P9 slice 2): a stranger's first screen is the flow,
+        // a returning or bypassed machine gets the normal UI. The lifecycle
+        // modifiers live on the wrapper, not on the shell: the engine must boot
+        // while Welcome owns the window, because the flow resolves its facts from
+        // the pool — and `initialize()` is idempotent, so the shell's own arrival
+        // never re-runs it.
+        Group {
+            if FirstRunDriver.shared.bypassed || FirstRunDriver.shared.phase == .done {
+                shell
+            } else {
+                WelcomeView()
+            }
         }
-        .navigationSplitViewStyle(.balanced)
         .environment(\.ocoreaiTheme, theme)
         // ScenePhase .inactive (command-tab, alert popup) should not throttle
         // polling, only background truly means the user isn't looking.
@@ -243,12 +249,23 @@ struct OcoreaiShellView: View {
         }
         .onAppear {
             appState.initialize()
+            FirstRunDriver.shared.start()
         }
         .onDisappear {
             appState.shutdown()
         }
         .accessibilityLabel(StringKey.appLabel.l)
         .frame(minWidth: 580, minHeight: 420)
+    }
+
+    private var shell: some View {
+        NavigationSplitView {
+            SidebarView()
+                .navigationSplitViewColumnWidth(min: 180, ideal: 220, max: 280)
+        } detail: {
+            TabDetailView()
+        }
+        .navigationSplitViewStyle(.balanced)
     }
 }
 
