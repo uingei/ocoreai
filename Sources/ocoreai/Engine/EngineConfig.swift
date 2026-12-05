@@ -68,7 +68,9 @@ public struct EnginePoolConfig: Sendable {
         maxQueueSize: 32,
         modelConfigPath: "./models/config.json",
         modelDirectory: "./models",
-        defaultModelId: "mlx-community/gemma-4-e2b-it-4bit",
+        // First-run default = eval baseline, owner ruling 12-03 (board 33/44; consumer sessions
+        // 12-04/12-05: one-turn completion, faithful report). Gate: EngineConfigModelsTests pins it.
+        defaultModelId: "LiquidAI/LFM3-1.7B-MLX-4bit",
         warmupTokens: 4,
         inferenceTimeoutSeconds: 180,
         loadWaitSeconds: 120,

@@ -34,9 +34,10 @@ FIRST_RUN_COLD="${FIRST_RUN_COLD:-0}"
 COLD_DIR=""
 if [ "$FIRST_RUN_COLD" = 1 ]; then
   COLD_DIR="$(cd "$(mktemp -d -t ocoreai-coldcache-XXXXXX)" && pwd -P)"
-  # A hub id carries its org: a bare `gemma-4-e2b-it-4bit` is refused as "not found" (measured), and
-  # letting /v1/models choose risks a 35B checkpoint on a host that cannot hold two engines.
-  MODEL="${MODEL:-mlx-community/gemma-4-e2b-it-4bit}"
+  # Pinned to the first-run default (owner ruling 12-03: the eval baseline), full hub id — the
+  # bare-id refusal was measured on gemma; letting /v1/models choose risks a 35B checkpoint on a
+  # host that cannot hold two engines.
+  MODEL="${MODEL:-LiquidAI/LFM3-1.7B-MLX-4bit}"
 fi
 SCRATCH_E2E="$(mktemp -d -t ocoreai-e2e-XXXXXX)"
 

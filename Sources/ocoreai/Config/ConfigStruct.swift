@@ -663,10 +663,12 @@ public struct ModelConfigEntry: Sendable, Codable, Equatable {
     public var sampling: SamplingConfig
     public var maxSessionTokens: Int
 
+    /// First-run default entry — the eval baseline per owner ruling 12-03. The id resolves on the
+    /// default hub: ModelScope's API answered Code 200 for it, verified 12-05 before the move.
     public static let defaultEntry = ModelConfigEntry(
         enabled: true,
         source: "modelscope",
-        modelId: "mlx-community/gemma-4-e2b-it-4bit",
+        modelId: "LiquidAI/LFM3-1.7B-MLX-4bit",
         version: nil,
         sampling: .default,
         maxSessionTokens: 32768,

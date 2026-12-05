@@ -44,7 +44,7 @@ struct EngineConfigModelsTests {
             logger: .init(label: "t")
         )
         #expect(cfg.defaultModelId == EnginePoolConfig.default.defaultModelId)
-        #expect(cfg.defaultModelId == "mlx-community/gemma-4-e2b-it-4bit")
+        #expect(cfg.defaultModelId == "LiquidAI/LFM3-1.7B-MLX-4bit")
     }
 
     @Test func noDefaultEntryFallsBackToBuiltin() {
@@ -52,5 +52,16 @@ struct EngineConfigModelsTests {
         app.models = [:]
         let cfg = EnginePoolConfig(from: app, logger: .init(label: "t"))
         #expect(cfg.defaultModelId == EnginePoolConfig.default.defaultModelId)
+    }
+
+    /// The first-run default is a ruled decision, not a taste: owner ruling 12-03 moved the
+    /// default first-run checkpoint toward the eval baseline (board 33/44; consumer sessions
+    /// 12-04/12-05 — LFM3 completed the coding task in one turn with a verbatim-faithful
+    /// report, gemma needed two and shipped an off-by-one script unnoticed). The id resolves on
+    /// the default hub (ModelScope API Code 200, verified 12-05). Red sample: reverting either
+    /// default without a new ruling reddens this pin.
+    @Test func firstRunDefaultIsTheRuledEvalBaseline() {
+        #expect(EnginePoolConfig.default.defaultModelId == "LiquidAI/LFM3-1.7B-MLX-4bit")
+        #expect(ModelConfigEntry.defaultEntry.modelId == "LiquidAI/LFM3-1.7B-MLX-4bit")
     }
 }
