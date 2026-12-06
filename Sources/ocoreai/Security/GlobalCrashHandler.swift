@@ -1,15 +1,21 @@
 // Copyright © 2026 uingei@163.com.
 // Licensed under MIT.
-/// GlobalCrashHandler. Uncaught exception + POSIX signal handler + crash log persistence
+/// GlobalCrashHandler. Uncaught-exception handler + crash log persistence.
 ///
-/// Purpose: when the inference engine or any subsystem crashes, we write
-/// a structured log to `~/Library/Application Support/ocoreai/logs/` before exit.
+/// Purpose: when an ObjC exception escapes, write a structured log to
+/// `~/Library/Application Support/ocoreai/logs/` before exit.
 ///
-/// Thread safety: crash handlers fire on the crash thread (arbitrary).
-/// All Foundation calls here are thread-safe on macOS.  We use
-/// `@unchecked Sendable` on the class because state mutations only happen
-/// during registration (single-threaded startup) and the handlers are
-/// fire-and-forget with no shared mutable state afterwards.
+/// Why there is NO POSIX signal handler (this file used to install one): a
+/// signal handler runs on the crash thread at an arbitrary point — including
+/// inside malloc with its lock held — so it may only call async-signal-safe
+/// functions. The handler it replaced called Foundation throughout (date
+/// formatting, `Thread.callStackSymbols`, an atomic file write), none of it
+/// async-signal-safe: a SIGSEGV landing inside malloc made it allocate on the
+/// held lock and hang — no log, no OS report — and SIGSEGV→`abort()`→SIGABRT
+/// ran it twice. Thread safety is not signal safety. The OS already reports
+/// signal crashes (richer, in DiagnosticReports); this covers the exception
+/// path, which runs in a normal context where Foundation is safe. This matches
+/// the iOS path, which never installed signal handlers.
 
 import Foundation
 
@@ -34,7 +40,7 @@ private final class CrashHandler: @unchecked Sendable {
     @discardableResult
     static func register() -> Bool {
         installUncaughtExceptionHandler()
-        return installSignalHandlers()
+        return true
     }
 
     // MARK: - NSUncaughtExceptionHandler
@@ -73,49 +79,12 @@ private final class CrashHandler: @unchecked Sendable {
         return lines.joined(separator: "; ")
     }
 
-    // MARK: - POSIX Signal Handlers
-
-    private static let crashSignals: [(Int32, String)] = [
-        (SIGSEGV, "SIGSEGV"),
-        (SIGABRT, "SIGABRT"),
-        (SIGBUS, "SIGBUS"),
-        (SIGILL, "SIGILL"),
-        (SIGFPE, "SIGFPE"),
-    ]
-
-    private static let signalHandler: @convention(c) (Int32) -> Void = { sig in
-        let sigName = signalName(sig)
-        writeCrash(kind: "signal", info: "Signal \(sig) (\(sigName)) received")
-        abort()  // re-raise so OS generates a crash report
-    }
-
-    private static func signalName(_ sig: Int32) -> String {
-        switch sig {
-        case SIGSEGV: return "SIGSEGV"
-        case SIGABRT: return "SIGABRT"
-        case SIGBUS: return "SIGBUS"
-        case SIGILL: return "SIGILL"
-        case SIGFPE: return "SIGFPE"
-        default: return "UNKNOWN(\(sig))"
-        }
-    }
-
-    @discardableResult
-    private static func installSignalHandlers() -> Bool {
-        var allOk = true
-        for (sig, _) in crashSignals {
-            let old = signal(sig, signalHandler)
-            if old == nil {
-                allOk = false
-            }
-        }
-        return allOk
-    }
-
     // MARK: - Crash log persistence
 
-    /// Writes `~/Library/Application Support/ocoreai/logs/crash-<timestamp>.log`
-    /// Thread-safe on macOS (FileManager, NSFileHandle, etc. are all safe).
+    /// Writes `~/Library/Application Support/ocoreai/logs/crash-<timestamp>.log`.
+    /// Called only from the uncaught-exception handler, which runs in a normal
+    /// context — Foundation is safe there (it is NOT safe in a signal handler;
+    /// see the file header for why there is none).
     private static func writeCrash(kind: String, info: String) {
         guard
             let basePath = FileManager.default.urls(
