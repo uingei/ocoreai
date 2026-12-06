@@ -172,6 +172,79 @@ struct ToolCallDeliveryDisclosureTests {
                 == .noCall)
     }
 
+    // MARK: - outcome resolution (the two evidences the wire edge has)
+    //
+    // The convicted shape (open-items, 12-05): a native-loop turn executes parsed calls
+    // and ends on clean text, so the client receives no `tool_calls` — recording only on
+    // client receipt classified every such turn `.noCall`, and the product's primary agent
+    // shape could never increment `parsedTurns` while the ledger's own header promised
+    // "what this process has *seen* a model do with tools". Invariant 2 ran the wrong way:
+    // the surface claimed less than the engine delivered.
+
+    @Test("a call the client received is parsed, whatever else happened")
+    func clientReceiptIsParsed() {
+        #expect(
+            ToolCallDeliveryLedger.resolveOutcome(
+                clientReceivedToolCalls: true,
+                dispatchedToolNames: [],
+                answerText: "I can use get_weather if you give me a city.",
+                declaredNames: ["get_weather"]) == .parsed)
+    }
+
+    @Test("a native-loop turn that dispatched is parsed even though the client saw clean text")
+    func dispatchedWithoutClientReceiptIsParsed() {
+        #expect(
+            ToolCallDeliveryLedger.resolveOutcome(
+                clientReceivedToolCalls: false,
+                dispatchedToolNames: ["write_file", "exec_command"],
+                answerText: "The script ran and printed the first 21 Fibonacci numbers.",
+                declaredNames: ["write_file", "exec_command", "read_file"]) == .parsed)
+    }
+
+    @Test("a dispatched turn is parsed even when the answer carries call-shaped prose")
+    func dispatchOutranksProseShape() {
+        #expect(
+            ToolCallDeliveryLedger.resolveOutcome(
+                clientReceivedToolCalls: false,
+                dispatchedToolNames: ["get_weather"],
+                answerText: "{\"tool_name\": \"get_weather\", \"params\": {}}",
+                declaredNames: ["get_weather"]) == .parsed)
+    }
+
+    @Test("nothing received and nothing dispatched falls to the text-only judgment")
+    func noEvidenceFallsToClassifyTurn() {
+        #expect(
+            ToolCallDeliveryLedger.resolveOutcome(
+                clientReceivedToolCalls: false,
+                dispatchedToolNames: [],
+                answerText:
+                    "```json\n{ \"tool_name\": \"get_weather\", \"params\": { \"city\": \"Paris\" } }\n```",
+                declaredNames: ["get_weather"]) == .proseOnly)
+        #expect(
+            ToolCallDeliveryLedger.resolveOutcome(
+                clientReceivedToolCalls: false,
+                dispatchedToolNames: [],
+                answerText: "I can use get_weather if you give me a city.",
+                declaredNames: ["get_weather"]) == .noCall)
+    }
+
+    @Test("a dispatched turn records parsed with the dispatched names, end to end")
+    func dispatchedTurnRecordsParsedWithNames() {
+        var ledger = ToolCallDeliveryLedger()
+        let outcome = ToolCallDeliveryLedger.resolveOutcome(
+            clientReceivedToolCalls: false,
+            dispatchedToolNames: ["write_file", "exec_command"],
+            answerText: "Done — the file is written and the script ran.",
+            declaredNames: ["write_file", "exec_command"])
+        ledger.record(
+            modelId: model, outcome: outcome, calledNames: ["write_file", "exec_command"])
+        #expect(ledger.status(modelId: model) == ToolCallDeliveryLedger.statusParsed)
+        let record = ledger.record(modelId: model)
+        #expect(record?.parsedTurns == 1)
+        #expect(record?.calledNames == ["write_file", "exec_command"])
+        #expect(record?.evidenceLine.contains("called: exec_command, write_file") == true)
+    }
+
     // MARK: - wire shape
 
     @Test("record encodes the fields the wire publishes")

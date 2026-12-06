@@ -175,6 +175,24 @@ struct ToolCallDeliveryLedger: Sendable {
         return summary
     }
 
+    /// The outcome one tool-declaring turn earned, from the two kinds of evidence the
+    /// wire edge has: calls the client received, and dispatches this turn's own loop
+    /// executed. A native-loop turn ends on clean text — the client receives no
+    /// `tool_calls` — but the model delivered parsed calls to this process, and that is
+    /// the fact the ledger's header promise records (what this process has *seen* a
+    /// model do with tools). `classifyTurn` stays the text-only judgment for turns
+    /// that dispatched nothing, so prose evidence is never overwritten by absence of
+    /// a client-side call.
+    static func resolveOutcome(
+        clientReceivedToolCalls: Bool,
+        dispatchedToolNames: [String],
+        answerText: String,
+        declaredNames: [String]
+    ) -> ToolCallTurnOutcome {
+        if clientReceivedToolCalls || !dispatchedToolNames.isEmpty { return .parsed }
+        return classifyTurn(text: answerText, declaredNames: declaredNames)
+    }
+
     /// Did a tool-declaring turn deliver a call, keep it in prose, or say nothing?
     ///
     /// `parsed` is decided by the caller (it is a fact about the response we built);

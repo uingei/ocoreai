@@ -1304,17 +1304,21 @@ private func nonStreamWithToolCalling(
 
     /// Per-model delivery fact for `tool_call_delivery` on `/v1/models`
     /// (`ToolCallDeliveryLedger`): what a tool-declaring turn actually produced,
-    /// measured here at the wire edge, `parsed` only when the client really
-    /// received `tool_calls`.
+    /// measured at the wire edge. `parsed` is earned by a call the client received
+    /// OR a dispatch this turn's own loop executed — a native-loop turn ends on clean
+    /// text, but the model still delivered parsed calls to this process.
     let declaredNamesForDelivery = request.tools?.map { $0.function.name } ?? []
+    let turnAttempts = await ToolAttemptLedger.shared.since(attemptBaseline, turnToken: turnKey)
     if !declaredNamesForDelivery.isEmpty {
+        let dispatchedNames = turnAttempts.map(\.tool)
         await enginePool.recordToolCallDelivery(
             modelId: modelId,
-            outcome: toolCalls != nil
-                ? .parsed
-                : ToolCallDeliveryLedger.classifyTurn(
-                    text: finalContent, declaredNames: declaredNamesForDelivery),
-            calledNames: toolCalls?.map { $0.function.name } ?? []
+            outcome: ToolCallDeliveryLedger.resolveOutcome(
+                clientReceivedToolCalls: toolCalls != nil,
+                dispatchedToolNames: dispatchedNames,
+                answerText: finalContent,
+                declaredNames: declaredNamesForDelivery),
+            calledNames: toolCalls?.map { $0.function.name } ?? dispatchedNames
         )
     }
 
@@ -1327,9 +1331,8 @@ private func nonStreamWithToolCalling(
     if toolCalls == nil, finishReasonFinal == "stop" {
         // Keyed attribution: only this request's dispatches match (ClaimVsAudit).
         let mutations = await ToolMutationLedger.shared.since(mutationBaseline, turnToken: turnKey)
-        let attempts = await ToolAttemptLedger.shared.since(attemptBaseline, turnToken: turnKey)
         if let notice = ClaimVsAudit.notice(
-            text: finalContent, mutations: mutations, attempts: attempts
+            text: finalContent, mutations: mutations, attempts: turnAttempts
         ) {
             finalContent += "\n\n" + notice
             logger.info(
@@ -1978,16 +1981,22 @@ private func streamWithToolCalling(
             _ = yieldSSE(aChunk, to: continuation)
         }
         /// Per-model delivery fact for `tool_call_delivery`, same rule as the
-        /// non-stream path: `parsed` only counts a call the client received.
+        /// non-stream path: a call the client received, or a dispatch this turn's
+        /// loop executed — both are delivery this process saw.
         let declaredNamesForDelivery = request.tools?.map { $0.function.name } ?? []
+        let streamTurnAttempts = await ToolAttemptLedger.shared.since(
+            attemptBaseline, turnToken: turnKey)
         if !declaredNamesForDelivery.isEmpty {
+            let dispatchedNames = streamTurnAttempts.map(\.tool)
             await enginePool.recordToolCallDelivery(
                 modelId: modelId,
-                outcome: !deliveredToolCalls.isEmpty
-                    ? .parsed
-                    : ToolCallDeliveryLedger.classifyTurn(
-                        text: prevDecodedText, declaredNames: declaredNamesForDelivery),
-                calledNames: deliveredToolCalls.map { $0.function.name }
+                outcome: ToolCallDeliveryLedger.resolveOutcome(
+                    clientReceivedToolCalls: !deliveredToolCalls.isEmpty,
+                    dispatchedToolNames: dispatchedNames,
+                    answerText: prevDecodedText,
+                    declaredNames: declaredNamesForDelivery),
+                calledNames: deliveredToolCalls.isEmpty
+                    ? dispatchedNames : deliveredToolCalls.map { $0.function.name }
             )
         }
 
@@ -2028,7 +2037,7 @@ private func streamWithToolCalling(
             let notice = ClaimVsAudit.notice(
                 text: prevDecodedText,
                 mutations: streamMutations,
-                attempts: await ToolAttemptLedger.shared.since(attemptBaseline, turnToken: turnKey)
+                attempts: streamTurnAttempts
             )
         {
             _ = yieldSSE(
