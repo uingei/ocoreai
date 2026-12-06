@@ -375,3 +375,50 @@ named here because a scan that stopped matching passes vacuously (invariant 1). 
 face matters for that file, the instrument to run is
 `git -C ~/references/coreai-models log ReferenceSampler.swift` against
 `Sources/ocoreai/Engine/CompositeSampler.swift` by hand, or give the ledger a rename-aware cite.
+
+## Window read 12-06. The +16 read by intersection — three n/a with evidence, the axis adopted at zero
+
+`make drift` flagged `coreai-models HEAD=23d84e422 +16 commits vs base=ca2aecf` (the mirror is current at
+12-05, all 16 reachable). The method is 11-23 (b)'s: intersect each commit's file list with the forked
+files `make drift` maps, read the intersection, classify the rest by absence.
+
+**The intersection is three commits; the other 13 touch no forked file.** Drift's mapping is the
+measurement — a commit that changes no upstream file we fork has no consumer here, the 11-23 (b)
+"inert by absence" category, measured not assumed.
+
+### Read, n/a by seam or declared slice (the three)
+
+- **#564 `6b9312e`** "Return the generated token IDs from llm-server on request" — additive: a
+  `TokenIdStore`, an `unsupportedDecoderOption` error case, a `recordTokenIds` flag off by default.
+  ocoreai publishes no `token_ids`/`return_token_ids` field on either wire, so the feature has no
+  consumer here; the forked `InferenceOutputSequence.swift` / `CoreAIEngine.swift` copies need nothing.
+- **#550 `1ad8689`** "Select the CPU sampler with SamplingConfiguration.backend; add BNNSGraphSampler" —
+  additive: a `backend` field on the upstream `SamplingConfiguration` (default `.default`) plus a
+  `rejectCPUBackend` guard that throws only for a non-default backend. ocoreai's `SamplingConfiguration`
+  is its own (`Models/InferenceStubs.swift:71`, no `backend` field) and opts into no CPU backend, so the
+  guard is unreachable here; the forked `CoreAIPipelinedEngine.swift` keeps its current sampling path.
+- **#575 `2a72785`** "HybridAgent-8B-Agentic (2/2): latent-reasoning runtime" — a new model's runtime
+  (+6481, mostly new files) whose only fork-mapped touch is an additive OPTIONAL `latentReasoning:
+  LatentReasoningConfig? = nil` field on `LanguageConfig`. ocoreai runs no latent-reasoning model; the
+  field is nil for every checkpoint we load. Declared slice, not consumed.
+
+### Ported. None.
+
+No live bug in any of the three — all additive and consumer-transparent. Zero ports, zero forced gaps.
+The `eosTokenIds` comment #575's `LanguageConfig` diff carries re-confirms the open #530 debt (the field
+exists upstream; our CoreAI lane still reads no bundle stop-ids) — unchanged by this window.
+
+### The axis
+
+`bash scripts/upstream-drift.sh adopt coreai-models` → baseline `ca2aecf` → `23d84e4`, recorded in
+`.upstream-baseline.json`; `make drift` then reads `coreai-models … 0 new ✓`. The mlx-swift-lm axis is
+left open and honest (`+17 vs f6b6bfe3f`, HEAD `d8d2de2`): its bump is the owner's push-window hand
+(12-03 ruling, "a hand, not a gate"), not this round's act — the window keeps reporting until then.
+
+### Boundary stated
+
+The mirror headers' read-points are not re-stamped this round: the three read commits ported nothing, so
+no mirror's content diverges from its stamp, and the seat's existing read-point / blind-spot note (the 15
+no-baseline files + the `CompositeSampler`→`ReferenceSampler` rename above) stands unchanged. The root
+§ Upstream row re-types no baseline SHA under the current convention (the headers and the state file carry
+it), so the audit record lives here and in the CHANGELOG line, not in the root.
