@@ -808,6 +808,10 @@ dir); the residual stands as the checkpoint's fact, and any accommodation chosen
   dialing our engine face today receives our repo context. Owner call: keep serve = agent-on-the-wire for all faces, or
   make the compat engine faces pure (caller sends everything, injection only on an explicit opt-in). Until adjudicated
   this stays measured-but-open; no gate was added.
+  **Re-run 12-07 on the refactored tree (the two event-stream/finalize commits, LFM3 baseline): probe 64 9/9** —
+  §3 one engine-served `[responses]` turn, exit 0, no storm; §4's full round-trip green again on the reported arm
+  (answer.txt held the exact token). The injection seat is visible in the same line: a one-line codex ask assembled
+  `systemChars=22982 promptTokens=6980 declaredTools=7` — the 12-03 owner call above is still open and unfixed.
 
 - **`/v1/embeddings` had no probe seat; its declared fields have one now** (Handlers/, Engine/),
   measured 11-05 against the cached canonical embedder with real weights, on a live server. What is sound:
