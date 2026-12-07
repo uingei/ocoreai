@@ -64,6 +64,22 @@ enum ToolCallWire {
         return Array(calls.prefix(1))
     }
 
+    /// The one precedence every wire face applies to what a finished turn delivers: the
+    /// structured calls the engine emitted, and only when none came and tools were declared,
+    /// the dialect parsed out of the answer text — upstream consumes the native dialect
+    /// (`<|tool_call>call:NAME{…}<tool_call|>`) and strips it from the text it hands back,
+    /// so a text-only read saw nothing on a turn that called (measured 10-18). Then the
+    /// client's own parallel limit, so a forbidden call is neither shown nor counted as
+    /// delivered (measured 10-19). Chat/Anthropic non-stream and the two stream settles ran
+    /// this same three-step decision as hand-copied statements before it was one function.
+    static func resolveToolCalls(
+        emitted: [ToolCall], answerText: String, toolsDeclared: Bool, parallelToolCalls: Bool?
+    ) -> [ToolCall]? {
+        limitedToolCalls(
+            emitted.isEmpty && toolsDeclared ? parseToolCalls(from: answerText) : emitted,
+            parallelToolCalls: parallelToolCalls)
+    }
+
     // MARK: - The terminal word
 
     /// The engine's finish reason, upgraded to `tool_calls` only when the turn actually

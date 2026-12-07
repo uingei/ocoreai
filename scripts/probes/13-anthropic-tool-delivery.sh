@@ -206,6 +206,9 @@ elif q == "tool_blocks":
 elif q == "block_start0":
     b = blocks("content_block_start")
     print((b[0].get("type") if b else ""))
+elif q == "block_types":
+    for b in blocks("content_block_start"):
+        print(b.get("type") or "")
 elif q == "delta_types":
     for key, count in Counter(d.get("type") for d in deltas()).items():
         print("%s=%s" % (key, count))
@@ -376,10 +379,18 @@ probe_section "5 — content_block_start names its block even when there is no t
 
 msg_send "$ASK_MATH" true 0 none-choice
 TEXT_SSE="$PROBE_BODY"
-if [ "$(sse block_start0 "$TEXT_SSE")" = "text" ]; then
-  probe_ok "text block start carries content_block.type=text (SDKs open a block from it)"
+# Every content_block_start must NAME its block (SDKs open a block from `content_block`),
+# none may be unnamed, and the turn's answer needs a text block. Which block opens the
+# stream is the checkpoint's template: a think-on checkpoint (the 12-06 eval baseline)
+# honestly opens a `thinking` block first — that is the emitter's designed shape, not a
+# defect. This leg asserts the wire promise, not the model's habits.
+BLOCK_TYPES="$(sse block_types "$TEXT_SSE")"
+if printf '%s\n' "$BLOCK_TYPES" | grep -q "^$"; then
+  probe_fail "a content_block_start carried no content_block: $(printf %.240s "$TEXT_SSE")"
+elif printf '%s\n' "$BLOCK_TYPES" | grep -qx text; then
+  probe_ok "block starts carry content_block.type (answer block=text; opening block=$(printf '%s' "$BLOCK_TYPES" | head -1))"
 else
-  probe_fail "content_block_start without a text content_block: $(printf %.240s "$TEXT_SSE")"
+  probe_fail "text answer with no text content_block_start: types=[$(printf '%s' "$BLOCK_TYPES" | tr '\n' ' ')]"
 fi
 if [ "$(sse stop_reason "$TEXT_SSE")" = "end_turn" ]; then
   probe_ok "plain-text stream ends end_turn"

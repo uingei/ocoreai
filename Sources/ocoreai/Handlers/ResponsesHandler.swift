@@ -466,17 +466,19 @@ private func nonStreamResponsesTurn(
     await metrics.incrementTokens(kind: "generated", count: acc.outputTokenCount)
     await metrics.incrementTokens(kind: "prompt", count: observedInputTokens)
 
-    let declaredNames = request.tools?.compactMap { $0.name } ?? []
-    if !declaredNames.isEmpty {
-        await enginePool.recordToolCallDelivery(
-            modelId: modelId,
-            outcome: acc.toolCalls.isEmpty
-                ? ToolCallDeliveryLedger.classifyTurn(
-                    text: content, declaredNames: declaredNames)
-                : .parsed,
-            calledNames: acc.toolCalls.map { $0.function.name }
-        )
-    }
+    // The delivery fact, through the one record call. Dispatch evidence is read by this
+    // turn's own unique token (`turnId` was threaded to the engine as `turnToken`), so a
+    // zero baseline is exact here — no other turn shares the key.
+    await ToolCallDeliveryLedger.record(
+        enginePool: enginePool,
+        modelId: modelId,
+        clientReceivedToolCalls: !acc.toolCalls.isEmpty,
+        dispatchedToolNames: await ToolAttemptLedger.shared.since(0, turnToken: turnId)
+            .map(\.tool),
+        answerText: content,
+        declaredNames: request.tools?.compactMap { $0.name } ?? [],
+        calledNames: acc.toolCalls.map { $0.function.name }
+    )
 
     let finishReason = ToolCallWire.resolveFinishReason(
         engineReason: engineReason, toolCallsMade: !acc.toolCalls.isEmpty)
@@ -804,17 +806,18 @@ private func streamResponsesTurn(
 
                 let finishReason = ToolCallWire.resolveFinishReason(
                     engineReason: engineReason, toolCallsMade: !deliveredToolCalls.isEmpty)
+                // The delivery fact, through the one record call (unique `turnId` key).
                 let declaredNames = chatRequest.tools?.map { $0.function.name } ?? []
-                if !declaredNames.isEmpty {
-                    await enginePool.recordToolCallDelivery(
-                        modelId: modelId,
-                        outcome: deliveredToolCalls.isEmpty
-                            ? ToolCallDeliveryLedger.classifyTurn(
-                                text: answerText, declaredNames: declaredNames)
-                            : .parsed,
-                        calledNames: deliveredToolCalls.map { $0.function.name }
-                    )
-                }
+                await ToolCallDeliveryLedger.record(
+                    enginePool: enginePool,
+                    modelId: modelId,
+                    clientReceivedToolCalls: !deliveredToolCalls.isEmpty,
+                    dispatchedToolNames: await ToolAttemptLedger.shared.since(0, turnToken: turnId)
+                        .map(\.tool),
+                    answerText: answerText,
+                    declaredNames: declaredNames,
+                    calledNames: deliveredToolCalls.map { $0.function.name }
+                )
 
                 // Close first, then build the terminal object: its `output` must be exactly
                 // the item list the client accumulated, including the item that was open.

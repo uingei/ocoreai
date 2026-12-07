@@ -193,6 +193,33 @@ struct ToolCallDeliveryLedger: Sendable {
         return classifyTurn(text: answerText, declaredNames: declaredNames)
     }
 
+    /// The one record call every wire face makes at its finalize: a turn that declared no
+    /// tool records nothing, and a turn that declared one is judged by `resolveOutcome` —
+    /// so no face can under-report a turn its own loop dispatched. Before this helper the
+    /// Anthropic and Responses settles inline-built `isEmpty ? classifyTurn : .parsed`,
+    /// silently dropping the dispatch half of the evidence those turns carry (one fact,
+    /// one rule; AGENTS.md § one home per decision).
+    static func record(
+        enginePool: EnginePool,
+        modelId: String,
+        clientReceivedToolCalls: Bool,
+        dispatchedToolNames: [String],
+        answerText: String,
+        declaredNames: [String],
+        calledNames: [String]
+    ) async {
+        guard !declaredNames.isEmpty else { return }
+        await enginePool.recordToolCallDelivery(
+            modelId: modelId,
+            outcome: resolveOutcome(
+                clientReceivedToolCalls: clientReceivedToolCalls,
+                dispatchedToolNames: dispatchedToolNames,
+                answerText: answerText,
+                declaredNames: declaredNames),
+            calledNames: calledNames
+        )
+    }
+
     /// Did a tool-declaring turn deliver a call, keep it in prose, or say nothing?
     ///
     /// `parsed` is decided by the caller (it is a fact about the response we built);

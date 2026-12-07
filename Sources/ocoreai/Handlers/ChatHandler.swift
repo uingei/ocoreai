@@ -1137,25 +1137,13 @@ private func nonStreamWithToolCalling(
         }
     }
 
-    /// Engine-emitted calls first, a text-parsed dialect only as fallback: upstream consumes
-    /// the native dialect and strips it from the text it hands back, so text alone sees
-    /// nothing (measured 10-18; both faces must read the same truth).
-    let emittedToolCalls: [ToolCall]? =
-        if !acc.toolCalls.isEmpty {
-            acc.toolCalls
-        } else if let tools = request.tools, !tools.isEmpty {
-            parseToolCalls(from: finalContent)
-        } else {
-            nil
-        }
-
-    /// What this client receives: the calls the engine emitted, minus the ones the client
-    /// forbade. `parallel_tool_calls:false` asked for one call at a time and got two
-    /// (measured 10-19: `get_weather` Paris + London on the same request, both faces);
-    /// the limit is applied here, so a forbidden call is neither shown nor counted as
-    /// delivered. The delivery ledger below records what the client actually got.
-    let toolCalls: [ToolCall]? = ToolCallWire.limitedToolCalls(
-        emittedToolCalls, parallelToolCalls: request.parallelToolCalls)
+    /// What this client receives: the engine-emitted calls, else the parsed dialect, then
+    /// the parallel limit — the one precedence every face applies (`ToolCallWire`).
+    let toolCalls: [ToolCall]? = ToolCallWire.resolveToolCalls(
+        emitted: acc.toolCalls,
+        answerText: finalContent,
+        toolsDeclared: request.tools?.isEmpty == false,
+        parallelToolCalls: request.parallelToolCalls)
 
     /// The terminal word. `tool_calls` only when the turn called **and** stopped on its
     /// own: an unconditional override reported `tool_calls` for a generation the budget cut
@@ -1188,25 +1176,19 @@ private func nonStreamWithToolCalling(
         logger.warning("\(demandLine)")
     }
 
-    /// Per-model delivery fact for `tool_call_delivery` on `/v1/models`
-    /// (`ToolCallDeliveryLedger`): what a tool-declaring turn actually produced,
-    /// measured at the wire edge. `parsed` is earned by a call the client received
-    /// OR a dispatch this turn's own loop executed — a native-loop turn ends on clean
-    /// text, but the model still delivered parsed calls to this process.
+    /// The delivery fact `/v1/models` publishes, through the one record call (`record`
+    /// holds the no-declaration guard and the outcome rule).
     let declaredNamesForDelivery = request.tools?.map { $0.function.name } ?? []
     let turnAttempts = await ToolAttemptLedger.shared.since(attemptBaseline, turnToken: turnKey)
-    if !declaredNamesForDelivery.isEmpty {
-        let dispatchedNames = turnAttempts.map(\.tool)
-        await enginePool.recordToolCallDelivery(
-            modelId: modelId,
-            outcome: ToolCallDeliveryLedger.resolveOutcome(
-                clientReceivedToolCalls: toolCalls != nil,
-                dispatchedToolNames: dispatchedNames,
-                answerText: finalContent,
-                declaredNames: declaredNamesForDelivery),
-            calledNames: toolCalls?.map { $0.function.name } ?? dispatchedNames
-        )
-    }
+    await ToolCallDeliveryLedger.record(
+        enginePool: enginePool,
+        modelId: modelId,
+        clientReceivedToolCalls: toolCalls != nil,
+        dispatchedToolNames: turnAttempts.map(\.tool),
+        answerText: finalContent,
+        declaredNames: declaredNamesForDelivery,
+        calledNames: toolCalls?.map { $0.function.name } ?? turnAttempts.map(\.tool)
+    )
 
     /// Invariant 2 at the end of a turn: the sentence the user reads as "done" (or as
     /// "failed") has to match what this turn's tools actually did. Measured 10-22 in
@@ -1765,25 +1747,20 @@ private func streamWithToolCalling(
             )
             _ = yieldSSE(aChunk, to: continuation)
         }
-        /// Per-model delivery fact for `tool_call_delivery`, same rule as the
-        /// non-stream path: a call the client received, or a dispatch this turn's
-        /// loop executed — both are delivery this process saw.
+        /// The delivery fact, through the one record call (same rule as non-stream).
         let declaredNamesForDelivery = request.tools?.map { $0.function.name } ?? []
         let streamTurnAttempts = await ToolAttemptLedger.shared.since(
             attemptBaseline, turnToken: turnKey)
-        if !declaredNamesForDelivery.isEmpty {
-            let dispatchedNames = streamTurnAttempts.map(\.tool)
-            await enginePool.recordToolCallDelivery(
-                modelId: modelId,
-                outcome: ToolCallDeliveryLedger.resolveOutcome(
-                    clientReceivedToolCalls: !deliveredToolCalls.isEmpty,
-                    dispatchedToolNames: dispatchedNames,
-                    answerText: prevDecodedText,
-                    declaredNames: declaredNamesForDelivery),
-                calledNames: deliveredToolCalls.isEmpty
-                    ? dispatchedNames : deliveredToolCalls.map { $0.function.name }
-            )
-        }
+        await ToolCallDeliveryLedger.record(
+            enginePool: enginePool,
+            modelId: modelId,
+            clientReceivedToolCalls: !deliveredToolCalls.isEmpty,
+            dispatchedToolNames: streamTurnAttempts.map(\.tool),
+            answerText: prevDecodedText,
+            declaredNames: declaredNamesForDelivery,
+            calledNames: deliveredToolCalls.isEmpty
+                ? streamTurnAttempts.map(\.tool) : deliveredToolCalls.map { $0.function.name }
+        )
 
         /// One number for one prompt, at every hop this turn reports it: the SSE `usage` chunk,
         /// the metrics counter and the persisted conversation row. The non-stream path has done

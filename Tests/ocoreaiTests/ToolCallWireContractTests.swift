@@ -113,6 +113,34 @@ struct ToolCallWireRulesTests {
         #expect(ToolCallWire.limitedToolCalls([], parallelToolCalls: false) == nil)
         #expect(ToolCallWire.limitedToolCalls(nil, parallelToolCalls: nil) == nil)
     }
+
+    @Test("the one precedence: engine-emitted wins, text-parse only when nothing came")
+    func resolvePrecedence() {
+        let emitted = makeCall("call_e", "Engine")
+
+        // Engine-emitted beats a parsable answer text (upstream strips the native dialect,
+        // so the text is often empty on the turns that matter — the engine call is truth).
+        let fromEngine = ToolCallWire.resolveToolCalls(
+            emitted: [emitted],
+            answerText: #"[{"name":"get_weather","arguments":{"city":"Text"}}]"#,
+            toolsDeclared: true, parallelToolCalls: nil)
+        #expect(fromEngine?.map(\.id) == ["call_e"])
+
+        // Nothing emitted + declared → the parsed dialect, limit still applied.
+        let fromText = ToolCallWire.resolveToolCalls(
+            emitted: [],
+            answerText:
+                #"[{"name":"get_weather","arguments":{"city":"Paris"}},{"name":"read_file","arguments":{"path":"x"}}]"#,
+            toolsDeclared: true, parallelToolCalls: false)
+        #expect(fromText?.count == 1, "the parallel limit applies to a parsed fallback too")
+        #expect(fromText?.first?.function.name == "get_weather")
+
+        // Nothing emitted, nothing declared → nil: no call, no fabrication.
+        #expect(
+            ToolCallWire.resolveToolCalls(
+                emitted: [], answerText: "a plain answer", toolsDeclared: false,
+                parallelToolCalls: nil) == nil)
+    }
 }
 
 // MARK: - The tool_choice vocabulary

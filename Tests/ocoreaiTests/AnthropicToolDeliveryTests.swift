@@ -333,10 +333,12 @@ struct AnthropicToolPathSourceTests {
         let s = try source(handlerSource)
         #expect(s.components(separatedBy: "case .toolCall(let tc):").count - 1 == 1)
         #expect(
-            s.contains("if !acc.toolCalls.isEmpty {"),
+            s.contains("ToolCallWire.resolveToolCalls(")
+                && s.contains("emitted: acc.toolCalls"),
             "non-stream must take the reducer's calls, not only a text re-parse")
         #expect(
-            s.components(separatedBy: "await enginePool.recordToolCallDelivery(").count - 1 == 2)
+            s.components(separatedBy: "await ToolCallDeliveryLedger.record(").count - 1 == 2,
+            "both modes must record the delivery fact through the one rule")
     }
 
     /// There is exactly one route by which a declared tool reaches the model. A second

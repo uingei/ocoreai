@@ -641,23 +641,15 @@ private func nonStreamAnthropicResponse(
     await metrics.incrementTokens(kind: "generated", count: acc.outputTokenCount)
     await metrics.incrementTokens(kind: "prompt", count: observedInputTokens)
 
-    /// The calls this turn produced: the structured ones the engine emitted, and only
-    /// as a fallback a dialect parsed out of the answer text (upstream consumes the native
-    /// dialect and strips it from the text, so text alone sees nothing).
-    let emittedToolCalls: [ToolCall]? =
-        if !acc.toolCalls.isEmpty {
-            acc.toolCalls
-        } else if request.tools?.isEmpty == false {
-            parseToolCalls(from: content)
-        } else {
-            nil
-        }
-    /// `tool_choice.disable_parallel_tool_use:true` means one call, not a list;
-    /// ``toChatCompletionRequest`` carries that flag onto the internal request, and the
-    /// limit itself is the one the OpenAI face applies, so "one at a time" lands the
-    /// same single `tool_use` block on both wires.
-    let toolCalls: [ToolCall]? = ToolCallWire.limitedToolCalls(
-        emittedToolCalls, parallelToolCalls: request.parallelToolCalls)
+    /// What this client receives: engine-emitted calls, else the parsed dialect, then the
+    /// parallel limit — the one precedence every face applies (`ToolCallWire`). Anthropic's
+    /// `tool_choice.disable_parallel_tool_use:true` rides in as `parallelToolCalls:false`
+    /// from `toChatCompletionRequest`, so "one at a time" lands one `tool_use` block.
+    let toolCalls: [ToolCall]? = ToolCallWire.resolveToolCalls(
+        emitted: acc.toolCalls,
+        answerText: content,
+        toolsDeclared: request.tools?.isEmpty == false,
+        parallelToolCalls: request.parallelToolCalls)
 
     /// `content` = a `thinking` block when the turn thought, then a text block, then one
     /// `tool_use` block per delivered call (`{"type":"tool_use","id","name","input":{…}}`,
@@ -723,20 +715,20 @@ private func nonStreamAnthropicResponse(
     // An unsatisfied `tool_choice` demand is a verdict for the client, not only for the operator;
     // computed below, where this face's own terminal word is known (`stopReason`).
 
-    /// Per-model delivery fact for `tool_call_delivery` on `/v1/models`: measured at
-    /// this wire edge, so the Anthropic face's traffic counts too, and `parsed` means
-    /// the client actually received a `tool_use` block.
+    /// The delivery fact `/v1/models` publishes, through the one record call. This face
+    /// now reads the dispatch half of the evidence too: a native-loop turn whose toolDispatch
+    /// ran tools delivered calls to this process even when no block reached the client
+    /// (the inline `isEmpty ? classifyTurn : .parsed` this replaces under-reported it).
     let declaredNamesForDelivery = request.tools?.map { $0.function.name } ?? []
-    if !declaredNamesForDelivery.isEmpty {
-        await enginePool.recordToolCallDelivery(
-            modelId: modelId,
-            outcome: deliveredCalls.isEmpty
-                ? ToolCallDeliveryLedger.classifyTurn(
-                    text: content, declaredNames: declaredNamesForDelivery)
-                : .parsed,
-            calledNames: deliveredCalls.map { $0.function.name }
-        )
-    }
+    await ToolCallDeliveryLedger.record(
+        enginePool: enginePool,
+        modelId: modelId,
+        clientReceivedToolCalls: !deliveredCalls.isEmpty,
+        dispatchedToolNames: turnAttempts.map(\.tool),
+        answerText: content,
+        declaredNames: declaredNamesForDelivery,
+        calledNames: deliveredCalls.map { $0.function.name }
+    )
 
     // Build Anthropic response. The measured prompt count where the engine has one,
     // split the way Anthropic accounts for it: uncached input plus cache read.
@@ -1116,19 +1108,24 @@ private func streamAnthropicResponse(
 
                 // The verdict for this turn is computed with `streamStopReason`, below.
 
-                /// `tool_call_delivery` for `/v1/models`, measured on this face too
-                /// (`ToolCallDeliveryLedger`); `parsed` = a `tool_use` block reached the client.
-                let declaredNamesForDelivery = request.tools?.map { $0.function.name } ?? []
-                if !declaredNamesForDelivery.isEmpty {
-                    await enginePool.recordToolCallDelivery(
-                        modelId: modelId,
-                        outcome: deliveredToolCalls.isEmpty
-                            ? ToolCallDeliveryLedger.classifyTurn(
-                                text: answerText, declaredNames: declaredNamesForDelivery)
-                            : .parsed,
-                        calledNames: deliveredToolCalls.map { $0.function.name }
-                    )
-                }
+                /// This turn's ledger records, read once and used by both the delivery fact
+                /// and the claim/audit cross-check below.
+                let streamTurnMutations = await ToolMutationLedger.shared.since(
+                    mutationBaseline, turnToken: turnKey)
+                let streamTurnAttempts = await ToolAttemptLedger.shared.since(
+                    attemptBaseline, turnToken: turnKey)
+
+                /// `tool_call_delivery` for `/v1/models`, through the one record call
+                /// (same rule as every other face, dispatch evidence included).
+                await ToolCallDeliveryLedger.record(
+                    enginePool: enginePool,
+                    modelId: modelId,
+                    clientReceivedToolCalls: !deliveredToolCalls.isEmpty,
+                    dispatchedToolNames: streamTurnAttempts.map(\.tool),
+                    answerText: answerText,
+                    declaredNames: request.tools?.map { $0.function.name } ?? [],
+                    calledNames: deliveredToolCalls.map { $0.function.name }
+                )
 
                 // Emit message_delta. Anthropic carries stop_reason here, and SDKs key
                 // on it; message_stop alone leaves the turn without a terminal reason.
@@ -1167,10 +1164,6 @@ private func streamAnthropicResponse(
                 /// Same cross-check as this face's non-stream path: the claim already
                 /// streamed, so the audit line arrives as one more `text_delta` (clients
                 /// concatenate blocks) and the persisted row stores the corrected answer.
-                let streamTurnMutations = await ToolMutationLedger.shared.since(
-                    mutationBaseline, turnToken: turnKey)
-                let streamTurnAttempts = await ToolAttemptLedger.shared.since(
-                    attemptBaseline, turnToken: turnKey)
                 if deliveredToolCalls.isEmpty, finishReason == "stop",
                     let notice = ClaimVsAudit.notice(
                         text: answerText, mutations: streamTurnMutations,
