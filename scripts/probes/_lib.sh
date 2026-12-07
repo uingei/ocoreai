@@ -708,9 +708,9 @@ probe_chat() {
 # large enough for prompt-time differences to be measurable rather than noise.
 probe_chat_body() {
   local session_id="$1" messages_json="$2" max_tokens="${3:-8}"
-  python3 - "$PROBE_MODEL" "$session_id" "$messages_json" "$max_tokens" "${PROBE_SYS_PAD:-}" "${PROBE_TOOLS_JSON:-}" <<'PY'
+  python3 - "$PROBE_MODEL" "$session_id" "$messages_json" "$max_tokens" "${PROBE_SYS_PAD:-}" "${PROBE_TOOLS_JSON:-}" "${PROBE_REASONING:-}" <<'PY'
 import json, sys
-model, session_id, messages, max_tokens, pad, tools = sys.argv[1:7]
+model, session_id, messages, max_tokens, pad, tools, reasoning = sys.argv[1:8]
 body = {
     "model": model,
     "session_id": session_id,
@@ -718,12 +718,15 @@ body = {
     "temperature": 0.0,
     "messages": json.loads(messages),
 }
+if reasoning == "off":
+    body["reasoning"] = False
 if pad:
     body["messages"] = [{"role": "system", "content": pad}] + body["messages"]
 # Declaring a tool is how a probe chooses its lane: with tools registered the turn generates
 # through the pooled ChatSession, the only route that continues a resident KV cache; without
-# them a thinking checkpoint answers on a lane that prefills its own cache. Opt-in, so every
-# probe keeps the route it has always exercised unless it says otherwise.
+# them a thinking checkpoint answers on a lane that prefills its own cache. `PROBE_REASONING=off`
+# is the second lane lever (12-07): explicit thinking-off rides the pooled route on reasoning
+# checkpoints too. Opt-in, so every probe keeps the route it has always exercised unless it says otherwise.
 if tools:
     body["tools"] = json.loads(tools)
     body["tool_choice"] = "auto"

@@ -2898,9 +2898,13 @@ extension EnginePool {
             /// Offering. Mirrors the routing condition at `if mayRunReasoning, let rc = …,
             /// !turnCarriesMedia` below: a media turn rides ChatSession, and its KV lands in
             /// the pooled session like any std turn.
+            // Measured 12-07: the lane ignored an explicit thinking-off, so every plain turn on
+            // a reasoning-channel checkpoint bypassed the pool — 0 `Session pool HIT`, 0
+            // `cached_tokens`, warm reuse dead. A thinking-off turn has nothing to segment.
             let runsOnPooledSession =
                 !routesAroundChatSession
-                && !(mayRunReasoning && reasoningConfig != nil && !turnCarriesMedia)
+                && !(mayRunReasoning && reasoningConfig != nil && !turnCarriesMedia
+                    && thinkingEnabled != false)
 
             /// This turn's message keys, computed once: they identify the conversation
             /// the KV cache will represent, for prefix matching at acquire and for the
@@ -4048,7 +4052,12 @@ extension EnginePool {
                 let reasoningConfigSnapshot = await handleRef.modelContainer.configuration
                     .reasoningConfig
 
-                if mayRunReasoning, let rc = reasoningConfigSnapshot, !turnCarriesMedia {
+                // `thinkingEnabled != false`: an explicit thinking-off rides the pooled
+                // ChatSession route (see `runsOnPooledSession` above, same condition, one
+                // mirror); only a turn that may think needs this lane's token-level split.
+                if mayRunReasoning, let rc = reasoningConfigSnapshot, !turnCarriesMedia,
+                    thinkingEnabled != false
+                {
                     // Std reasoning only on the unconstrained path (no tools, no schema) and
                     // never with media: the snapshot below is `(role, content)` pairs, so a
                     // media turn rebuilt here answers without the frames it accepted

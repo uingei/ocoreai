@@ -67,7 +67,16 @@ PROBE_TOOLS_JSON='[{"type":"function","function":{"name":"prefix_probe_noop","de
 export PROBE_TOOLS_JSON
 
 probe_boot
+# The pooled dedupe route is this probe's subject; an explicit thinking-off is the shape that
+# rides it on a reasoning-channel checkpoint (12-07), so the run does not spend its turns on
+# the lane that withholds no prefix by design (11-01).
+export PROBE_REASONING=off
+
 probe_require_ready_model
+
+# Percent-encoded model id for /v1/models/:id/kv-cache. One home: §H reads the ledger before
+# the surface section below, so the encoding is born here, not at its first post-§H reader.
+ENC_MODEL="$(python3 -c 'import sys;print(sys.argv[1].replace("/", "%2F"))' "$PROBE_MODEL")"
 
 # Three turns on one conversation: turn 1 cold, turns 2-3 should be the HIT turns.
 U1="Reply with exactly the word ALPHA and nothing else."
@@ -356,6 +365,10 @@ body = {
     "model": model,
     "session_id": session_id,
     "max_tokens": int(max_tokens),
+    # Reasoning-off: an explicit thinking-off is the shape the pooled lane serves (12-07);
+    # a thinking-eligible checkpoint spends its default on the bypassing lane, which
+    # withholds no prefix by design (11-01), and this probe measures the pooled dedupe path.
+    "reasoning": False,
     "temperature": 0.0,
     "stream": True,
     "stream_options": {"include_usage": True},
@@ -497,6 +510,10 @@ print(json.dumps({
     "model": model,
     "session_id": session_id,
     "max_tokens": int(max_tokens),
+    # Reasoning-off: an explicit thinking-off is the shape the pooled lane serves (12-07);
+    # a thinking-eligible checkpoint spends its default on the bypassing lane, which
+    # withholds no prefix by design (11-01), and this probe measures the pooled dedupe path.
+    "reasoning": False,
     "temperature": 0.0,
     "stream": True,
     "stream_options": {"include_usage": True},
@@ -561,6 +578,35 @@ else:
     ERR\ *) probe_fail "§G stream — ${G_ST#ERR }" ;;
     *) probe_fail "§G stream parse produced nothing — the check judged nothing: ${PROBE_BODY:0:200}" ;;
   esac
+fi
+
+# H. the lane fix itself (12-07): an explicit thinking-off rides the pooled lane WITHOUT tools.
+# §A reaches the pool through a declared tool (the old lane lever); a wire client that sends
+# `reasoning:false` / `thinking:disabled` / `reasoningLevel:no_think` had no route to reuse
+# until the lane stopped ignoring the off switch. Red-sampled 12-08: reverting the two lane
+# conditions turns exactly these two arms red (warmTurns 4->4, cached=0), 27 others stay green.
+probe_section "H — thinking-off without tools books a warm turn (pooled lane, no tool declared)"
+probe_api GET "/v1/models/${ENC_MODEL}/kv-cache"
+H_W0="$(probe_json "${PROBE_BODY:-}" 'prefixReuse.warmTurns')"
+HSESS="PROBE-PREFIX-NOOLS-$$"
+H_M1='[{"role":"user","content":"Reply with exactly the word ONE."}]'
+probe_chat "$HSESS" "$(PROBE_TOOLS_JSON= PROBE_REASONING=off probe_chat_body "$HSESS" "$H_M1" "$MAX_TOKENS")"
+H_A1="$(probe_json "$PROBE_BODY" 'choices.0.message.content')"
+H_M2="$(python3 -c 'import json,sys;print(json.dumps([{"role":"user","content":"Reply with exactly the word ONE."},{"role":"assistant","content":sys.argv[1]},{"role":"user","content":"Now reply with exactly the word TWO."}]))' "${H_A1:-ONE}")"
+probe_chat "$HSESS" "$(PROBE_TOOLS_JSON= PROBE_REASONING=off probe_chat_body "$HSESS" "$H_M2" "$MAX_TOKENS")"
+H_CACHED="$(probe_json "$PROBE_BODY" 'usage.prompt_tokens_details.cached_tokens')"
+probe_api GET "/v1/models/${ENC_MODEL}/kv-cache"
+H_W1="$(probe_json "${PROBE_BODY:-}" 'prefixReuse.warmTurns')"
+if [ "$((${H_W1:-0}))" -gt "$((${H_W0:-0}))" ]; then
+  probe_ok "the tool-less thinking-off warm turn booked a warm turn (warmTurns ${H_W0:-0}->${H_W1:-0}, cached_tokens=${H_CACHED:-none})"
+else
+  probe_fail "tool-less thinking-off turn booked no warm turn (warmTurns ${H_W0:-0}->${H_W1:-0}, cached=${H_CACHED:-none}) —" \
+    " the lane ignored the explicit off switch and prefilled its own cache: the 12-07 fix is gone"
+fi
+if [ "$((${H_CACHED:-0}))" -gt 0 ]; then
+  probe_ok "the tool-less thinking-off warm turn reports cached_tokens=$H_CACHED on the wire"
+else
+  probe_fail "cached_tokens=$H_CACHED on a turn the fix must pool — reuse did not reach the wire"
 fi
 
 probe_section "measured (P1)"
@@ -636,7 +682,6 @@ probe_section "the surface must say what the engine measured"
 # GET /v1/models/:model/kv-cache publishes `prefixReuse`. Per-model, measured from
 # upstream's own cachedPromptTokenCount. This probe knows what it just watched, so it can
 # check the published answer against its own measurement (invariant 2).
-ENC_MODEL="$(python3 -c 'import sys;print(sys.argv[1].replace("/", "%2F"))' "$PROBE_MODEL")"
 probe_api GET "/v1/models/${ENC_MODEL}/kv-cache"
 if [ "${PROBE_STATUS:-}" != "200" ]; then
 probe_fail "GET /v1/models/<percent-encoded>/kv-cache -> ${PROBE_STATUS:-no response}: ${PROBE_BODY:0:160}"
@@ -722,6 +767,11 @@ fi
 
 export FT1="The passphrase for the vault is MANGO-42. Reply with ACK only."
 export FQ="What is the vault passphrase? Reply with the phrase only."
+# §F rides the thinking-eligible lane, where a think-on checkpoint spends the turn budget on
+# thinking first (measured 12-07: `We need to answer the question: ` ate 8 tokens and the
+# answer never arrived). The recall claim needs room to finish thinking; the lane claims do
+# not depend on the budget, so only this section raises it.
+F_MAX="${OCOREAI_PROBE_F_MAX:-192}"
 # The body §F sends warm and cold. Turn 1, the answer it earned, and a question only turn 1
 # can answer. One builder, so the two sends cannot differ by construction.
 f_body() {
@@ -733,15 +783,17 @@ print(json.dumps([{"role": "user", "content": os.environ["FT1"]},
 }
 
 # F1. One lane throughout: this conversation never continues the pooled session's KV, so the
-# pool has nothing to claim and must claim nothing.
+# pool has nothing to claim and must claim nothing. `PROBE_REASONING=` (empty) opts this
+# section out of the run's thinking-off pin: §F pins the self-preparing lane, which needs a
+# thinking-eligible turn (11-01), not the pooled route the rest of the run rides.
 FSESS="PROBE-PREFIX-SELF-$$"
-probe_chat "$FSESS" "$(PROBE_TOOLS_JSON= probe_chat_body "$FSESS" "$(python3 -c 'import json,sys;print(json.dumps([{"role":"user","content":sys.argv[1]}]))' "$FT1")" "$MAX_TOKENS")"
+probe_chat "$FSESS" "$(PROBE_TOOLS_JSON= PROBE_REASONING= probe_chat_body "$FSESS" "$(python3 -c 'import json,sys;print(json.dumps([{"role":"user","content":sys.argv[1]}]))' "$FT1")" "$F_MAX")"
 FA1="$(probe_json "$PROBE_BODY" 'choices.0.message.content')"
-probe_chat "$FSESS" "$(PROBE_TOOLS_JSON= probe_chat_body "$FSESS" "$(f_body "$FA1")" "$MAX_TOKENS")"
+probe_chat "$FSESS" "$(PROBE_TOOLS_JSON= PROBE_REASONING= probe_chat_body "$FSESS" "$(f_body "$FA1")" "$F_MAX")"
 F_WARM_P="$(probe_json "$PROBE_BODY" 'usage.prompt_tokens')"
 F_WARM_C="$(probe_json "$PROBE_BODY" 'usage.prompt_tokens_details.cached_tokens')"
 F_WARM_A="$(probe_json "$PROBE_BODY" 'choices.0.message.content')"
-probe_chat "PROBE-PREFIX-SELF-COLD-$$" "$(PROBE_TOOLS_JSON= probe_chat_body "PROBE-PREFIX-SELF-COLD-$$" "$(f_body "$FA1")" "$MAX_TOKENS")"
+probe_chat "PROBE-PREFIX-SELF-COLD-$$" "$(PROBE_TOOLS_JSON= PROBE_REASONING= probe_chat_body "PROBE-PREFIX-SELF-COLD-$$" "$(f_body "$FA1")" "$F_MAX")"
 F_COLD_P="$(probe_json "$PROBE_BODY" 'usage.prompt_tokens')"
 probe_note "single lane — warm prompt_tokens=${F_WARM_P:-?} cached=${F_WARM_C:-none} reply=${F_WARM_A:-?} | same body cold prompt_tokens=${F_COLD_P:-?}"
 case "$F_WARM_P$F_COLD_P" in
@@ -767,18 +819,22 @@ else
 fi
 
 # F2. The mixed conversation, where the clamp actually bites. Turn 1 runs on the pooled
-# session and leaves a hot ledger, so the plain turn that follows has a real divergence it
-# could withhold, and still must be fed everything.
+# session — thinking-off, no tools, the shape the 12-07 lane fix first made poolable — and
+# leaves a hot ledger; the thinking-eligible turn that follows is offered it, declines (a
+# self-preparing lane builds its own cache), and must be fed everything. Turn 1 declares no
+# tools on purpose: a tool-bearing turn changes the system text (measured 2907 vs 2692
+# chars), so the pool refuses on "instructions changed" — a sound refusal, but not the
+# decline this section measures.
 MSESS="PROBE-PREFIX-MIXED-$$"
-probe_chat "$MSESS" "$(probe_chat_body "$MSESS" "$(python3 -c 'import json,sys;print(json.dumps([{"role":"user","content":sys.argv[1]}]))' "$FT1")" "$MAX_TOKENS")"
+probe_chat "$MSESS" "$(PROBE_TOOLS_JSON= PROBE_REASONING=off probe_chat_body "$MSESS" "$(python3 -c 'import json,sys;print(json.dumps([{"role":"user","content":sys.argv[1]}]))' "$FT1")" "$MAX_TOKENS")"
 MA1="$(probe_json "$PROBE_BODY" 'choices.0.message.content')"
 M_MSGS="$(f_body "$MA1")"
-probe_chat "$MSESS" "$(PROBE_TOOLS_JSON= probe_chat_body "$MSESS" "$M_MSGS" "$MAX_TOKENS")"
+probe_chat "$MSESS" "$(PROBE_TOOLS_JSON= PROBE_REASONING= probe_chat_body "$MSESS" "$M_MSGS" "$F_MAX")"
 M_WARM_P="$(probe_json "$PROBE_BODY" 'usage.prompt_tokens')"
 M_WARM_A="$(probe_json "$PROBE_BODY" 'choices.0.message.content')"
 M_WARM_C="$(probe_json "$PROBE_BODY" 'usage.prompt_tokens_details.cached_tokens')"
 MCSESS="PROBE-PREFIX-MIXED-COLD-$$"
-probe_chat "$MCSESS" "$(PROBE_TOOLS_JSON= probe_chat_body "$MCSESS" "$M_MSGS" "$MAX_TOKENS")"
+probe_chat "$MCSESS" "$(PROBE_TOOLS_JSON= PROBE_REASONING= probe_chat_body "$MCSESS" "$M_MSGS" "$F_MAX")"
 M_COLD_P="$(probe_json "$PROBE_BODY" 'usage.prompt_tokens')"
 probe_note "mixed lanes — plain turn after a pooled one: prompt_tokens=${M_WARM_P:-?} cached=${M_WARM_C:-none} reply=${M_WARM_A:-?} | same body cold: prompt_tokens=${M_COLD_P:-?}"
 # The pool's own sentence about the turn it declined to truncate. A NOTE, never a verdict:

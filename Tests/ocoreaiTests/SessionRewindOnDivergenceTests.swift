@@ -247,15 +247,27 @@ struct SessionRewindOnDivergenceTests {
         // regressed on 11-07 (probes 08/17 red: frames accepted, zero tokens expanded).
         #expect(
             inferenceSource.contains(
-                "!(mayRunReasoning && reasoningConfig != nil && !turnCarriesMedia)"),
+                "!(mayRunReasoning && reasoningConfig != nil && !turnCarriesMedia"),
             "runsOnPooledSession must fold in the std-reasoning route, exempting only media-free turns; without the fold the plain turn on a reasoning checkpoint withholds a prefix nobody continues, without the exemption a media turn is booked to a lane that drops its frames"
+        )
+        // The 12-07 third term on the same predicate: an explicit thinking-off has nothing
+        // to segment, so it rides the pooled lane too. Measured before the term: the lane
+        // ignored the off switch and warm reuse died on reasoning checkpoints (0 pool HITs,
+        // 0 cached_tokens). The tail pin is the term's anchor at this site.
+        let thinkingOffPooled =
+            inferenceSource.components(separatedBy: "&& thinkingEnabled != false)").count - 1
+        #expect(
+            thinkingOffPooled == 1,
+            "the pooled-lane predicate must exempt an explicit thinking-off exactly at this site; found \(thinkingOffPooled)"
         )
         // The mirror half: the routing `if` itself. The 11-07 defect was these two sites
         // disagreeing. The lane predicate exempted media, the reasoning `if` did not, so
-        // both wordings are pinned and drift between them is red on the spot.
+        // both wordings are pinned and drift between them is red on the spot. The trailing
+        // comma anchors the 12-07 term here too: dropping `thinkingEnabled != false` from
+        // this `if` turns the comma into a brace and this pin red.
         #expect(
             inferenceSource.contains(
-                "if mayRunReasoning, let rc = reasoningConfigSnapshot, !turnCarriesMedia {"),
+                "if mayRunReasoning, let rc = reasoningConfigSnapshot, !turnCarriesMedia,"),
             "the std-reasoning route must not run a media turn: its (role, content) rebuild drops Chat.Message.media — the same fact runsOnPooledSession states above"
         )
         // …and the ledger must be written by the same answer, or the loss returns one turn
