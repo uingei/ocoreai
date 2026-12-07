@@ -810,8 +810,13 @@ dir); the residual stands as the checkpoint's fact, and any accommodation chosen
   this stays measured-but-open; no gate was added.
   **Re-run 12-07 on the refactored tree (the two event-stream/finalize commits, LFM3 baseline): probe 64 9/9** —
   §3 one engine-served `[responses]` turn, exit 0, no storm; §4's full round-trip green again on the reported arm
-  (answer.txt held the exact token). The injection seat is visible in the same line: a one-line codex ask assembled
-  `systemChars=22982 promptTokens=6980 declaredTools=7` — the 12-03 owner call above is still open and unfixed.
+  (answer.txt held the exact token). The injection seat above is **closed, and my first read of that same log line
+  convicted me**: `systemChars=22982` on the codex ask is codex's *own* system prompt, not our chain — the compat
+  faces have been pure by default since 7fead3ee (12-04; workspace context behind the consent env
+  `OCOREAI_WIRE_WORKSPACE_INSTRUCTIONS`), and probe 65 re-run on the current tree certifies it: default 2692 chars,
+  consent arm 7006 with a planted 4096 B doc (+4314 ≥ doc bytes, red in both directions by design), and
+  `count_tokens` moves with the same consent (673→1752). The 12-03 owner call resolved as the pure-face half; the
+  kept transcript above is history, and this row's stale "still open" framing is swept with this note.
 
 - **`/v1/embeddings` had no probe seat; its declared fields have one now** (Handlers/, Engine/),
   measured 11-05 against the cached canonical embedder with real weights, on a live server. What is sound:
