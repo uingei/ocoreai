@@ -34,12 +34,7 @@
 
 import CoreAI
 import Foundation
-import Logging
 import Synchronization
-
-private enum StaticShapeLog {
-    static let log = Logger(label: "ocoreai.coreai.staticshape")
-}
 
 // MARK: - CoreAI StaticShape Engine
 

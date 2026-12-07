@@ -149,46 +149,4 @@ final class TokenizerInfo {
     }
 }
 
-// MARK: - Vocabulary Caching
-
-/// Cache for tokenizer info to avoid repeated vocabulary extraction
-@available(macOS 27.0, iOS 27.0, *)
-actor TokenizerInfoCache {
-    private var cache: [String: TokenizerInfo] = [:]
-
-    init() {}
-
-    /// Get or create tokenizer info for a model
-    ///
-    /// - Parameters:
-    ///   - modelName: Name of the model (e.g., "Qwen/Qwen2.5-1.5B")
-    ///   - vocabulary: The vocabulary array
-    /// - Returns: Cached or newly created TokenizerInfo
-    func getOrCreate(
-        modelName: String,
-        vocabulary: [String],
-        vocabType: VocabularyType? = nil
-    ) -> TokenizerInfo {
-        // Resolve before keying: the encoding is part of what the cached handle encodes, so a
-        // key that said `nil` would let a byte-level and a byte-fallback handle share a slot.
-        let resolvedType = vocabType ?? VocabularyType.detect(vocabulary: vocabulary)
-        let cacheKey = "\(modelName)_\(resolvedType)_\(vocabulary.count)"
-        if let cached = cache[cacheKey] {
-            return cached
-        }
-
-        let info = TokenizerInfo(
-            vocabulary: vocabulary,
-            vocabType: resolvedType
-        )
-        cache[cacheKey] = info
-        return info
-    }
-
-    /// Clear the cache
-    func clear() {
-        cache.removeAll()
-    }
-}
-
 #endif

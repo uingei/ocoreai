@@ -188,13 +188,4 @@ protocol DecodingStrategy: Sendable {
     ) async throws -> ResultSequence
 }
 
-/// Parameters for configuring decoding strategies
-@available(macOS 27.0, iOS 27.0, *)
-struct DecodingParameters: Sendable {
-    /// Initializes decoding parameters with default values
-    init() {
-        // No parameters needed for vanilla decoding
-    }
-}
-
 #endif
