@@ -100,7 +100,7 @@ how code is written anywhere, it belongs at the root. Two copies of one rule is 
 ## Verification in this subtree
 - `make test FILTER='WireDTOOptionalityTests'` — a key the spec calls optional decodes when absent.
 - `make test FILTER='GrammarSchemaRegressionTests'` — the schema a constrained answer is promised.
-- `make test FILTER='ToolCallWireContractTests'` — parallelism, terminal word, terminal chunk.
+- `make test FILTER='ToolCallWireRulesTests'` — parallelism, terminal word, terminal chunk.
 - `make test FILTER='ReasoningEffortHonestyTests'` — the refusal needs a demand *and* a measured
   negative; `bash scripts/probes/run.sh 38` decides the same claim on a live server, model-free.
 - `make probes` — the same rows against a live `/v1/*` server, so the claim outlives the session

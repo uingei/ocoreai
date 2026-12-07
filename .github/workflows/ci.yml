@@ -116,6 +116,13 @@ jobs:
           bash scripts/docs-type-existence.sh \
             || { echo "::error::failed step: doc type existence"; exit 1; }
 
+      # A gate a doc tells you to run must run: `--filter` matches suite TYPE names, so a citation
+      # naming a test file's basename matches zero suites — the documented command verifies nothing.
+      - name: Gate citations resolve to tests that run
+        run: |
+          bash scripts/audit-gate-citations.sh \
+            || { echo "::error::failed step: gate citation liveness"; exit 1; }
+
       # A remediation target that cannot parse is a gate with no exit (`make format` once died on an
       # apostrophe inside an awk program, so the stated fix for a red had never run).
       - name: Every Makefile recipe parses

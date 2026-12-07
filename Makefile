@@ -377,6 +377,9 @@ audit:
 	@# A dead type name in the architecture docs teaches an architecture that does not exist:
 	@# ARCHITECTURE.md diagrammed BackendProtocol.swift for weeks after 2123143 deleted it.
 	bash scripts/docs-type-existence.sh
+	@# A gate a doc tells you to run must run: `--filter` matches suite TYPE names, so a citation
+	@# naming a test file's basename matches zero suites — the documented command verifies nothing.
+	bash scripts/audit-gate-citations.sh
 	@# The registry claims it answers for every clone on disk; a clone that arrives silently makes that
 	@# claim false and makes registry silence read as absence. `mlx` sat unread 11-23→11-25 this way.
 	bash scripts/audit-registry-coverage.sh
