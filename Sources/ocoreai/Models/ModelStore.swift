@@ -218,10 +218,17 @@ enum ModelStore {
     /// The directory holds a non-empty `.safetensors`.
     static func hasValidSafetensors(in dir: URL) -> Bool {
         let fm = FileManager.default
-        guard fm.fileExists(atPath: dir.path),
-            let files = try? fm.contentsOfDirectory(
-                at: dir, includingPropertiesForKeys: [.fileSizeKey])
-        else { return false }
+        // `contentsOfDirectory(at:)` throws on a directory SYMBOLIC LINK (measured live
+        // 12-07: a real dir under root enumerates, a linked one reads invisible with no
+        // error). A linked weights dir is the legitimate external-disk layout, so enumerate
+        // through the target on the retry. Identity stays the root path: only this probe
+        // resolves, the published id and weightsDir never become the outside path.
+        let entries =
+            (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.fileSizeKey]))
+            ?? (try? fm.contentsOfDirectory(
+                at: dir.standardizedFileURL.resolvingSymlinksInPath(),
+                includingPropertiesForKeys: [.fileSizeKey]))
+        guard fm.fileExists(atPath: dir.path), let files = entries else { return false }
         for item in files where item.pathExtension == "safetensors" {
             let size = (try? item.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             if size > 0 { return true }

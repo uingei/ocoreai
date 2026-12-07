@@ -86,6 +86,38 @@ struct ModelStoreTests {
         try? fm.removeItem(at: root)
     }
 
+    @Test(
+        "hasValidSafetensors: a symlinked weights dir reads ready; a broken or empty link does not")
+    func symlinkedWeightsDir() throws {
+        // Measured 12-07: `contentsOfDirectory(at:)` throws on a directory symlink, so a
+        // linked weights dir (the external-disk layout) was invisible with no error.
+        let root = Self.tmpRoot
+        let fm = FileManager.default
+        let outside = root.appendingPathComponent("outside/my-model")
+        _ = try Self.file(at: outside.appendingPathComponent("model.safetensors"))
+        let link = root.appendingPathComponent("models/org/my-model")
+        try fm.createDirectory(
+            at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: link, withDestinationURL: outside)
+        #expect(ModelStore.hasValidSafetensors(in: link), "the link must read as its target")
+
+        // A link to zero-byte weights stays not-ready: the retry must not launder the gate.
+        let zeroTarget = root.appendingPathComponent("outside/zero-model")
+        try fm.createDirectory(at: zeroTarget, withIntermediateDirectories: true)
+        try Data().write(to: zeroTarget.appendingPathComponent("model.safetensors"))
+        let zeroLink = root.appendingPathComponent("models/org/zero-model")
+        try fm.createSymbolicLink(at: zeroLink, withDestinationURL: zeroTarget)
+        #expect(!ModelStore.hasValidSafetensors(in: zeroLink))
+
+        // A broken link stays invisible (the missing file is already the verdict).
+        let broken = root.appendingPathComponent("models/org/broken")
+        try fm.createSymbolicLink(
+            at: broken, withDestinationURL: root.appendingPathComponent("gone"))
+        #expect(!ModelStore.hasValidSafetensors(in: broken))
+
+        try? fm.removeItem(at: root)
+    }
+
     // MARK: - hubReadyDir
 
     @Test("hubReadyDir resolves new-root snapshot, then legacy home cache")

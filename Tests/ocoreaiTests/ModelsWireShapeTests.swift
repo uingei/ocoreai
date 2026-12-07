@@ -180,4 +180,34 @@ struct ModelsWireShapeTests {
         #expect(t.contains(#""vlm":true"#))
         #expect(f.contains(#""vlm":false"#))
     }
+
+    @Test("embedder 能力折叠进已有行,一个 id 永不两行(12-07 重复行定罪)")
+    func embedderRowFoldsNeverDuplicates() {
+        let canonical = ModelStore.normalizeModelId(EmbeddingService.canonicalModelId)
+        let embedder = ModelObject(
+            id: EmbeddingService.canonicalModelId, state: "ready", capabilities: ["embed"],
+            maxModelLen: EmbeddingService.canonicalContextLength,
+            maxModelLenBasis: ContextWindowSource.modelDefined.wireWord)
+
+        // 磁盘行已在(前缀写法不同也算同一 id):折叠 embed 标签,行数不变,窗口不重复覆盖。
+        var disk = [
+            ModelObject(id: "mscope:" + canonical, state: "ready", maxModelLen: 42_000)
+        ]
+        publishEmbedderCapability(into: &disk, embedderRow: embedder)
+        #expect(disk.count == 1)
+        #expect(disk[0].capabilities == ["embed"])
+        #expect(disk[0].maxModelLen == 42_000, "已有窗口的行不被合成行改写")
+
+        // 磁盘行无窗口:合成行的声明窗口补进来。
+        var bare = [ModelObject(id: canonical, state: "ready")]
+        publishEmbedderCapability(into: &bare, embedderRow: embedder)
+        #expect(bare.count == 1)
+        #expect(bare[0].maxModelLen == EmbeddingService.canonicalContextLength)
+
+        // 磁盘上没有这行:合成行照常出现,embeddings 面保持可发现。
+        var none: [ModelObject] = [ModelObject(id: "other/model", state: "ready")]
+        publishEmbedderCapability(into: &none, embedderRow: embedder)
+        #expect(none.count == 2)
+        #expect(none[1].capabilities == ["embed"])
+    }
 }

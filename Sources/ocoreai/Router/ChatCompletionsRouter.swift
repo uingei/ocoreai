@@ -242,7 +242,10 @@ func buildRouter(
         if embedderRow.maxModelLen != nil {
             embedderRow.maxModelLenBasis = ContextWindowSource.modelDefined.wireWord
         }
-        objects.append(embedderRow)
+        // An embedder that is also a directory under the ready root is ALREADY a row (the
+        // ready-scan emits it from disk). Measured 12-07: `mlx-community/LFM2.5-Embedding-350M-4bit`
+        // was listed twice, one id two rows — clients that key a picker by id collide.
+        publishEmbedderCapability(into: &objects, embedderRow: embedderRow)
         // Default-model discoverability: clients must not guess who the
         // server-wide default is via trial requests. Flag it directly.
         // Compare NORMALIZED ids (PATCH stores whatever form the client
@@ -1347,6 +1350,23 @@ struct ModelListResponse: Codable {
 ///
 /// 客户端拿这些 id 直接发 chat:MLX 模型已实证, `loadModel` → ModelScope
 /// 本地缓存短路在 `~/.ocoreai/models/<org>/<name>/` 平级根命中,秒级加载。
+/// The embedder row's one home for the merge decision: fold, never duplicate. A row whose
+/// normalized id equals the canonical embedder id absorbs `capabilities: ["embed"]` (and the
+/// declared window only where the disk row does not carry one); with no such row the synthetic
+/// one is appended so `/v1/embeddings` stays discoverable. `ModelsWireShapeTests` holds the arms.
+func publishEmbedderCapability(into objects: inout [ModelObject], embedderRow: ModelObject) {
+    let want = ModelStore.normalizeModelId(embedderRow.id)
+    if let existing = objects.firstIndex(where: { ModelStore.normalizeModelId($0.id) == want }) {
+        objects[existing].capabilities = ["embed"]
+        if objects[existing].maxModelLen == nil {
+            objects[existing].maxModelLen = embedderRow.maxModelLen
+            objects[existing].maxModelLenBasis = embedderRow.maxModelLenBasis
+        }
+    } else {
+        objects.append(embedderRow)
+    }
+}
+
 struct ModelObject: Codable {
     var id: String
     var object: String = "model"
