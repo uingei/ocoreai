@@ -33,8 +33,8 @@ a different checkpoint and a different task set, so no arm here re-uses them as 
 |---|---|---|---|
 | `none` | no doc | 0 | floor: what the checkpoint does with no corpus at all |
 | `A-full` | `arms/A.md` = `git show HEAD:AGENTS.md`, verbatim | 18 215 | the corpus as it stands |
-| `B-domain` | `arms/B.md` = the prune candidate (judgment claims only, compressed) | see file | the corpus after buckets 1–2 move into gates |
-| `C-minimal` | `arms/C.md` = identity + build/test commands + the two invariants in one line each | see file | the smallest text that could plausibly work |
+| `B-domain` | `arms/B.md` = the prune candidate (judgment claims only, compressed) | 13 222 | the corpus after buckets 1–2 move into gates |
+| `C-minimal` | `arms/C.md` = identity + build/test commands + the two invariants in one line each | 769 | the smallest text that could plausibly work |
 
 `A.md` is a byte snapshot taken from the commit, so a later working-tree prune cannot rewrite what `A` meant.
 
