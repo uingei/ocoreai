@@ -166,7 +166,7 @@ struct InferenceEvent {
 /// approval wait apart; a call that never got approval falls back to the dispatch window).
 /// `failure` is non-nil for denial or handler-level errors so the UI can distinguish
 /// "ran and failed" from "still running" instead of a call with a nil summary.
-struct ToolResultMeta: Sendable, Codable {
+struct ToolResultMeta: Sendable, Codable, Equatable {
     let id: String
     let name: String
     let resultSummary: String

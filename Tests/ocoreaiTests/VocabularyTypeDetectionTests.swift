@@ -119,9 +119,13 @@ struct VocabularyTypeDetectionTests {
             "ConstrainedGenerationSession still defaults an encoding by constant"
         )
         // Its own premise: the scan must still see the resolution points whose absence it claims.
+        // 12-07: floor 2 → 1 with a measured cut, not a relaxation. The second site was
+        // `TokenizerInfoCache.getOrCreate` — a zero-consumer actor (whole-tree grep), deleted
+        // with its false second-entry-point claim. `TokenizerInfo.init` is the one funnel; if
+        // it stops resolving, the scan still goes red at zero.
         #expect(
-            count("VocabularyType.detect(", in: tokenizerInfo) >= 2,
-            "the inference call sites vanished — this scan would pass vacuously"
+            count("VocabularyType.detect(", in: tokenizerInfo) >= 1,
+            "the inference funnel in TokenizerInfo.init vanished — this scan would pass vacuously"
         )
     }
 

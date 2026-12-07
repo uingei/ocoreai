@@ -615,7 +615,7 @@ struct FunctionDef: Codable {
 /// Tool call result. The model's invocation of a tool.
 ///
 /// Appears in ``Message/toolCalls`` when the assistant requests tool execution.
-struct ToolCall: Codable {
+struct ToolCall: Codable, Equatable {
     /// Unique call identifier
     let id: String
 
@@ -627,7 +627,7 @@ struct ToolCall: Codable {
 }
 
 /// Function invocation details inside a ``ToolCall``.
-struct ToolCallFunction: Codable {
+struct ToolCallFunction: Codable, Equatable {
     /// Function name to invoke
     let name: String
 

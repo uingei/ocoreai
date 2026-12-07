@@ -403,14 +403,23 @@ struct AnthropicSharedAssemblySourceTests {
         #expect(try source(handlerSource).contains(marker), "handler missing \(marker)")
     }
 
-    /// Both reasoning-consuming modes bind the text: `case .reasoning:` with no binding is
-    /// the shape of "accepted the capability, dropped the output".
+    /// Both reasoning-consuming modes deliver the text. 12-07: accumulation moved to
+    /// `TurnAccumulator` (gated by TurnAccumulatorTests), so the per-mode pins are the
+    /// delivery sites: the stream binds the delta into its `thinking` block, the non-stream
+    /// publishes the reducer's reasoning as the `thinking` block. An unbound `case
+    /// .reasoning:` or a dropped `acc.reasoning` read is still red.
     @Test("both modes consume reasoning text")
     func bothModesConsumeReasoning() throws {
         let s = try source(handlerSource)
         #expect(
-            s.components(separatedBy: "case .reasoning(let r):").count - 1 == 2,
-            "both stream and non-stream must bind and deliver reasoning")
+            s.components(separatedBy: "case .reasoning(let r):").count - 1 == 1,
+            "the stream must bind the delta it forwards")
+        #expect(
+            s.contains("feedReasoning(r)"),
+            "the streamed thinking block must receive the bound text")
+        #expect(
+            s.contains("thinking: acc.reasoning"),
+            "the non-stream thinking block must publish the collected reasoning")
         #expect(
             s.components(separatedBy: "case .reasoning:").count - 1 == 0,
             "an unbound .reasoning case drops the text it names")

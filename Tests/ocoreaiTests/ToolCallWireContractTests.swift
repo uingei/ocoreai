@@ -328,8 +328,10 @@ struct ToolCallWireSeamTests {
             "a tool_calls delta must carry finish_reason:null — the terminal chunk owns the word"
         )
         #expect(
-            src.contains("lastFinishReason = stopReasonToString(reason) ?? \"stop\""),
-            "the per-pass reason must still be recorded; the settle resolves it")
+            src.contains(
+                "let lastFinishReason = stopReasonToString(acc.lastStopReason) ?? \"stop\""),
+            "the terminal word must resolve from the reducer's last-pass reason; the settle owns it"
+        )
     }
 }
 

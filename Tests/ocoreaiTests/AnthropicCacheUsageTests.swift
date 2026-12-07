@@ -136,7 +136,8 @@ struct AnthropicCacheUsageTests {
         // All three legs report the engine's measurement, not the pre-flight estimate:
         // non-stream, the stream terminal event, and the failure exit's `message_stop`.
         #expect(
-            AnthropicCacheUsageTests.count(of: "cacheRead: observedCachedPromptTokens", in: source)
+            AnthropicCacheUsageTests.count(
+                of: "cacheRead: acc.observedCachedPromptTokens", in: source)
                 == 3)
     }
 

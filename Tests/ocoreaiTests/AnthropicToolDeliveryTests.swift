@@ -325,11 +325,16 @@ struct AnthropicToolPathSourceTests {
     }
 
     /// Both modes consume `.toolCall`. Round 18's lesson was that SSE delivered while
-    /// non-stream dropped. Exactly two sites, so a mode that drops it is a red test.
+    /// non-stream dropped. 12-07: collection moved into `TurnAccumulator`; the per-mode
+    /// truth is now: the stream binds and emits each call, the non-stream publishes the
+    /// collected calls before the text-parse fallback, and both record delivery.
     @Test("both modes collect the engine's calls and record delivery")
     func bothModesCollectCalls() throws {
         let s = try source(handlerSource)
-        #expect(s.components(separatedBy: "case .toolCall(let tc):").count - 1 == 2)
+        #expect(s.components(separatedBy: "case .toolCall(let tc):").count - 1 == 1)
+        #expect(
+            s.contains("if !acc.toolCalls.isEmpty {"),
+            "non-stream must take the reducer's calls, not only a text re-parse")
         #expect(
             s.components(separatedBy: "await enginePool.recordToolCallDelivery(").count - 1 == 2)
     }

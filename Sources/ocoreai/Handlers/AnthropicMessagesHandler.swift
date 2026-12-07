@@ -556,98 +556,31 @@ private func nonStreamAnthropicResponse(
         turnToken: turnKey,
     )
 
-    var accumulatedTokens: [Int32] = []
-    var accumulatedText: String? = nil
-    /// Reasoning this turn produced, kept out of `accumulatedText`: it leaves as its own
-    /// `thinking` block. Merging the two (what this face did until 10-19) put the chain of
-    /// thought into `content[0].text`, which is the field a client displays and replays as
-    /// the assistant's answer. `ChatHandler` separates the same events into
-    /// `reasoning_content` for the same reason (its L1010 branch).
-    var accumulatedReasoning = ""
-    var totalOutputTokens = 0
+    var acc = TurnAccumulator()
     var finishReason = "end_turn"
     /// The engine's reason in OpenAI's vocabulary, kept beside ``finishReason`` so the
     /// terminal word is resolved by the one rule (``ToolCallWire.resolveFinishReason``)
     /// before it is translated. The resolution must not be a per-face folk variant.
     var openAIFinishReason = "stop"
-    var detectedToolCalls: [ToolCall]? = nil
-    /// Measured outcome of every tool dispatched this turn, published on the response.
-    var toolResults: [ToolResultMeta] = []
-    /// The engine's own measurement of the prompt it prefilled, when it reports one.
-    /// Preferred over the handler's tokenize-ahead estimate for `usage.input_tokens`,
-    /// because that is what `ChatHandler` reports as `prompt_tokens`. Two faces of one
-    /// engine must not hand a client two different numbers for the same prompt (measured
-    /// 10-19: 774 measured against 769 estimated, on identical assembled messages).
-    var observedPromptTokens: Int? = nil
-    /// Prompt tokens the engine's KV cache kept from a previous turn
-    /// (`GenerateCompletionInfo.cachedPromptTokenCount`). `input_tokens` means the whole
-    /// rendered prompt, so this is added back rather than dropped. See
-    /// ``PromptTokenAccounting``.
-    var observedCachedPromptTokens: Int? = nil
 
     do {
         for try await event in tokenStream {
-            switch event.kind {
-            case .token(let tokenId):
+            switch acc.consume(event.kind) {
+            case .tokenID, .text, .reasoning:
                 try Task.checkCancellation()
-                accumulatedTokens.append(tokenId)
-                totalOutputTokens += 1
-
-            case .text(let text):
-                try Task.checkCancellation()
-                totalOutputTokens += 1
-                accumulatedText = (accumulatedText ?? "") + text
-
-            case .done(
-                let reason, let doneTokenCount, let donePromptTokenCount,
-                _, _, _, let doneCachedPromptTokenCount, _, _, _
-            ):
-                let openaiReason = stopReasonToString(reason) ?? "stop"
-                observedPromptTokens = donePromptTokenCount
-                observedCachedPromptTokens = doneCachedPromptTokenCount
-                finishReason = openAIToAnthropicStopReason(openaiReason)
-                openAIFinishReason = openaiReason
-                // Authoritative token count from the engine. Overwrite the
-                // per-event estimate (fallback when the engine reports none).
-                if let doneTokenCount {
-                    totalOutputTokens = doneTokenCount
-                }
-
-            case .error(let errorMsg):
+            case .done:
+                openAIFinishReason = stopReasonToString(acc.lastStopReason) ?? "stop"
+                finishReason = openAIToAnthropicStopReason(openAIFinishReason)
+            case .engineError(let errorMsg):
                 finishReason = "error"
                 openAIFinishReason = "error"
                 logger.error("Generation error: \(errorMsg)")
-            case .toolCall(let tc):
-                // The engine already recognised this call. Collect every one (a turn may
-                // emit several). Dropping them here is what made the Anthropic face
-                // answer `end_turn` to a request whose model had called.
-                detectedToolCalls = (detectedToolCalls ?? []) + [tc]
-            case .toolResult(let meta):
-                // The result text goes back to the model inside the loop; the verdict is what
-                // the client cannot otherwise see, so it rides the response body.
-                toolResults.append(meta)
-                break
-            case .reasoning(let r):
-                try Task.checkCancellation()
-                totalOutputTokens += 1
-                accumulatedReasoning += r
-            case .guidedGenDiagnostic(
-                grammarTerminated: _,
-                incompleteOutput: true
-            ):
-                // GAP-4: log guided gen diagnostics in Anthropic non-stream path
-                logger.warning("Anthropic handler: guided gen incomplete")
-            case .guidedGenDiagnostic:
-                break
-            case .prefillProgress:
-                // Prefill progress. Silent in Anthropic handler.
-                break
-            case .incompleteOutput(let incomplete):
-                if incomplete {
-                    logger.warning("Anthropic handler: incomplete output")
-                }
+            case .diagnostic:
+                logger.warning("Anthropic handler: generation truncated by budget")
             case .channel(let ch):
                 logger.info("Compute channel: \(ch)")
+            case .toolCall, .toolResult, .prefillProgress, .none:
+                break
             }
         }
     } catch {
@@ -655,25 +588,25 @@ private func nonStreamAnthropicResponse(
         throw AppError.inferenceFailed(error.localizedDescription)
     }
 
-    // Detokenize
+    // Detokenize: the `.text` channel ran (MLX) or the face decodes the ids it collected.
     let content: String
-    if let preDecoded = accumulatedText {
-        content = preDecoded
-    } else {
+    if acc.text.isEmpty, !acc.tokenIDs.isEmpty {
         do {
-            content = try await handle.detokenize(tokens: accumulatedTokens)
+            content = try await handle.detokenize(tokens: acc.tokenIDs)
         } catch {
             logger.info("Detokenization failed, returning placeholder")
             content = "<decode failed>"
         }
+    } else {
+        content = acc.text
     }
 
     // Reasoning is user-visible output on this face (a `thinking` block), so it goes
     // through the output guard too. The same rule `ChatHandler` applies to
     // `reasoning_content` at end-of-stream. Checking only the answer would let a
     // violating chain of thought out while refusing the answer.
-    if let contentGuard, !accumulatedReasoning.isEmpty {
-        let reasoningResult = await contentGuard.checkOutput(accumulatedReasoning)
+    if let contentGuard, !acc.reasoning.isEmpty {
+        let reasoningResult = await contentGuard.checkOutput(acc.reasoning)
         if !reasoningResult.passed {
             logger.warning(
                 "Anthropic non-stream reasoning blocked: \(reasoningResult.triggeredCategories)")
@@ -700,21 +633,20 @@ private func nonStreamAnthropicResponse(
     /// pre-flight estimate (`inputTokenCount`), and the two are not the same number on this
     /// engine (measured 10-20: a counted-but-undelivered `system` message).
     let observedInputTokens = PromptTokenAccounting.renderedPromptTokens(
-        observedPrefilled: observedPromptTokens,
-        cachedPromptTokens: observedCachedPromptTokens,
+        observedPrefilled: acc.observedPromptTokens,
+        cachedPromptTokens: acc.observedCachedPromptTokens,
         fallback: inputTokenCount,
     )
     await metrics.observeInferenceDuration(elapsed / 1000.0)
-    await metrics.incrementTokens(kind: "generated", count: totalOutputTokens)
+    await metrics.incrementTokens(kind: "generated", count: acc.outputTokenCount)
     await metrics.incrementTokens(kind: "prompt", count: observedInputTokens)
 
     /// The calls this turn produced: the structured ones the engine emitted, and only
-    /// as a fallback a dialect parsed out of the answer text (same precedence as
-    /// ChatHandler L1141. Upstream consumes the native dialect and strips it from the
-    /// text, so text alone sees nothing).
+    /// as a fallback a dialect parsed out of the answer text (upstream consumes the native
+    /// dialect and strips it from the text, so text alone sees nothing).
     let emittedToolCalls: [ToolCall]? =
-        if let detected = detectedToolCalls, !detected.isEmpty {
-            detected
+        if !acc.toolCalls.isEmpty {
+            acc.toolCalls
         } else if request.tools?.isEmpty == false {
             parseToolCalls(from: content)
         } else {
@@ -735,10 +667,10 @@ private func nonStreamAnthropicResponse(
     /// that is not an object is dropped and logged rather than laundered into `{}`,
     /// because a client would execute a call with arguments the model never sent.
     var contentBlocks: [AnthropicAssistantContent] = []
-    if !accumulatedReasoning.isEmpty {
+    if !acc.reasoning.isEmpty {
         contentBlocks.append(
             AnthropicAssistantContent(
-                thinking: accumulatedReasoning, signature: anthropicThinkingSignature()))
+                thinking: acc.reasoning, signature: anthropicThinkingSignature()))
     }
     if !content.isEmpty {
         contentBlocks.append(AnthropicAssistantContent(text: content))
@@ -810,8 +742,8 @@ private func nonStreamAnthropicResponse(
     // split the way Anthropic accounts for it: uncached input plus cache read.
     let usage = AnthropicUsage.split(
         totalPromptTokens: observedInputTokens,
-        cacheRead: observedCachedPromptTokens,
-        outputTokens: totalOutputTokens)
+        cacheRead: acc.observedCachedPromptTokens,
+        outputTokens: acc.outputTokenCount)
     /// The terminal word, resolved in OpenAI's vocabulary by the shared rule and then
     /// translated: `tool_use` only when a block actually reached this client **and** the
     /// engine stopped on its own. An unconditional `tool_use` hid the cut (measured 10-19:
@@ -842,7 +774,7 @@ private func nonStreamAnthropicResponse(
         stopReason: stopReason.isEmpty ? nil : stopReason,
         usage: usage,
         ocoreai: OcoreaiTurn.assemble(
-            toolResults: toolResults, toolChoiceUnsatisfied: toolChoiceVerdict),
+            toolResults: acc.toolResults, toolChoiceUnsatisfied: toolChoiceVerdict),
     )
 
     logger.info("Anthropic non-stream request completed")
@@ -857,7 +789,7 @@ private func nonStreamAnthropicResponse(
         messages: messages,
         assistantContent: auditedContent,
         modelId: modelId,
-        outputTokens: totalOutputTokens,
+        outputTokens: acc.outputTokenCount,
         compressor: compressor,
         semanticSearch: semanticSearch,
         enginePool: enginePool,
@@ -940,17 +872,15 @@ private func streamAnthropicResponse(
             ))
         var messageStartSent = false
         var emitter = AnthropicStreamEmitter()
-        var totalOutputTokens = 0
-        var observedPromptTokens: Int? = nil
-        var observedCachedPromptTokens: Int? = nil
+        var acc = TurnAccumulator()
 
         /// The one accounting home this mode sizes its prompt through. Read at emit time: the
         /// engine fills the observations as the stream runs, so a mid-stream failure accounts
         /// what it actually observed (none observed → the pre-flight estimate).
         func accountedPromptTokens() -> Int {
             PromptTokenAccounting.renderedPromptTokens(
-                observedPrefilled: observedPromptTokens,
-                cachedPromptTokens: observedCachedPromptTokens,
+                observedPrefilled: acc.observedPromptTokens,
+                cachedPromptTokens: acc.observedCachedPromptTokens,
                 fallback: inputTokenCount)
         }
 
@@ -971,8 +901,8 @@ private func streamAnthropicResponse(
                 continuation,
                 event: AnthropicStreamEvent.messageStop(
                     totalPromptTokens: accountedPromptTokens(),
-                    cacheRead: observedCachedPromptTokens,
-                    outputTokens: totalOutputTokens))
+                    cacheRead: acc.observedCachedPromptTokens,
+                    outputTokens: acc.outputTokenCount))
         }
 
         do {
@@ -988,14 +918,12 @@ private func streamAnthropicResponse(
                 turnToken: turnKey,
             )
 
-            var accumulatedTokens: [Int32] = []
             var prevDecodedText = ""
             var finishReason = "stop"
             /// Set when the engine names this turn a failure. The turn then leaves through
             /// `emitFailure`, never through the success tail below.
             var engineFailure: String? = nil
             var deliveredToolCalls: [ToolCall] = []
-            var streamToolResults: [ToolResultMeta] = []
             /// `tool_choice.disable_parallel_tool_use:true` → the client takes one call,
             /// not a list. Checked against what has already been emitted, so it holds
             /// across tool-loop passes (same rule as the OpenAI face, one home).
@@ -1008,29 +936,25 @@ private func streamAnthropicResponse(
             writeSSEEvent(continuation, event: messageStart)
             messageStartSent = true
 
-            // Consume tokens and stream deltas
+            // Consume through the shared reducer; this face forwards to the block emitter.
             do {
                 for try await event in tokenStream {
-                    switch event.kind {
-                    case .token(let tokenId):
+                    switch acc.consume(event.kind) {
+                    case .tokenID:
                         try Task.checkCancellation()
-                        accumulatedTokens.append(tokenId)
-                        totalOutputTokens += 1
 
                         let newText: String
                         do {
-                            newText = try await handle.detokenize(tokens: accumulatedTokens)
+                            newText = try await handle.detokenize(tokens: acc.tokenIDs)
                         } catch {
                             logger.warning("Incremental detokenization failed")
                             newText = prevDecodedText + "<token>"
                         }
 
                         let deltaText: String =
-                            if newText.hasPrefix(prevDecodedText) {
-                                String(newText.dropFirst(prevDecodedText.count))
-                            } else {
-                                newText
-                            }
+                            newText.hasPrefix(prevDecodedText)
+                            ? String(newText.dropFirst(prevDecodedText.count))
+                            : newText
                         prevDecodedText = newText
 
                         // Safety check: filter harmful output in real-time
@@ -1057,9 +981,7 @@ private func streamAnthropicResponse(
 
                     case .text(let text):
                         try Task.checkCancellation()
-                        totalOutputTokens += 1
 
-                        // Safety check: filter harmful output in real-time
                         if let contentGuard = streamGuard {
                             let checkResult = await contentGuard.checkOutput(text)
                             if !checkResult.passed {
@@ -1080,26 +1002,11 @@ private func streamAnthropicResponse(
                             writeSSEEvent(continuation, event: event)
                         }
 
-                    case .done(
-                        let reason, let doneTokenCount, let donePromptTokenCount,
-                        _, _, _, let doneCachedPromptTokenCount, _, _, _
-                    ):
-                        finishReason = stopReasonToString(reason) ?? "stop"
-                        observedPromptTokens = donePromptTokenCount
-                        observedCachedPromptTokens = doneCachedPromptTokenCount
-
-                        // Authoritative token count from the engine. Overwrite the
-                        // per-event estimate (a `.text`/`.reasoning` case is a text
-                        // segment/chunk, not a token). Same pattern as the ChatHandler
-                        // stream `.done` branch and the non-streaming path.
-                        if let doneTokenCount {
-                            totalOutputTokens = doneTokenCount
-                        }
-                    case .error(let errorMsg):
-                        // Record and let the stream drain. This used to log-and-fall-through:
-                        // the loop ended, the success tail ran, and the wire shipped
-                        // `content_block_stop → message_delta(end_turn) → message_stop` for a
-                        // turn the engine itself named as an error (measured 11-21, probe 58).
+                    case .done:
+                        finishReason = stopReasonToString(acc.lastStopReason) ?? "stop"
+                    case .engineError(let errorMsg):
+                        // Record and let the stream drain: shipping `message_delta(end_turn)`
+                        // for a turn the engine named failed (measured 11-21, probe 58).
                         engineFailure = errorMsg
                         logger.error("Stream generation error: \(errorMsg)")
                     case .toolCall(let tc):
@@ -1120,17 +1027,12 @@ private func streamAnthropicResponse(
                         ) {
                             writeSSEEvent(continuation, event: event)
                         }
-                    case .toolResult(let meta):
-                        streamToolResults.append(meta)
+                    case .toolResult:
                         break
                     case .reasoning(let r):
-                        // Reasoning gets its own `thinking` block, streamed live as
-                        // `thinking_delta` (vllm serving.py:1061-1083). The comment here
-                        // used to read "flows into Anthropic text delta as normal content"
-                        // while the line under it dropped the text on the floor, so a turn
-                        // that thought said nothing about it on this wire.
+                        // Its own `thinking` block, streamed as `thinking_delta`
+                        // (vllm serving.py:1061-1083) — never merged into text content.
                         try Task.checkCancellation()
-                        totalOutputTokens += 1
                         if let contentGuard = streamGuard {
                             let checkResult = await contentGuard.checkOutput(r)
                             if !checkResult.passed {
@@ -1148,21 +1050,10 @@ private func streamAnthropicResponse(
                         for event in emitter.feedReasoning(r) {
                             writeSSEEvent(continuation, event: event)
                         }
-                    case .guidedGenDiagnostic(
-                        grammarTerminated: _,
-                        incompleteOutput: true
-                    ):
-                        // GAP-4: log in Anthropic SSE path
-                        logger.warning("Anthropic SSE: guided gen incomplete")
-                    case .guidedGenDiagnostic:
+                    case .diagnostic:
+                        logger.warning("Anthropic SSE: generation truncated by budget")
+                    case .prefillProgress, .none:
                         break
-                    case .prefillProgress:
-                        // Prefill progress. Silent in Anthropic SSE handler.
-                        break
-                    case .incompleteOutput(let incomplete):
-                        if incomplete {
-                            logger.warning("Anthropic SSE: incomplete output")
-                        }
                     case .channel(let ch):
                         logger.info("Anthropic SSE: compute channel \(ch)")
                     }
@@ -1262,9 +1153,9 @@ private func streamAnthropicResponse(
                 }
                 let deltaEvent = AnthropicStreamEvent.messageDelta(
                     stopReason: streamStopReason,
-                    outputTokens: totalOutputTokens,
+                    outputTokens: acc.outputTokenCount,
                     ocoreai: OcoreaiTurn.assemble(
-                        toolResults: streamToolResults,
+                        toolResults: acc.toolResults,
                         toolChoiceUnsatisfied: streamToolChoiceVerdict),
                 )
                 writeSSEEvent(continuation, event: deltaEvent)
@@ -1297,8 +1188,8 @@ private func streamAnthropicResponse(
 
                 let finalEvent = AnthropicStreamEvent.messageStop(
                     totalPromptTokens: observedInputTokens,
-                    cacheRead: observedCachedPromptTokens,
-                    outputTokens: totalOutputTokens,
+                    cacheRead: acc.observedCachedPromptTokens,
+                    outputTokens: acc.outputTokenCount,
                 )
                 writeSSEEvent(continuation, event: finalEvent)
             }
@@ -1308,7 +1199,7 @@ private func streamAnthropicResponse(
             let elapsed =
                 Double(dur.components.seconds) * 1000 + Double(dur.components.attoseconds) / 1e15
             await metrics.observeInferenceDuration(elapsed / 1000.0)
-            await metrics.incrementTokens(kind: "generated", count: totalOutputTokens)
+            await metrics.incrementTokens(kind: "generated", count: acc.outputTokenCount)
             await metrics.incrementTokens(kind: "prompt", count: observedInputTokens)
 
             // Session memory, same hop as the non-stream path and as `/v1/chat/completions`,
@@ -1319,7 +1210,7 @@ private func streamAnthropicResponse(
                 messages: messages,
                 assistantContent: answerText,
                 modelId: modelId,
-                outputTokens: totalOutputTokens,
+                outputTokens: acc.outputTokenCount,
                 compressor: compressor,
                 semanticSearch: semanticSearch,
                 enginePool: enginePool,

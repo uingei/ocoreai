@@ -453,11 +453,7 @@ extension DirectInferenceClient {
             cancellation: cancellation,
         )
 
-        // Use the token count from .done event. Per-event counting is wrong
-        // because a single .text event can contain multiple tokens.
-        var outputTokens: Int? = nil
-        var accumulatedText = ""
-        var finishReason: String? = nil
+        var acc = TurnAccumulator()
 
         // Real-time metrics tracking, so the UI can show TTFT during streaming.
         //
@@ -474,20 +470,6 @@ extension DirectInferenceClient {
         // Streaming output safety guard
         let streamGuard = OcoreaiEngine.shared.activeContentGuard
 
-        // Capture prompt throughput from engine layer. Populated when .info fires
-        var enginePromptTokPerSec: Double?
-        var engineTokPerSec: Double?
-        // GAP-3/4: capture reasoning token count + MTP telemetry from .done
-        var capturedReasoningTokenCount: Int?
-        var capturedProposedDraftTokens: Int?
-        var capturedAcceptedDraftTokens: Int?
-        var capturedPassthroughReason: String?
-        // GAP-4: track incomplete/budget-truncated signal
-        var capturedTruncatedByBudget = false
-        // The post-stream quality signal calibrates the thinking budget, so it has to count what
-        // this stream actually did: tool calls were forwarded to the UI but never counted, and the
-        // signal claimed zero tool calls on turns that had run several.
-        var toolCallCount = 0
         // Phase tracking: emit .generating once on the first content delta
         var didEmitGeneratingPhase = false
 
@@ -505,13 +487,9 @@ extension DirectInferenceClient {
 
         do {
             for try await event in tokenStream {
-                switch event.kind {
-                case .token:
-                    // Individual token events. Text will arrive in .text events
-                    break
+                switch acc.consume(event.kind) {
                 case .prefillProgress(let processed, let total):
-                    // Prefill progress. Emit to UI so long-context prefill
-                    // shows progress instead of a blank spinner.
+                    // Long-context prefill shows progress instead of a blank spinner.
                     continuation.yield(
                         .init(
                             text: nil,
@@ -519,7 +497,6 @@ extension DirectInferenceClient {
                             phase: .prefilling(processed: processed, total: total)
                         ))
                 case .text(let text):
-                    // Safety check: filter harmful output
                     if let contentGuard = streamGuard {
                         let checkResult = await contentGuard.checkOutput(text)
                         if !checkResult.passed {
@@ -532,15 +509,12 @@ extension DirectInferenceClient {
                             return
                         }
                     }
-                    // TTFT: record on first text chunk
                     if firstChunkTime == nil {
                         firstChunkTime = ContinuousClock.now
                     }
-                    accumulatedText += text
-                    // Streaming metrics: report the REAL TTFT only (tokPerSec stays nil
-                    // until completion. See note on currentMetrics()).
+                    // Report the REAL TTFT only (tokPerSec stays nil until completion;
+                    // a `.text` chunk is one-or-more tokens, so no local speed estimate).
                     let (ttftMs, _, _) = currentMetrics()
-                    // Emit phase on first content delta so UI transitions from prefill → generating
                     let generatingPhase: DirectChatChunk.InferencePhase? =
                         (didEmitGeneratingPhase ? nil : { .generating }())
                     if generatingPhase != nil { didEmitGeneratingPhase = true }
@@ -549,11 +523,9 @@ extension DirectInferenceClient {
                             text: text, isComplete: false, ttftMs: ttftMs, tokPerSec: nil,
                             phase: generatingPhase))
                 case .reasoning(let reasoningText):
-                    // Reasoning chunk from ReasoningEventEmitter. Emit as reasoning content delta
                     if firstChunkTime == nil {
                         firstChunkTime = ContinuousClock.now
                     }
-                    accumulatedText += reasoningText
                     let reasoningPhase: DirectChatChunk.InferencePhase? =
                         (didEmitGeneratingPhase ? nil : { .generating }())
                     if reasoningPhase != nil { didEmitGeneratingPhase = true }
@@ -561,30 +533,14 @@ extension DirectInferenceClient {
                         .init(
                             isComplete: false, reasoningContent: reasoningText,
                             phase: reasoningPhase))
-                case .done(
-                    let reason, let tokenCount, _, let tokPS, let ptokPs,
-                    let reasoningTC, _, let proposed, let accepted, let passthrough):
-                    finishReason = stopReasonToString(reason) ?? "stop"
-                    // Use actual token count from upstream .info/.done. Per-event
-                    // counting would severely underestimate when .text spans multiple tokens
-                    outputTokens = tokenCount ?? 0
-                    // Capture BOTH throughput metrics from engine layer (upstream GenerateCompletionInfo)
-                    engineTokPerSec = tokPS
-                    enginePromptTokPerSec = ptokPs
-                    // GAP-3: capture reasoning token count for UI
-                    capturedReasoningTokenCount = reasoningTC
-                    // GAP-2: capture MTP speculative decoding telemetry
-                    capturedProposedDraftTokens = proposed
-                    capturedAcceptedDraftTokens = accepted
-                    capturedPassthroughReason = passthrough
-                case .error(let errorMsg):
+                case .done:
+                    break
+                case .engineError(let errorMsg):
                     continuation.finish()
                     throw AppError.generationError(errorMsg)
                 case .toolCall(let tc):
-                    toolCallCount += 1
-                    // Forward tool call events to UI so tool-use progress is visible
-                    // Emit both the structured metadata (for transcript injection)
-                    // and the phase signal (for live tool-executing indicator)
+                    // Structured metadata (transcript injection) + phase signal
+                    // (live tool-executing indicator).
                     continuation.yield(
                         .init(
                             text: nil,
@@ -601,29 +557,15 @@ extension DirectInferenceClient {
                             phase: .toolExecuting(name: tc.function.name)
                         ))
                 case .toolResult(let tr):
-                    // Tool finished. Forward the truthful outcome (result +
-                    // measured duration + failure) so the UI upgrades the
-                    // in-flight card in place instead of showing "…/0 ms" forever.
+                    // Truthful outcome upgrades the in-flight card in place instead
+                    // of leaving it at "…/0 ms".
                     continuation.yield(
                         .init(text: nil, isComplete: false, metadata: .toolResult(tr)))
-                case .guidedGenDiagnostic(
-                    grammarTerminated: _,
-                    incompleteOutput: true
-                ):
-                    // GAP-4: capture incomplete/budget-truncated signal for UI
-                    capturedTruncatedByBudget = true
-                case .guidedGenDiagnostic:
-                    break
-                case .incompleteOutput(let incomplete):
-                    // GAP-4: .incompleteOutput(Bool) is dead (never emitted by Engine)
-                    // but if it fires, treat same as guidedGenDiagnostic
-                    if incomplete {
-                        capturedTruncatedByBudget = true
-                    }
                 case .channel(let ch):
-                    // P0: yield compute channel so ChatViewModel/UI know which accelerator
-                    // (GPU/ANE/CPU) handled the request.
+                    // Which accelerator (GPU/ANE/CPU) handled the request.
                     continuation.yield(.init(text: "", isComplete: false, channel: ch))
+                case .tokenID, .diagnostic, .none:
+                    break
                 }
             }
         }
@@ -636,34 +578,37 @@ extension DirectInferenceClient {
             let d = streamStartTime.duration(to: ft)
             return Double(d.components.seconds) * 1000 + Double(d.components.attoseconds) / 1e15
         }
-        // GAP-1/2/3/4 fix
-        let mpt =
-            (capturedProposedDraftTokens != nil || capturedAcceptedDraftTokens != nil
-                || capturedPassthroughReason != nil)
+        // Engine truth only: a stream that never reached `.done` publishes no token count,
+        // not the reducer's per-event estimate (a `.text` chunk is one-or-more tokens).
+        let engineOutputTokens: Int? = acc.lastStopReason == nil ? nil : acc.outputTokenCount
+        let finishReason = stopReasonToString(acc.lastStopReason) ?? "stop"
+        let mpt: DirectChatChunk.MTPMetrics? =
+            (acc.proposedDraftTokens != nil || acc.acceptedDraftTokens != nil
+                || acc.passthroughReason != nil)
             ? DirectChatChunk.MTPMetrics(
-                proposedDraftTokens: capturedProposedDraftTokens,
-                acceptedDraftTokens: capturedAcceptedDraftTokens,
-                passthroughReason: capturedPassthroughReason
+                proposedDraftTokens: acc.proposedDraftTokens,
+                acceptedDraftTokens: acc.acceptedDraftTokens,
+                passthroughReason: acc.passthroughReason
             )
             : nil
         continuation.yield(
             .init(
                 text: "",
                 isComplete: true,
-                stopReason: finishReason ?? "stop",
-                outputTokens: outputTokens,
+                stopReason: finishReason,
+                outputTokens: engineOutputTokens,
                 ttftMs: finalTtftMs,
-                tokPerSec: engineTokPerSec,
-                promptTokPerSec: enginePromptTokPerSec,
-                truncatedByBudget: capturedTruncatedByBudget ? true : nil,
-                reasoningTokenCount: capturedReasoningTokenCount,
+                tokPerSec: acc.tokensPerSecond,
+                promptTokPerSec: acc.promptTokensPerSecond,
+                truncatedByBudget: acc.truncatedByBudget ? true : nil,
+                reasoningTokenCount: acc.observedReasoningTokens,
                 mptMetrics: mpt
             ))
         // Post-stream quality signal → ThinkingBudget calibration loop.
         // Fire-and-forget: failures silently ignored to avoid blocking stream end.
         if let budget = OcoreaiEngine.shared.activeThinkingBudget {
             let outputLen: Double
-            if let tokens = outputTokens, tokens > 0 {
+            if let tokens = engineOutputTokens, tokens > 0 {
                 outputLen = min(1.0, Double(tokens) / Double(effectiveMaxTokens ?? 4096))
             } else {
                 outputLen = 0.0
@@ -672,8 +617,8 @@ extension DirectInferenceClient {
                 complexity: 0.5,  // Desktop UI has no upstream ComplexityAnalyzer
                 outputLength: outputLen,
                 iterationCount: 1,
-                toolCallCount: toolCallCount,
-                finishReason: finishReason ?? "stop"
+                toolCallCount: acc.toolCalls.count,
+                finishReason: finishReason
             )
             _ = await ThinkingTelemetry.signal(
                 input: qualityInput,
@@ -832,27 +777,16 @@ extension DirectInferenceClient {
             conversationId: request.sessionId,
         )
 
-        var accumulatedText = ""
-        var outputTok = 0
+        var acc = TurnAccumulator()
         var collectedToolCallParts: [ToolCallPart]? = nil
-        var reasoningContent = ""
 
         for try await event in tokenStream {
-            switch event.kind {
-            case .token:
-                outputTok += 1
-            case .prefillProgress:
-                // Prefill progress. Silent in direct client.
-                break
-            case .text(let text):
-                outputTok += 1
-                accumulatedText += text
-            case .done(_, let tokenCount, _, _, _, _, _, _, _, _):
-                if let tokenCount {
-                    outputTok = tokenCount
-                }
-            case .error(let msg):
+            switch acc.consume(event.kind) {
+            case .engineError(let msg):
                 throw AppError.generationError(msg)
+            case .tokenID, .text, .reasoning, .done, .prefillProgress, .diagnostic, .channel,
+                .none:
+                break
             case .toolCall(let tc):
                 // Collect tool call info for UI display with meaningful summary
                 collectedToolCallParts = collectedToolCallParts ?? []
@@ -883,19 +817,13 @@ extension DirectInferenceClient {
                         durationMs: tr.durationMs
                     )
                 }
-            case .reasoning(let r):
-                outputTok += 1
-                reasoningContent += r
-            case .guidedGenDiagnostic, .incompleteOutput, .channel:
-                // Diagnostic/channel events. Informational, no content to accumulate
-                break
             }
         }
 
         return DirectInferenceResult(
-            content: accumulatedText,
+            content: acc.text,
             stopReason: "stop",
-            outputTokens: outputTok,
+            outputTokens: acc.outputTokenCount,
             toolCallParts: collectedToolCallParts
         )
     }

@@ -386,60 +386,29 @@ private func nonStreamResponsesTurn(
         turnToken: turnId,
     )
 
-    var accumulatedTokens: [Int32] = []
-    var accumulatedText: String? = nil
-    var accumulatedReasoning = ""
-    var totalOutputTokens = 0
+    var acc = TurnAccumulator()
     /// The engine's reason in OpenAI's vocabulary; the face's terminal word is derived from
     /// it by the shared rule, never by a per-face variant.
     var engineReason = "stop"
-    var detectedToolCalls: [ToolCall] = []
-    var toolResults: [ToolResultMeta] = []
-    var observedPromptTokens: Int? = nil
-    var observedCachedPromptTokens: Int? = nil
     var engineReportedError: String? = nil
 
     do {
         for try await event in tokenStream {
-            switch event.kind {
-            case .token(let tokenId):
+            switch acc.consume(event.kind) {
+            case .tokenID, .text, .reasoning:
                 try Task.checkCancellation()
-                accumulatedTokens.append(tokenId)
-                totalOutputTokens += 1
-            case .text(let text):
-                try Task.checkCancellation()
-                totalOutputTokens += 1
-                accumulatedText = (accumulatedText ?? "") + text
-            case .reasoning(let reasoning):
-                try Task.checkCancellation()
-                totalOutputTokens += 1
-                accumulatedReasoning += reasoning
-            case .done(
-                let reason, let doneTokenCount, let donePromptTokenCount,
-                _, _, _, let doneCachedPromptTokenCount, _, _, _
-            ):
-                engineReason = stopReasonToString(reason) ?? "stop"
-                observedPromptTokens = donePromptTokenCount
-                observedCachedPromptTokens = doneCachedPromptTokenCount
-                if let doneTokenCount { totalOutputTokens = doneTokenCount }
-            case .error(let message):
+            case .done:
+                engineReason = stopReasonToString(acc.lastStopReason) ?? "stop"
+            case .engineError(let message):
                 engineReason = "error"
                 engineReportedError = message
                 logger.error("Responses generation error: \(message)")
-            case .toolCall(let call):
-                detectedToolCalls.append(call)
-            case .toolResult(let meta):
-                toolResults.append(meta)
-            case .guidedGenDiagnostic(grammarTerminated: _, incompleteOutput: true):
-                logger.warning("Responses handler: guided gen incomplete")
-            case .guidedGenDiagnostic:
-                break
-            case .prefillProgress:
-                break
-            case .incompleteOutput(let incomplete):
-                if incomplete { logger.warning("Responses handler: incomplete output") }
+            case .diagnostic:
+                logger.warning("Responses handler: generation truncated by budget")
             case .channel(let ch):
                 logger.info("Compute channel: \(ch)")
+            case .toolCall, .toolResult, .prefillProgress, .none:
+                break
             }
         }
     } catch {
@@ -447,28 +416,28 @@ private func nonStreamResponsesTurn(
         throw AppError.inferenceFailed(error.localizedDescription)
     }
 
-    if !toolResults.isEmpty {
+    if !acc.toolResults.isEmpty {
         logger.warning(
-            "Responses turn ran \(toolResults.count) server-side tool(s); this face publishes no field for their verdicts",
+            "Responses turn ran \(acc.toolResults.count) server-side tool(s); this face publishes no field for their verdicts",
             metadata: ["error_code": .string("tool_results_unpublished")])
     }
 
     let content: String
-    if let preDecoded = accumulatedText {
-        content = preDecoded
-    } else {
+    if acc.text.isEmpty, !acc.tokenIDs.isEmpty {
         do {
-            content = try await handle.detokenize(tokens: accumulatedTokens)
+            content = try await handle.detokenize(tokens: acc.tokenIDs)
         } catch {
             logger.info("Detokenization failed, returning placeholder")
             content = "<decode failed>"
         }
+    } else {
+        content = acc.text
     }
 
     // Both channels are user-visible output here, so both are checked: guarding only the
     // answer would let a violating trace out while refusing the answer.
-    if let contentGuard, !accumulatedReasoning.isEmpty {
-        let result = await contentGuard.checkOutput(accumulatedReasoning)
+    if let contentGuard, !acc.reasoning.isEmpty {
+        let result = await contentGuard.checkOutput(acc.reasoning)
         if !result.passed {
             logger.warning(
                 "Responses reasoning blocked: \(result.triggeredCategories)",
@@ -489,28 +458,28 @@ private func nonStreamResponsesTurn(
     let dur = startTime.duration(to: ContinuousClock.now)
     let elapsed = Double(dur.components.seconds) * 1000 + Double(dur.components.attoseconds) / 1e15
     let observedInputTokens = PromptTokenAccounting.renderedPromptTokens(
-        observedPrefilled: observedPromptTokens,
-        cachedPromptTokens: observedCachedPromptTokens,
+        observedPrefilled: acc.observedPromptTokens,
+        cachedPromptTokens: acc.observedCachedPromptTokens,
         fallback: inputTokenCount,
     )
     await metrics.observeInferenceDuration(elapsed / 1000.0)
-    await metrics.incrementTokens(kind: "generated", count: totalOutputTokens)
+    await metrics.incrementTokens(kind: "generated", count: acc.outputTokenCount)
     await metrics.incrementTokens(kind: "prompt", count: observedInputTokens)
 
     let declaredNames = request.tools?.compactMap { $0.name } ?? []
     if !declaredNames.isEmpty {
         await enginePool.recordToolCallDelivery(
             modelId: modelId,
-            outcome: detectedToolCalls.isEmpty
+            outcome: acc.toolCalls.isEmpty
                 ? ToolCallDeliveryLedger.classifyTurn(
                     text: content, declaredNames: declaredNames)
                 : .parsed,
-            calledNames: detectedToolCalls.map { $0.function.name }
+            calledNames: acc.toolCalls.map { $0.function.name }
         )
     }
 
     let finishReason = ToolCallWire.resolveFinishReason(
-        engineReason: engineReason, toolCallsMade: !detectedToolCalls.isEmpty)
+        engineReason: engineReason, toolCallsMade: !acc.toolCalls.isEmpty)
 
     // The status is the engine's verdict, not a constant: a turn cut at the output budget is
     // `incomplete` with the reason the caller can act on, and a turn whose stream errored is
@@ -531,8 +500,8 @@ private func nonStreamResponsesTurn(
 
     let items = ResponsesWire.outputItems(
         text: content,
-        reasoning: accumulatedReasoning.isEmpty ? nil : accumulatedReasoning,
-        toolCalls: detectedToolCalls.map {
+        reasoning: acc.reasoning.isEmpty ? nil : acc.reasoning,
+        toolCalls: acc.toolCalls.map {
             (id: $0.id, name: $0.function.name, arguments: $0.function.arguments)
         })
 
@@ -552,8 +521,8 @@ private func nonStreamResponsesTurn(
         tools: request.tools ?? [],
         usage: ResponsesUsage(
             inputTokens: observedInputTokens,
-            outputTokens: totalOutputTokens,
-            totalTokens: observedInputTokens + totalOutputTokens),
+            outputTokens: acc.outputTokenCount,
+            totalTokens: observedInputTokens + acc.outputTokenCount),
     ).echoing(request)
 
     await persistConversation(
@@ -561,7 +530,7 @@ private func nonStreamResponsesTurn(
         messages: messages,
         assistantContent: content,
         modelId: modelId,
-        outputTokens: totalOutputTokens,
+        outputTokens: acc.outputTokenCount,
         compressor: compressor,
         semanticSearch: semanticSearch,
         enginePool: enginePool,
@@ -620,15 +589,13 @@ private func streamResponsesTurn(
 
     _ = Task {
         var emitter = ResponsesStreamEmitter()
-        var totalOutputTokens = 0
-        var observedPromptTokens: Int? = nil
-        var observedCachedPromptTokens: Int? = nil
+        var acc = TurnAccumulator()
         var answerText = ""
 
         func accountedPromptTokens() -> Int {
             PromptTokenAccounting.renderedPromptTokens(
-                observedPrefilled: observedPromptTokens,
-                cachedPromptTokens: observedCachedPromptTokens,
+                observedPrefilled: acc.observedPromptTokens,
+                cachedPromptTokens: acc.observedCachedPromptTokens,
                 fallback: inputTokenCount)
         }
 
@@ -646,8 +613,8 @@ private func streamResponsesTurn(
                 model: modelId, output: emitter.items, outputText: answerText,
                 previousResponseId: nil, store: false, tools: request.tools ?? [],
                 usage: ResponsesUsage(
-                    inputTokens: input, outputTokens: totalOutputTokens,
-                    totalTokens: input + totalOutputTokens),
+                    inputTokens: input, outputTokens: acc.outputTokenCount,
+                    totalTokens: input + acc.outputTokenCount),
             ).echoing(request)
             events += emitter.finish(.failed, response: failed, error: error)
             for event in events { writeResponsesSSE(continuation, event) }
@@ -738,23 +705,18 @@ private func streamResponsesTurn(
                 writeResponsesSSE(continuation, event)
             }
 
-            var accumulatedTokens: [Int32] = []
             var prevDecodedText = ""
             var engineReason = "stop"
             var engineFailure: String? = nil
-            var detectedToolCalls: [ToolCall] = []
-            var toolResults: [ToolResultMeta] = []
 
             do {
                 for try await event in tokenStream {
-                    switch event.kind {
-                    case .token(let tokenId):
+                    switch acc.consume(event.kind) {
+                    case .tokenID:
                         try Task.checkCancellation()
-                        accumulatedTokens.append(tokenId)
-                        totalOutputTokens += 1
                         let newText: String
                         do {
-                            newText = try await handle.detokenize(tokens: accumulatedTokens)
+                            newText = try await handle.detokenize(tokens: acc.tokenIDs)
                         } catch {
                             logger.warning("Incremental detokenization failed")
                             newText = prevDecodedText + "<token>"
@@ -770,7 +732,6 @@ private func streamResponsesTurn(
 
                     case .text(let text):
                         try Task.checkCancellation()
-                        totalOutputTokens += 1
                         if !(await streamText(text)) {
                             continuation.finish()
                             return
@@ -778,22 +739,15 @@ private func streamResponsesTurn(
 
                     case .reasoning(let reasoning):
                         try Task.checkCancellation()
-                        totalOutputTokens += 1
                         if !(await streamReasoning(reasoning)) {
                             continuation.finish()
                             return
                         }
 
-                    case .done(
-                        let reason, let doneTokenCount, let donePromptTokenCount,
-                        _, _, _, let doneCachedPromptTokenCount, _, _, _
-                    ):
-                        engineReason = stopReasonToString(reason) ?? "stop"
-                        observedPromptTokens = donePromptTokenCount
-                        observedCachedPromptTokens = doneCachedPromptTokenCount
-                        if let doneTokenCount { totalOutputTokens = doneTokenCount }
+                    case .done:
+                        engineReason = stopReasonToString(acc.lastStopReason) ?? "stop"
 
-                    case .error(let message):
+                    case .engineError(let message):
                         // Record and let the stream drain; the turn then leaves through
                         // `emitFailure`, never through the success tail (probe 58's lesson on
                         // the sibling face: logging-and-falling-through shipped `completed`
@@ -802,20 +756,15 @@ private func streamResponsesTurn(
                         logger.error("Responses stream generation error: \(message)")
 
                     case .toolCall(let call):
-                        detectedToolCalls.append(call)
                         emitCall(call)
 
-                    case .toolResult(let meta):
-                        toolResults.append(meta)
+                    case .toolResult:
+                        break
 
-                    case .guidedGenDiagnostic(grammarTerminated: _, incompleteOutput: true):
-                        logger.warning("Responses SSE: guided gen incomplete")
-                    case .guidedGenDiagnostic:
+                    case .diagnostic:
+                        logger.warning("Responses SSE: generation truncated by budget")
+                    case .prefillProgress, .none:
                         break
-                    case .prefillProgress:
-                        break
-                    case .incompleteOutput(let incomplete):
-                        if incomplete { logger.warning("Responses SSE: incomplete output") }
                     case .channel(let ch):
                         logger.info("Responses SSE: compute channel \(ch)")
                     }
@@ -828,9 +777,9 @@ private func streamResponsesTurn(
             if let engineFailure {
                 emitFailure(message: "engine error: \(engineFailure)")
             } else {
-                if !toolResults.isEmpty {
+                if !acc.toolResults.isEmpty {
                     logger.warning(
-                        "Responses streamed turn ran \(toolResults.count) server-side tool(s); this face publishes no field for their verdicts",
+                        "Responses streamed turn ran \(acc.toolResults.count) server-side tool(s); this face publishes no field for their verdicts",
                         metadata: ["error_code": .string("tool_results_unpublished")])
                 }
 
@@ -840,9 +789,9 @@ private func streamResponsesTurn(
                 // `function_call` item on top of the text already streamed; retracting streamed
                 // text is worse than reporting the call in the shape the client can act on.
                 let fallbackCalls: [ToolCall] =
-                    detectedToolCalls.isEmpty && chatRequest.tools?.isEmpty == false
+                    acc.toolCalls.isEmpty && chatRequest.tools?.isEmpty == false
                     ? (parseToolCalls(from: answerText) ?? []) : []
-                let deliveredToolCalls = detectedToolCalls + fallbackCalls
+                let deliveredToolCalls = acc.toolCalls + fallbackCalls
                 for call in fallbackCalls { emitCall(call) }
                 // A turn that produced nothing still gets one empty `message` item: the same
                 // rule `ResponsesWire.outputItems` applies to the non-stream body — an empty
@@ -888,8 +837,8 @@ private func streamResponsesTurn(
                     output: emitter.items, outputText: answerText,
                     previousResponseId: nil, store: false, tools: request.tools ?? [],
                     usage: ResponsesUsage(
-                        inputTokens: input, outputTokens: totalOutputTokens,
-                        totalTokens: input + totalOutputTokens),
+                        inputTokens: input, outputTokens: acc.outputTokenCount,
+                        totalTokens: input + acc.outputTokenCount),
                 ).echoing(request)
                 events += emitter.finish(terminalType, response: completed)
                 for event in events { writeResponsesSSE(continuation, event) }
@@ -899,7 +848,7 @@ private func streamResponsesTurn(
                     Double(dur.components.seconds) * 1000
                     + Double(dur.components.attoseconds) / 1e15
                 await metrics.observeInferenceDuration(elapsed / 1000.0)
-                await metrics.incrementTokens(kind: "generated", count: totalOutputTokens)
+                await metrics.incrementTokens(kind: "generated", count: acc.outputTokenCount)
                 await metrics.incrementTokens(kind: "prompt", count: input)
 
                 await persistConversation(
@@ -907,7 +856,7 @@ private func streamResponsesTurn(
                     messages: messages,
                     assistantContent: answerText,
                     modelId: modelId,
-                    outputTokens: totalOutputTokens,
+                    outputTokens: acc.outputTokenCount,
                     compressor: compressor,
                     semanticSearch: semanticSearch,
                     enginePool: enginePool,

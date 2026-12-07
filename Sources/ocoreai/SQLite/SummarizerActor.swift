@@ -123,46 +123,25 @@ actor SummarizerActor {
             cancellation: .none,
         )
 
+        // The summarizer is the one consumer that merges the channels on purpose: its whole
+        // output is internal text, no client-facing channel separation applies.
+        var acc = TurnAccumulator()
         var summary = ""
-        do {
-            for try await event in stream {
-                switch event.kind {
-                case .token:
-                    break
-                case .text(let t):
-                    summary += t
-                case .done(_, _, _, _, _, _, _, _, _, _): break
-                case .error(let msg):
-                    // Release before re-throwing
-                    await handle.release()
-                    throw NSError(
-                        domain: "SummarizerActor", code: 1,
-                        userInfo: [NSLocalizedDescriptionKey: msg])
-                case .toolCall:
-                    break
-                case .toolResult:
-                    // Tool finished. Summarization only needs the final text
-                    break
-                case .reasoning(let r):
-                    // Reasoning text from ReasoningEventEmitter. Include in summary
-                    summary += r
-                case .guidedGenDiagnostic(
-                    grammarTerminated: _,
-                    incompleteOutput: true
-                ):
-                    // GAP-4: log guided gen diagnostics
-                    logger.warning("Summarizer: guided gen incomplete")
-                case .guidedGenDiagnostic:
-                    break
-                case .prefillProgress:
-                    break
-                case .incompleteOutput:
-                    // Dead code: never emitted by Engine
-                    break
-                case .channel:
-                    // Informational
-                    break
-                }
+        for try await event in stream {
+            switch acc.consume(event.kind) {
+            case .text(let t):
+                summary += t
+            case .reasoning(let r):
+                summary += r
+            case .engineError(let msg):
+                // Release before re-throwing
+                await handle.release()
+                throw NSError(
+                    domain: "SummarizerActor", code: 1,
+                    userInfo: [NSLocalizedDescriptionKey: msg])
+            case .tokenID, .done, .toolCall, .toolResult, .prefillProgress, .diagnostic,
+                .channel, .none:
+                break
             }
         }
 

@@ -1051,106 +1051,29 @@ private func nonStreamWithToolCalling(
         turnToken: turnKey,
     )
 
-    var accumulatedContent = ""
-    var totalOutputTokens = 0
-    var finishReason: String = "stop"
-    /// Reasoning text from `.reasoning` events (ReasoningEventEmitter /
-    /// ThinkTagParser). Kept SEPARATE from `accumulatedContent` so the
-    /// non-streaming response mirrors the streaming `reasoning_content`
-    /// channel. Reasoning must not leak into `content`.
-    var accumulatedReasoning = ""
-    var detectedToolCalls: [ToolCall]? = nil
-    /// Measured outcome of every tool this turn dispatched, published on the wire at the end
-    /// of the turn (the model's echo is not evidence of a dispatch. Invariant 2).
-    var toolResults: [ToolResultMeta] = []
-    /// Reasoning tokens from upstream `.done(reasoningTokenCount:)` (baseline:
-    /// mlx-swift-lm + coreai-models completion info) → OpenAI
-    /// `completion_tokens_details.reasoning_tokens`.
-    var finalReasoningTokens: Int? = nil
-    /// True input-token count (upstream GenerateCompletionInfo.promptTokenCount)
-    /// surfaced via the engine .done channel. nil → wire keeps the pre-flight
-    /// estimate (real tokenizer when available, else the bytes/3|4 heuristic).
-    var observedPromptTokens: Int? = nil
-    /// Prompt tokens served by a reused KV-cache prefix (upstream
-    /// GenerateCompletionInfo.cachedPromptTokenCount, engine .done channel).
-    /// nil → omit `prompt_tokens_details` entirely (path without a .info).
-    var observedCachedPromptTokens: Int? = nil
-
-    do {
-        for try await event in tokenStream {
-            switch event.kind {
-            case .token:
-                totalOutputTokens += 1
-            case .text(let text):
-                accumulatedContent += text
-                totalOutputTokens += 1
-            case .done(
-                let reason, let tokenCount, let donePromptTC, _, _, let reasoningTokenCount,
-                let cachedPromptTC, _, _, _
-            ):
-                if let tokenCount {
-                    totalOutputTokens = tokenCount
-                }
-                if let donePromptTC {
-                    observedPromptTokens = donePromptTC
-                }
-                observedCachedPromptTokens = cachedPromptTC
-                finalReasoningTokens = reasoningTokenCount
-                finishReason =
-                    switch reason {
-                    case .maxTokens: "length"
-                    case .eos: "stop"
-                    case .stopSequence: "stop"  // OpenAI enum has no stop_sequence (vllm/sglang: "stop")
-                    case .cancelled: "cancelled"
-                    case .error: "error"
-                    }
-            case .error(let msg):
-                // Capacity gets its own status: a client that backs off on 429 must not have to
-                // string-parse a 500 to learn the engine is merely busy.
-                throw EngineBusySignal.isBusy(msg)
-                    ? AppError.engineBusy : AppError.generationError(msg)
-            case .toolCall(let tc):
-                // tc is already ocoreai's ToolCall type (via InferenceEvent.mlxToolCall).
-                // P0-3 fix: APPEND, don't overwrite. A single generation turn may emit
-                // multiple tool calls. The CoreAI `ToolCallParser` yields every one via
-                // flush() (EngineInference.swift:474-492) and the MLX path streams each.
-                // The old `detectedToolCalls = [tc]` silently dropped every call but the
-                // last, corrupting multi-tool turns into a single-call response.
-                detectedToolCalls = (detectedToolCalls ?? []) + [tc]
-            case .toolResult(let meta):
-                // The result text reaches the model through toolDispatch; what the *client*
-                // never got was the verdict, so it travels here instead of stopping at the GUI.
-                toolResults.append(meta)
-                break
-            case .reasoning(let r):
-                // Reasoning from ReasoningEventEmitter. SEPARATE channel from
-                // `content`: mirrors the streaming `reasoning_content` path.
-                // (Previously merged into `accumulatedContent`, which leaked the
-                // full thought block into the non-streaming `content` field.)
-                accumulatedReasoning += r
-            case .guidedGenDiagnostic(
-                grammarTerminated: _,
-                incompleteOutput: true
-            ):
-                // GAP-4: log guided gen diagnostics instead of silent drop
-                logger.warning("Guided gen incomplete: budget exhausted before completion")
-            case .guidedGenDiagnostic:
-                break
-            case .prefillProgress:
-                break
-            case .incompleteOutput(let incomplete):
-                if incomplete {
-                    logger.warning("Incomplete output: budget exhausted")
-                }
-            case .channel(let ch):
-                logger.info("Compute channel: \(ch)")
-            }
+    var acc = TurnAccumulator()
+    for try await event in tokenStream {
+        switch acc.consume(event.kind) {
+        case .engineError(let msg):
+            // Capacity gets its own status: a client that backs off on 429 must not have to
+            // string-parse a 500 to learn the engine is merely busy.
+            throw EngineBusySignal.isBusy(msg)
+                ? AppError.engineBusy : AppError.generationError(msg)
+        case .diagnostic(let why):
+            logger.warning(
+                why == .guidedGenIncomplete
+                    ? "Guided gen incomplete: budget exhausted before completion"
+                    : "Incomplete output: budget exhausted")
+        case .channel(let ch):
+            logger.info("Compute channel: \(ch)")
+        case .tokenID, .text, .reasoning, .done, .toolCall, .toolResult, .prefillProgress, .none:
+            break
         }
-    } catch {
-        throw error
     }
 
-    let content = accumulatedContent
+    /// The engine's terminal word in OpenAI's vocabulary, before this face's own resolution.
+    let engineFinishWord = stopReasonToString(acc.lastStopReason) ?? "stop"
+    let content = acc.text
 
     // MARK: Post-inference Self-Correction (zero overhead when disabled)
 
@@ -1182,48 +1105,23 @@ private func nonStreamWithToolCalling(
                         conversationId: conversationId,
                         turnToken: turnKey,
                     )
-                    var accTokens: [Int32] = []
-                    var accText: String? = nil
+                    var corrected = TurnAccumulator()
                     for try await evt in correctedStream {
-                        switch evt.kind {
-                        case .token(let id):
-                            accTokens.append(id)
-                        case .text(let txt):
-                            accText = (accText ?? "") + txt
-                        case .done(_, _, _, _, _, _, _, _, _, _):
-                            break
-                        case .error(let msg):
+                        if case .engineError(let msg) = corrected.consume(evt.kind) {
                             logger.warning("Self-correction re-gen error: \(msg)")
-                        case .toolCall:
-                            break
-                        case .toolResult:
-                            // Self-correction re-generation. Tool outcome is
-                            // invisible to the correction loop; no-op.
-                            break
-                        case .reasoning(let r):
-                            // Keep out of the corrected RESPONSE text. The
-                            // critique evaluates the answer, and the corrected
-                            // response mirrors the non-reasoning `content`.
-                            _ = r
-                        case .guidedGenDiagnostic:
-                            // Self-correction path: guided gen skipped intentionally
-                            break
-                        case .prefillProgress:
-                            break
-                        case .incompleteOutput:
-                            // Dead code: never emitted by Engine
-                            break
-                        case .channel:
-                            // Informational, no content
-                            break
+                        }
+                        // Reasoning stays out of the corrected answer: the reducer's `text`
+                        // channel already excludes it.
+                    }
+                    // MLX emits text, the token-id backends emit ids; whichever channel ran.
+                    if !corrected.tokenIDs.isEmpty {
+                        do {
+                            return try await handle.detokenize(tokens: corrected.tokenIDs)
+                        } catch {
+                            return fallbackContent
                         }
                     }
-                    if let pre = accText { return pre }
-                    do {
-                        return try await handle.detokenize(tokens: accTokens)
-                    } catch {
-                        return fallbackContent
-                    }
+                    return corrected.text
                 },
                 logger: logger,
                 persistMemory: { event in
@@ -1239,24 +1137,12 @@ private func nonStreamWithToolCalling(
         }
     }
 
-    /// What the client receives as `tool_calls`: the structured calls the engine
-    /// already emitted for this turn, and only as a fallback a dialect parsed out of
-    /// the answer text.
-    ///
-    /// This used to be `parseToolCalls(from: finalContent)` alone, and that lost
-    /// every call the engine had recognised: upstream consumes the native dialect
-    /// (`<|tool_call>call:NAME{…}<tool_call|>` on gemma-4) and strips it from the
-    /// text it hands back, so `finalContent` was empty, nothing parsed, and
-    /// `detectedToolCalls`. Collected from `.toolCall` events a hundred lines up and
-    /// used for nothing but a metric. Went nowhere. Measured 10-18 on
-    /// `mlx-community/gemma-4-e2b-it-4bit`: the model called, and the client got
-    /// `content:""`, `finish_reason:"stop"`, no `tool_calls`. Neither an answer nor
-    /// a call, delivered as a 200 OK. The SSE path (line ~1556) already emitted
-    /// these same events; a wire client that flipped `stream:true` saw the call and
-    /// flipped back to see nothing. Two surfaces, one truth: take the events.
+    /// Engine-emitted calls first, a text-parsed dialect only as fallback: upstream consumes
+    /// the native dialect and strips it from the text it hands back, so text alone sees
+    /// nothing (measured 10-18; both faces must read the same truth).
     let emittedToolCalls: [ToolCall]? =
-        if let detected = detectedToolCalls, !detected.isEmpty {
-            detected
+        if !acc.toolCalls.isEmpty {
+            acc.toolCalls
         } else if let tools = request.tools, !tools.isEmpty {
             parseToolCalls(from: finalContent)
         } else {
@@ -1279,7 +1165,7 @@ private func nonStreamWithToolCalling(
     /// `resolve_finish_reason` (`tool_calls_utils.py:41-59`) and sglang
     /// (`serving_chat.py:2149-2152`, "had tool calls **and stopped naturally**").
     let finishReasonFinal = ToolCallWire.resolveFinishReason(
-        engineReason: finishReason, toolCallsMade: toolCalls != nil)
+        engineReason: engineFinishWord, toolCallsMade: toolCalls != nil)
 
     /// A client that DEMANDED a call and got none must not leave reading a normal empty answer,
     /// and the server must not invent a call to fill the gap. Measured 10-18 on a question the
@@ -1346,11 +1232,11 @@ private func nonStreamWithToolCalling(
         message: AssistantMessage(
             content: contentWireFallback(
                 text: finalContent,
-                reasoning: accumulatedReasoning,
+                reasoning: acc.reasoning,
                 toolCallsPresent: toolCalls != nil,
                 toolsPath: request.tools?.isEmpty == false
             ),
-            reasoningContent: accumulatedReasoning.isEmpty ? nil : accumulatedReasoning,
+            reasoningContent: acc.reasoning.isEmpty ? nil : acc.reasoning,
             toolCalls: toolCalls),
         finishReason: finishReasonFinal,
     )
@@ -1362,12 +1248,12 @@ private func nonStreamWithToolCalling(
     /// upstream reports the reused prefix separately, and the same number here feeds metrics and
     /// the persisted conversation record, so all three say the same thing about the prompt.
     let observedInputTokens = PromptTokenAccounting.renderedPromptTokens(
-        observedPrefilled: observedPromptTokens,
-        cachedPromptTokens: observedCachedPromptTokens,
+        observedPrefilled: acc.observedPromptTokens,
+        cachedPromptTokens: acc.observedCachedPromptTokens,
         fallback: promptTokenCount,
     )
     await metrics.observeInferenceDuration(elapsed / 1000.0)
-    await metrics.incrementTokens(kind: "generated", count: totalOutputTokens)
+    await metrics.incrementTokens(kind: "generated", count: acc.outputTokenCount)
     await metrics.incrementTokens(kind: "prompt", count: observedInputTokens)
 
     /// Post-inference quality signal → ThinkingBudget calibration loop.
@@ -1386,11 +1272,11 @@ private func nonStreamWithToolCalling(
         _ = await ThinkingTelemetry.signal(
             sessionId: sessionKey,
             complexity: complexity,
-            outputTokens: totalOutputTokens,
+            outputTokens: acc.outputTokenCount,
             maxTokens: options.maxTokens ?? 4096,
             iterationCount: 1,
-            toolCallCount: detectedToolCalls?.count ?? 0,
-            finishReason: finishReason,
+            toolCallCount: acc.toolCalls.count,
+            finishReason: engineFinishWord,
             budget: budget
         )
     }
@@ -1403,16 +1289,16 @@ private func nonStreamWithToolCalling(
         choices: [choice],
         usage: Usage(
             input: observedInputTokens,
-            output: totalOutputTokens,
-            cachedPromptTokens: observedCachedPromptTokens,
-            reasoningTokens: finalReasoningTokens
+            output: acc.outputTokenCount,
+            cachedPromptTokens: acc.observedCachedPromptTokens,
+            reasoningTokens: acc.observedReasoningTokens
         ),
         audioInput: audioInput,
         // The non-stream lane never observes a per-token instant, so `time_to_first_token_ms`
         // is absent here by construction, not by a missed fill.
         metrics: TurnTimingMetrics(turnDurationMs: TurnTimingMetrics.rounded(elapsed)),
         ocoreai: OcoreaiTurn.assemble(
-            toolResults: toolResults, toolChoiceUnsatisfied: toolChoiceVerdict),
+            toolResults: acc.toolResults, toolChoiceUnsatisfied: toolChoiceVerdict),
     )
 
     /// Persist conversation to SQLite (fire-and-forget, non-blocking).
@@ -1422,7 +1308,7 @@ private func nonStreamWithToolCalling(
             messages: messages,
             assistantContent: finalContent,
             modelId: modelId,
-            outputTokens: totalOutputTokens,
+            outputTokens: acc.outputTokenCount,
             compressor: sessionCompressor,
             semanticSearch: semanticSearch,
             enginePool: enginePool,
@@ -1587,133 +1473,80 @@ private func streamWithToolCalling(
             turnToken: turnKey,
         )
 
-        var totalOutputTokens = 0
-        var accumulatedTokens: [Int32] = []
+        var acc = TurnAccumulator()
+        /// The stream's own answer text: batch-detokenized `.token` output plus `.text` events,
+        /// prefix-preserving. Distinct from the reducer's `text` channel, which never sees the
+        /// detokenized batches (this lane owns the decode).
         var prevDecodedText = ""
-        /// `tool_calls` actually emitted on this stream. The delivery fact recorded
-        /// once at stream end for `tool_call_delivery` (``ToolCallDeliveryLedger``).
+        /// `tool_calls` actually emitted on this stream. The delivery fact recorded once at
+        /// stream end (``ToolCallDeliveryLedger``). Broader than ``TurnAccumulator/toolCalls``:
+        /// also carries per-pass calls parsed from decoded text, gated at the emit site.
         var deliveredToolCalls: [ToolCall] = []
-        /// Measured tool outcomes carried on the terminal chunk (same record the non-stream
-        /// face publishes; the model's echo is not evidence that a dispatch happened).
-        var streamToolResults: [ToolResultMeta] = []
-        /// Reasoning tokens from upstream `.done(reasoningTokenCount:)` →
-        /// `completion_tokens_details.reasoning_tokens` in the usage chunk.
-        var finalReasoningTokens: Int? = nil
-        /// [FIX P0. T2 stream tool-loop]. Last `.done`'s finish-reason, set per
-        /// pass and consumed once by the stream-end settle (see
-        /// `settleEndOfStream`). Replaces the per-pass
-        /// "finalFinishReason" local that used to emit a stop chunk per pass.
-        var lastFinishReason: String = "stop"
         /// `parallel_tool_calls:false` = "one call at a time" (three-state: absent/true
         /// cost nothing). Checked at each emit site against what has already gone out, so
         /// across tool-loop passes the client still sees at most one call.
         let singleCallOnly = ToolCallWire.limitsToSingleCall(
             parallelToolCalls: request.parallelToolCalls)
-        /// True input-token count via the engine .done channel (upstream
-        /// GenerateCompletionInfo.promptTokenCount). nil → keep the pre-flight estimate.
-        var observedPromptTokens: Int? = nil
-        // Prompt tokens served by a reused KV-cache prefix (upstream
-        // GenerateCompletionInfo.cachedPromptTokenCount). nil → omit details object.
-        var observedCachedPromptTokens: Int? = nil
         /// Batch decode interval. Detokenize every N tokens to avoid O(n²).
         let decodeBatchSize = 8
 
-        /// Consume and process each stream event.
+        /// Consume each stream event through the reducer; this lane only forwards to SSE and
+        /// owns its batched detokenization. The real end-of-stream settle runs ONCE after the
+        /// loop: `textFilter.finish()` is a one-shot latch, and calling it at a tool-loop
+        /// pass's `.done` silenced every later pass (P0 T2, measured: pass-2's answer dropped).
         do {
             for try await event in tokenStream {
-                switch event.kind {
-                /// .token. Batch detokenize with prefix preservation.
-                case .token(let tokenId):
+                switch acc.consume(event.kind) {
+                case .tokenID:
                     try Task.checkCancellation()
-                    accumulatedTokens.append(tokenId)
-                    totalOutputTokens += 1
-
-                    /// Record TTFB on first token.
-                    if ttfbTime == nil {
-                        ttfbTime = ContinuousClock.now
-                    }
+                    if ttfbTime == nil { ttfbTime = ContinuousClock.now }
 
                     /// Only detokenize every N tokens or on final batch.
                     guard
-                        accumulatedTokens.count % decodeBatchSize == 0
-                            || totalOutputTokens == options.maxTokens
+                        acc.tokenIDs.count % decodeBatchSize == 0
+                            || acc.outputTokenCount == options.maxTokens
                     else { continue }
 
                     /// Batch detokenize of accumulated tokens for prefix safety.
                     let newText: String
                     do {
-                        newText = try await handle.detokenize(tokens: accumulatedTokens)
+                        newText = try await handle.detokenize(tokens: acc.tokenIDs)
                     } catch {
                         logger.warning(
-                            "Batch detokenization failed (size=\(accumulatedTokens.count)), falling back"
+                            "Batch detokenization failed (size=\(acc.tokenIDs.count)), falling back"
                         )
                         continue
                     }
 
                     /// Extract delta (new text since last chunk). UTF-8 byte safe.
                     let deltaText: String =
-                        if newText.hasPrefix(prevDecodedText) {
-                            String(newText.dropFirst(prevDecodedText.count))
-                        } else {
-                            // Detokenization reformatted; send full new text as fallback.
-                            newText
-                        }
+                        newText.hasPrefix(prevDecodedText)
+                        ? String(newText.dropFirst(prevDecodedText.count))
+                        // Detokenization reformatted; send full new text as fallback.
+                        : newText
 
-                    /// Emit SSE chunk if there's new text (via the protocol
-                    /// filter. See `emitSettled`; the content channel only
-                    /// settles at stream end, thinking streams now).
-                    if !deltaText.isEmpty {
-                        let settled = await emitSettled(deltaText)
-                        if !settled {
-                            return
-                        }
+                    if !deltaText.isEmpty, !(await emitSettled(deltaText)) {
+                        return
                     }
                     prevDecodedText = newText
 
-                /// .text. MLX path: text chunks already decoded, stream directly.
                 case .text(let text):
                     try Task.checkCancellation()
-                    totalOutputTokens += 1
-
-                    if ttfbTime == nil {
-                        ttfbTime = ContinuousClock.now
+                    if ttfbTime == nil { ttfbTime = ContinuousClock.now }
+                    if !text.isEmpty, !(await emitSettled(text)) {
+                        return
                     }
-
-                    if !text.isEmpty {
-                        let settled2 = await emitSettled(text)
-                        if !settled2 {
-                            return
-                        }
-                    }
-
                     prevDecodedText.append(text)
 
-                /// .done. Flush remaining tokens, detect tool calls, send stop chunk.
-                case .done(
-                    let reason, let doneTokenCount, let donePromptTC, _, _, let reasoningTokenCount,
-                    let doneCachedTC, _, _, _):
-                    // Authoritative token count from the engine (both MLX and CoreAI
-                    // paths emit it from tokenization truth). Streaming accumulated
-                    // per-event estimates. A `.text` chunk is a detokenized batch, a
-                    // `.reasoning` case a text segment, so overwrite, same pattern as
-                    // the non-streaming path (L670-673) and DirectInferenceClient.
-                    if let doneTokenCount {
-                        totalOutputTokens = doneTokenCount
-                    }
-                    if let donePromptTC {
-                        observedPromptTokens = donePromptTC
-                    }
-                    observedCachedPromptTokens = doneCachedTC
-                    finalReasoningTokens = reasoningTokenCount
-                    /// Final flush: detokenize any remaining tokens not yet emitted.
-                    if !accumulatedTokens.isEmpty, accumulatedTokens.count % decodeBatchSize != 0 {
+                case .done:
+                    // Final flush: detokenize any remaining tokens not yet emitted.
+                    if !acc.tokenIDs.isEmpty, acc.tokenIDs.count % decodeBatchSize != 0 {
                         do {
-                            let finalText = try await handle.detokenize(tokens: accumulatedTokens)
+                            let finalText = try await handle.detokenize(tokens: acc.tokenIDs)
                             if finalText.hasPrefix(prevDecodedText) {
                                 let remainder = String(finalText.dropFirst(prevDecodedText.count))
                                 if !remainder.isEmpty {
-                                    let settled3 = await emitSettled(remainder)
-                                    if !settled3 {
+                                    if !(await emitSettled(remainder)) {
                                         return
                                     }
                                     prevDecodedText = finalText
@@ -1724,43 +1557,14 @@ private func streamWithToolCalling(
                         }
                     }
 
-                    /// Detect tool calls at stream end (BEFORE releasing the
-                    /// content channel. The non-stream wire empties `content`
-                    /// when toolCalls are present: the structured channel is
-                    /// authoritative, no duplication).
+                    // Per-pass tool-call intent frames (BEFORE the content channel settles;
+                    // the non-stream wire empties `content` when calls are present).
                     let streamToolCalls: [ToolCall]? =
                         if let tools = request.tools, !tools.isEmpty {
                             parseToolCalls(from: prevDecodedText)
                         } else {
                             nil
                         }
-
-                    /// [FIX P0. T2 stream tool-loop]. DEFERRED to true stream-end.
-                    /// Why: the engine (upstream `ChatSession` tool loop) emits
-                    /// `.done` at every pass boundary, but the real SSE settle
-                    /// (content + tool-calls + final stop chunk + usage) belongs
-                    /// at the TRUE end-of-stream, after all passes have run.
-                    /// Calling `textFilter.finish()` at pass-1's `.done` set
-                    /// the one-shot latch (`StreamOutputFilter.finish` line 111
-                    /// `guard !finished`) and permanently silenced `feed()`,
-                    /// so pass-2's natural-language continuation (the actual
-                    /// model answer, exactly what the non-stream KEYNS wire
-                    /// returns) was silently dropped. Zero content deltas and
-                    /// `[DONE]` after the `tool_calls` intent frame.
-                    ///
-                    /// The settle and emission now happen once, after the
-                    /// for-loop terminates, in the new local closure
-                    /// `settleEndOfStream`. Exactly mirroring the non-stream
-                    /// wire (ChatHandler:911-931), which parses tool calls from
-                    /// the *full* accumulated content and suppresses `content`
-                    /// when `toolCalls` is non-nil.
-                    ///
-                    /// We DO keep the token-count / prompt-token /
-                    /// reasoning-token / cached-prompt-token observables here
-                    /// They are per-pass truth and must be accumulated per
-                    /// `.done`, not at stream end.
-
-                    lastFinishReason = stopReasonToString(reason) ?? "stop"
                     if let toolCalls = streamToolCalls {
                         for tc in toolCalls {
                             if singleCallOnly, !deliveredToolCalls.isEmpty { break }
@@ -1788,14 +1592,11 @@ private func streamWithToolCalling(
                         }
                     }
 
-                /// .toolCall. Upstream TextToolTokenLoopHandler detected a tool call.
-                /// Emit as SSE delta chunk with tool_calls in the delta.
                 case .toolCall(let tc):
                     if singleCallOnly, !deliveredToolCalls.isEmpty {
-                        // Forbidden by the client's own `parallel_tool_calls:false`. This
-                        // `break` leaves the switch case only. The turn keeps running,
-                        // the extra call is simply never shown (vllm filters at the emit
-                        // site the same way, `tool_calls_utils.py:38-42`).
+                        // Forbidden by the client's own `parallel_tool_calls:false`: never
+                        // shown, turn keeps running (vllm filters at the emit site the same
+                        // way, `tool_calls_utils.py:38-42`).
                         break
                     }
                     deliveredToolCalls.append(tc)
@@ -1809,72 +1610,53 @@ private func streamWithToolCalling(
                                     role: "assistant",
                                     toolCalls: [tc],
                                 ),
-                                finishReason: nil,  // see the pass-boundary emit above
+                                // Mid-stream delta: `finish_reason` is null. OpenAI puts a
+                                // non-null reason on the LAST chunk only; the terminal chunk
+                                // below resolves the word.
+                                finishReason: nil,
                             )
                         ],
                     )
                     _ = yieldSSE(tcChunk, to: continuation)
 
-                /// .toolResult. Tool finished. The loop hands the result text to the model
-                /// internally and the spec carries no `function_call_output` for a server-side
-                /// loop, so this event is the only place the client can learn a call ran.
-                case .toolResult(let meta):
-                    streamToolResults.append(meta)
+                case .toolResult:
+                    // The reducer keeps the verdict for the terminal chunk
+                    // (`acc.toolResults`). The spec carries no `function_call_output` for a
+                    // server-side loop, so this record is how the client learns a call ran.
                     break
 
-                /// .error. Send a raw diagnostic marker and terminate.
-                /// NOT assistant content: the SSE consumer appends every content
-                /// delta to the transcript, so yielding `[error: ...]` as content
-                /// (prior behavior) poisoned the conversation with a fake
-                /// assistant turn when the engine recovered
-                /// (grammar-build transient failed, tools still executed, and
-                /// the error text landed inside the model's final answer).
-                /// Mirrors the adjacent `incompleteOutput` diagnostic marker
-                /// (L1268) and the non-stream self-correction path (L777),
-                /// both of which treat .error as log+marker, not content.
-                case .error(let errorMsg):
+                case .engineError(let errorMsg):
+                    // Raw diagnostic marker, never assistant content: the SSE consumer
+                    // appends every content delta to the transcript, and a yielded
+                    // `[error: ...]` once poisoned a recovered conversation with a fake
+                    // assistant turn.
                     logger.warning("SSE stream: engine error event — \(errorMsg)")
                     yieldSSERaw("[diagnostic: engine_error \(errorMsg)]", to: continuation)
 
-                /// .reasoning. ReasoningEventEmitter routed reasoning segment.
-                /// Emit as SSE delta chunk with reasoning_content.
                 case .reasoning(let reasoningText):
                     try Task.checkCancellation()
-                    totalOutputTokens += 1
                     if ttfbTime == nil {
                         ttfbTime = ContinuousClock.now
                     }
-                    let rChoice = ChunkChoice(
-                        delta: ChatDelta(reasoningContent: reasoningText),
-                        finishReason: nil,
-                    )
                     let rChunk = ChatCompletionChunk(
                         id: requestId,
                         created: created,
                         model: modelId,
-                        choices: [rChoice],
+                        choices: [
+                            ChunkChoice(
+                                delta: ChatDelta(reasoningContent: reasoningText),
+                                finishReason: nil,
+                            )
+                        ],
                     )
                     _ = yieldSSE(rChunk, to: continuation)
                     accumulatedEmittedReasoning += reasoningText
 
-                /// .guidedGenDiagnostic / .incompleteOutput. Diagnostic events.
-                /// Log instead of silently discarding; emit SSE diagnostic marker for client visibility.
-                case .guidedGenDiagnostic(
-                    grammarTerminated: _,
-                    incompleteOutput: true
-                ):
-                    // GAP-4: log + emit SSE diagnostic marker
-                    logger.warning("SSE stream: guided gen incomplete — budget exhausted")
+                case .diagnostic:
+                    // Budget truncation: log + SSE marker for client visibility.
+                    logger.warning("SSE stream: generation truncated by budget")
                     yieldSSERaw("[diagnostic: budget_truncated]", to: continuation)
-                case .guidedGenDiagnostic:
-                    break
-                case .prefillProgress:
-                    break
-                case .incompleteOutput:
-                    // Dead code: never emitted by Engine
-                    break
-                case .channel:
-                    // Compute channel identification, no SSE equivalent
+                case .prefillProgress, .channel, .none:
                     break
                 }
             }
@@ -1892,6 +1674,9 @@ private func streamWithToolCalling(
             continuation.finish()
             return
         }
+
+        /// The last pass's stop word, taken from the reducer once, not per `.done`.
+        let lastFinishReason = stopReasonToString(acc.lastStopReason) ?? "stop"
 
         /// [FIX P0. T2 stream tool-loop]. ONE-SHOT end-of-stream settle.
         /// Runs exactly once, after the ENTIRE tokenStream has been consumed
@@ -2006,8 +1791,8 @@ private func streamWithToolCalling(
         /// prefilled suffix to the other two, so one warm streaming turn said ~730 tokens on the
         /// wire and ~20 to `/metrics` and to session memory.
         let observedInputTokens = PromptTokenAccounting.renderedPromptTokens(
-            observedPrefilled: observedPromptTokens,
-            cachedPromptTokens: observedCachedPromptTokens,
+            observedPrefilled: acc.observedPromptTokens,
+            cachedPromptTokens: acc.observedCachedPromptTokens,
             fallback: promptTokenCount,
         )
 
@@ -2075,7 +1860,7 @@ private func streamWithToolCalling(
                 )
             ],
             ocoreai: OcoreaiTurn.assemble(
-                toolResults: streamToolResults, toolChoiceUnsatisfied: streamToolChoiceVerdict),
+                toolResults: acc.toolResults, toolChoiceUnsatisfied: streamToolChoiceVerdict),
         )
         _ = yieldSSE(stopChunk, to: continuation)
 
@@ -2118,9 +1903,9 @@ private func streamWithToolCalling(
                 choices: [],
                 usage: Usage(
                     input: observedInputTokens,
-                    output: totalOutputTokens,
-                    cachedPromptTokens: observedCachedPromptTokens,
-                    reasoningTokens: finalReasoningTokens
+                    output: acc.outputTokenCount,
+                    cachedPromptTokens: acc.observedCachedPromptTokens,
+                    reasoningTokens: acc.observedReasoningTokens
                 ),
                 metrics: turnTiming,
             )
@@ -2136,7 +1921,7 @@ private func streamWithToolCalling(
         await metrics.observeInferenceDuration(
             ms: inferenceDurationMs,
             inputTokens: observedInputTokens,
-            outputTokens: totalOutputTokens,
+            outputTokens: acc.outputTokenCount,
             ttfbMs: String(format: "%.1f", ttfbMsVal),
             modelId: modelId,
         )
@@ -2147,7 +1932,7 @@ private func streamWithToolCalling(
             messages: messages,
             assistantContent: prevDecodedText,
             modelId: modelId,
-            outputTokens: totalOutputTokens,
+            outputTokens: acc.outputTokenCount,
             compressor: sessionCompressor,
             semanticSearch: semanticSearch,
             enginePool: enginePool,
@@ -2200,7 +1985,7 @@ private func streamWithToolCalling(
             _ = await ThinkingTelemetry.signal(
                 sessionId: sessionKey,
                 complexity: complexity,
-                outputTokens: totalOutputTokens,
+                outputTokens: acc.outputTokenCount,
                 maxTokens: options.maxTokens ?? 4096,
                 iterationCount: 1,
                 toolCallCount: 0,

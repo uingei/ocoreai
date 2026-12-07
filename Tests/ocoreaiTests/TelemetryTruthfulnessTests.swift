@@ -44,8 +44,10 @@ struct TelemetryTruthfulnessTests {
         let src = try readSource("Sources/ocoreai/Client/DirectInferenceClient.swift")
         // A literal zero in a turn-scoped signal is the defect: this stream does run tools.
         #expect(occurrences(of: "toolCallCount: 0", in: src) == 0, "a defaulted count is a lie")
-        #expect(occurrences(of: "toolCallCount: toolCallCount", in: src) == 1)
-        #expect(occurrences(of: "toolCallCount += 1", in: src) == 1)
+        // 12-07: counting moved into `TurnAccumulator` (gated by TurnAccumulatorTests at exact
+        // values); the signal must read the collected calls, never a re-derived local.
+        #expect(occurrences(of: "toolCallCount: acc.toolCalls.count", in: src) == 1)
+        #expect(occurrences(of: "acc.consume(event.kind)", in: src) >= 2)
         // Premises: the counter sits where tool calls are seen, and this file really does
         // forward them (if that ever stops being true, the pin above is meaningless).
         #expect(occurrences(of: "case .toolCall(let tc):", in: src) >= 2)

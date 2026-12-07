@@ -239,7 +239,7 @@ struct ToolDeclarationSurfaceTests {
     func nonStreamPrefersStructuredCalls() throws {
         let src = try repoFile("Sources/ocoreai/Handlers/ChatHandler.swift")
         #expect(
-            src.contains("if let detected = detectedToolCalls, !detected.isEmpty {"),
+            src.contains("if !acc.toolCalls.isEmpty {"),
             "non-stream must take the engine's calls: upstream strips the dialect off finalContent")
     }
 }

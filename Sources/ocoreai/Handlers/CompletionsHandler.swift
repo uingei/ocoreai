@@ -338,38 +338,26 @@ private func generateTextCompletion(
         cancellation: cancellation,
     )
 
-    var acc = ""
-    var tokens = 0
-    var finish = "stop"
+    var acc = TurnAccumulator()
     for try await event in stream {
-        switch event.kind {
-        case .token:
-            tokens += 1
+        switch acc.consume(event.kind) {
         case .text(let t):
-            acc += t
-            tokens += 1
             await onText(t)
-        case .done(let reason, let tokenCount, _, _, _, _, _, _, _, _):
-            if let tokenCount {
-                tokens = tokenCount
-            }
-            finish = stopReasonToString(reason) ?? "stop"
         case .reasoning:
-            // The thought is not the answer, and this wire has no field to put it in: merging it
-            // into `acc` published the reasoning channel as `choices[].text`, which is what a
-            // client prints and what a harness scores. Chat gives it `reasoning_content`
-            // (ChatHandler.swift:1072), Anthropic a `thinking` block (AnthropicMessagesHandler.swift:1031);
-            // the streaming lane of this route already drops it the same way.
+            // The thought is not the answer, and this wire has no field for it: merging it
+            // published the reasoning channel as `choices[].text`, what a client prints and
+            // a harness scores. Other faces give it its own channel; here it is dropped.
             break
-        case .error(let msg):
+        case .engineError(let msg):
             // Capacity gets its own status (see ChatHandler): 429 + Retry-After, never a 500.
             throw EngineBusySignal.isBusy(msg)
                 ? AppError.engineBusy : AppError.generationError(msg)
-        default:
+        case .tokenID, .done, .toolCall, .toolResult, .prefillProgress, .diagnostic, .channel,
+            .none:
             break
         }
     }
-    return (acc, tokens, finish)
+    return (acc.text, acc.outputTokenCount, stopReasonToString(acc.lastStopReason) ?? "stop")
 }
 
 // MARK: - Non-streaming

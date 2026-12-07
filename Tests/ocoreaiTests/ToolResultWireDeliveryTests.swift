@@ -156,10 +156,13 @@ struct ToolResultWireDeliveryTests {
             // four calls, and zero sites constructing the extension by hand.
             sites += text.components(separatedBy: "OcoreaiTurn.assemble(").count - 1
             bypassed += text.components(separatedBy: "OcoreaiTurn(toolResults:").count - 1
-            bindings += text.components(separatedBy: "case .toolResult(let meta)").count - 1
+            // 12-07: binding moved into `TurnAccumulator` (one reducer, TurnAccumulatorTests
+            // pins the value). The per-mode claim that survives relocation is publication:
+            // each of the four sites publishes the reducer's record, not a local copy.
+            bindings += text.components(separatedBy: "toolResults: acc.toolResults").count - 1
         }
         #expect(sites == 4, "OpenAI stream + non-stream, Anthropic stream + non-stream")
         #expect(bypassed == 0, "every site goes through the one rule; a hand-rolled site drifts")
-        #expect(bindings == 4, "each of the four modes must bind the event it publishes")
+        #expect(bindings == 4, "each of the four modes must publish the record it collected")
     }
 }
