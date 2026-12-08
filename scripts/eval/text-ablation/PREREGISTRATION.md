@@ -25,7 +25,7 @@ Prior art consumed, not repeated: the four-arm k=3 table in `scripts/eval/README
 (gemma era, 39 tasks) measured **bytes and seat** — injection cost ~13 pp (p=0.0003), size beyond 2.4 KB
 not separable, presence free (p=0.51) — and stated outright "nothing about the corpus's *content* is
 measured here". This round measures content arms on the current baseline checkpoint. All prior numbers are
-a different checkpoint and a different task set, so no arm here re-uses them as a control.
+a different checkpoint and a different task set, so no arm here reuses them as a control.
 
 ## Conditions (each leg states its own `docs` digest; `docs` is a SURFACE field in `_conditions.py`)
 

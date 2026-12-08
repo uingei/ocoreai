@@ -25,12 +25,18 @@
 # `aci` is a quoted title, not our prose: the SWE-agent row quotes that tree's own thesis name
 # "the ACI thesis" (its README's "Agent-Computer Interfaces Enable Automated Software Engineering"),
 # at docs/agent/comparator-repos.md:533 — rewriting an acronym we are quoting would misquote the quote.
-ignore-words-list = ane,caf,nd,ans,inout,unparseable,uptodate,ontext,allready,optionall,reuseable,alloc,datas,checkin,numer,re-declaring,temprature,probabilit,cach,truncat,summar,integrat,aci,elease
+# `worl` is the third test payload: AudioIOTranscriptTests feeds a partial transcript cut mid-word
+# ("hello worl") because that is the shape under test — a session ending before isFinal keeps its
+# truncated partial verbatim; spelled right, the payload no longer proves anything.
+ignore-words-list = ane,caf,nd,ans,inout,unparseable,uptodate,ontext,allready,optionall,reuseable,alloc,datas,checkin,numer,re-declaring,temprature,probabilit,cach,truncat,summar,integrat,aci,elease,worl
 # Vendored and generated surfaces are not ours to reword: CXGrammar + dlpack are upstream C,
 # THIRD-PARTY-LICENSES is collected verbatim, and .build is a resolved dependency cache. The diary
 # is skipped for a different reason: it quotes the misspellings it recorded, as evidence, and
 # rewording history to satisfy a spell gate would falsify the record. This file is skipped too
 # (as codex does) for the same reason — a rule that explains itself by quoting a typo must not
-# be tripped by its own explanation.
-skip = .git*,.build*,.build-clt*,Sources/lib/*,*dlpack*,THIRD-PARTY-LICENSES/*,.codespellrc,CHANGELOG.md,IDEA.md,*.json,*.jsonl,*.lock,*.png,*.icns,*.metallib,*.svg,Package.resolved
+# be tripped by its own explanation. The judge-score ledgers are the diary's class one directory
+# over: their cells carry the judge prompts verbatim, truncated at field bounds (ROUND-2026-12-08's
+# "…replace every occurrence of FOO wit" is a recorded prompt cut mid-word, not a slip) — editing
+# an evidence row to satisfy the gate would falsify it, same as rewording the diary.
+skip = .git*,.build*,.build-clt*,Sources/lib/*,*dlpack*,THIRD-PARTY-LICENSES/*,.codespellrc,CHANGELOG.md,IDEA.md,*.json,*.jsonl,*.lock,*.png,*.icns,*.metallib,*.svg,Package.resolved,scripts/eval/text-ablation/ROUND-*.tsv
 check-hidden = true
