@@ -308,6 +308,15 @@ private func captureGate(
         channel: channel.rawValue, dataType: dataType, toggleKey: toggleKey,
         toggleEnabled: toggleEnabled
     ) {
+        if channel == .screen {
+            // A refused screen leg moves the verdict (04de56b7): a status still reading
+            // `unknown` afterwards quotes a state the refusal just disproved — probe 04
+            // §3b convicted the toggle exception to that rule on 12-08.
+            await MainActor.run {
+                ScreenDeliveryRecord.failed(
+                    reason: "\(channel.rawValue) is turned off", latencyMs: nil)
+            }
+        }
         return try captureWireResponse(refusal)
     }
     guard !alreadyRunning else { return nil }

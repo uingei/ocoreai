@@ -655,9 +655,10 @@ dir); the residual stands as the checkpoint's fact, and any accommodation chosen
   `EnginePoolLoadingGateTests`), and the GUI renders a wait with a route instead of "Generation failed"
   (11-03(12), `ChatState.failureFace`, `ChatFailureFaceTests`). Open: a pool-owned load task, so the
   caller that triggered a load gets the same bounded pollable answer as every other caller. Two owner calls
-  beside it. The 503 carries no `Retry-After` though both 429 families do (`AppError.response` sets it for
-  `engineBusy` and a measured rate-limit wait only), and a poll cadence is policy, not a measurement, so
-  none is guessed here; and whether a human caller should be held or refused at all.
+  beside it. The 503's `Retry-After` half landed 12-08 (`8be48e57`): the header carries the body's own measured
+  `seconds_remaining_estimate`, and is absent where no estimate exists — a poll cadence is policy, and the file
+  omits rather than guesses (gate `AppErrorModelLoadingTests.measuredEstimateRidesRetryAfter`, red-sampled).
+  Still open: the pool-owned load task, and whether a human caller should be held or refused at all.
 - **The Models page now shows every wait; an engine-started one has no Stop yet** (UI/, Engine/). The
   render keys on `ModelWaitFace` ∥ the pool's own `state:"loading"` (`ModelWaitFaceHonestyTests`,
   CHANGELOG 11-05), and only the transfer lane may open/close a progress row, so a waiter's 120 s poll-out can no
@@ -981,6 +982,17 @@ dir); the residual stands as the checkpoint's fact, and any accommodation chosen
   decisions at one gate (`captureGate` plus the response builder), each with a shipped shape above and none of them a
   new subsystem. Not claimed: that any caller has done this, no consumer has a name here, which is why this is an
   address and not a diff.
+  **Landed 12-08 — all three closes, each with its gate and red sample**: `Cache-Control: no-store` had already
+  landed (`aa60cfb8`, one encoder home); the off-toggle now gates the wire path at the shared `captureGate`, ahead
+  of the TCC seat and of an already-running stream — intent outranks both (`9edacad8`, gate
+  `CaptureToggleGateTests`, red-sampled: removing the seat reddens the wiring scan arm); and the face reads the
+  connection's own peer per request — `OCoreAIContext.remoteAddress` off the accepted channel, never a forgeable
+  header — refusing a non-loopback caller by name before body decoding (`6c3ce6c9`, gate
+  `CaptureLoopbackGateTests`, nine exact-value predicate arms, red-sampled the same way). The GUI's perception
+  path runs in-process and does not cross the face. Probe 04 convicted the first cut's exception same hour — a
+  toggle-refused screen leg left the verdict `unknown`, which §3b reads as quoting a state the refusal just
+  disproved (04de56b7's rule has no toggle exception) — and the fix landed the same day: the toggle refusal
+  moves the screen verdict like the TCC refusal does. The loopback legs pass the loopback gate unchanged.
 - **No byte cap reaches the two largest docs in the repo now** (scripts/eval/, scripts/probes/),
   the per-guide cap retired 11-16 with the contract script (`git show` has its four-glob set), so `scripts/eval/README.md` and `scripts/probes/README.md` are uncapped and
   dwarf the peer norm for a dev-tooling README (~9–26 KB across the 14 peers that have one; one 385 KB outlier, measured 11-05).
