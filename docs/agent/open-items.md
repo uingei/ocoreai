@@ -394,6 +394,19 @@ dir); the residual stands as the checkpoint's fact, and any accommodation chosen
   quality wearing an HTTP-500 coat. The wedge question, not a task today: on a small checkpoint should the
   exhausted retry answer as a named refusal (or deliver the text turn) instead of a 500? A real harness hitting
   it decides; the run's traces are named in CHANGELOG 12-03.
+  **Landed 12-08 as a named refusal.** The fork the row left to "a real harness hitting it" was
+  decided under the owner's standing autonomy grant by the owner + first consumer: named refusal, not
+  a text turn — with three failed attempts no honest `finish_reason` exists for delivered text, so a
+  text turn would launder the failure into an answer (invariant 2), and the sibling stall terminal-word
+  ruling already names the `error_code` + counters shape. `AppError.toolCallRetryExhausted(attempts:
+  reason:toolName:)` answers 400 with `error_code: tool_call_retry_exhausted`, the counters, and a
+  reason-aware remediation; the abort branch no longer propagates the raw rejection, and the never-thrown
+  `toolCallFailed(String)` placeholder is cut the same turn (three-zeros). Gates:
+  `ToolCallRetryExhaustionTests` 7/7, the throw-site and retirement scans red-sampled; full suite
+  3846/3846. The live exhaustion leg stays pending-on-task-shape: LFM3 escaped the budget inside every
+  synthetic repro (the recovery system works), and the 12-03 board's full conditions are not
+  reproducible outside the board harness — the pre-fix 500 and the rejection mechanism are both
+  measured, the named exit is unit-gated end to end.
 - **A no-tool turn steers and stops, both halves flag-staged** (Engine/). Upstream #608/#798 at the
   `bf5a5d438` pin owns mid-turn input: `steer(_:policy:)` ends a step at the next safe point *inside a
   thought* (upstream-app measured 0.22-0.30 s steer-to-new-text vs 6.9-8.1 s pre-#798), and

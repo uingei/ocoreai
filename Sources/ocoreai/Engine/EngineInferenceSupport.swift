@@ -151,8 +151,9 @@ enum ThinkingBudgetPolicy {
 /// and Qwen3.5-4B both hard-500 multi-step tasks when rejection
 /// propagates immediately).
 enum StdToolCallRecovery {
-    /// Maximum number of generation passes before the rejection is
-    /// propagated to the caller (500 wire behavior). Unchanged legacy.
+    /// Maximum number of generation passes before the refusal names itself on the
+    /// wire (`tool_call_retry_exhausted`, 400 with the counters — not a bare 500).
+    /// The count is unchanged legacy.
     static let maxAttempts = 3
 
     /// Corrective prompt replayed on every retry. Exact value is contract,
@@ -165,7 +166,8 @@ enum StdToolCallRecovery {
     enum Decision {
         /// Re-enter the same ChatSession with a fresh corrective turn.
         case retry
-        /// Attempt budget exhausted. Propagate the original rejection.
+        /// Attempt budget exhausted. The caller-facing exit is the named refusal
+        /// (`AppError.toolCallRetryExhausted`), not the raw rejection.
         case abort
     }
 

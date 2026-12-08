@@ -4771,9 +4771,13 @@ extension EnginePool {
                             )
                             if StdToolCallRecovery.decide(attempt: stdRejectedAttempt) == .abort {
                                 logger.error(
-                                    "Standard ChatSession path: rejected-tool-call retry exhausted after \(maxStdRejectedAttempts) attempts — propagating"
+                                    "Standard ChatSession path: rejected-tool-call retry exhausted after \(maxStdRejectedAttempts) attempts — refusing by name (\(rejection.rejection.reason.rawValue))"
                                 )
-                                throw rejection
+                                throw AppError.toolCallRetryExhausted(
+                                    attempts: stdRejectedAttempt,
+                                    reason: rejection.rejection.reason.rawValue,
+                                    toolName: rejection.rejection.toolName.map { String($0) }
+                                )
                             }
                             // Reset partial accumulation from the rolled-back pass so
                             // the retry's output is not concatenated onto rejected text.

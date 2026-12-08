@@ -2587,8 +2587,21 @@ enum AppError: Error, CustomStringConvertible, LocalizedError, HTTPResponseError
     /// Internal Error. Tokenization pipeline failed
     case tokenizationFailed(String)
 
-    /// Bad Request. Tool call validation/execution failed
-    case toolCallFailed(String)
+    /// Bad Request. The std lane's bounded tool-call recovery spent its whole attempt
+    /// budget: every generation pass ended in a rejected tool call (payload cut off by
+    /// the output budget, a name the request never declared, malformed shape), and the
+    /// corrective turns in between did not converge. Replaces the never-thrown bare
+    /// String tool-call-failure placeholder — this is that case, named.
+    ///
+    /// Typed with the counters so the caller branches on the mechanism instead of
+    /// reading a bare 500 (mini-swe-agent's named `exit_status` shape; the wall's
+    /// `context_window_exhausted` pair, same house: one named code + the numbers the
+    /// caller can act on). Measured harm this answers: CHANGELOG 12-03, a board task
+    /// exhausted the 3-attempt retry and the caller got `500 api_error` — model
+    /// quality wearing an HTTP-500 coat. The status is 400, not 500, because
+    /// re-sending the identical request fails identically: the budget × surface
+    /// condition is the request's, and the remediation names both exits.
+    case toolCallRetryExhausted(attempts: Int, reason: String, toolName: String?)
 
     /// Gone. Session expired or invalidated
     case sessionExpired(String)
@@ -2697,7 +2710,11 @@ enum AppError: Error, CustomStringConvertible, LocalizedError, HTTPResponseError
             "Decision refused: \(why)"
         case .inferenceFailed(let msg): "Inference failed: \(msg)"
         case .tokenizationFailed(let msg): "Tokenization failed: \(msg)"
-        case .toolCallFailed(let msg): "Tool call failed: \(msg)"
+        case .toolCallRetryExhausted(let attempts, let reason, let toolName):
+            "Tool-call recovery exhausted after \(attempts) attempts (reason: \(reason)"
+                + (toolName.map { ", tool: \($0)" } ?? "")
+                + ") — raise the output budget the tool-call payload must fit under, "
+                + "declare the tool the model reached for, or send a turn that needs no tool call"
         case .sessionExpired(let id): "Session - \(id) expired"
         case .sessionLimitExceeded: "Session limit exceeded"
         case .logitsUnsupported: "Logprobs not supported by this engine"
@@ -2734,8 +2751,8 @@ enum AppError: Error, CustomStringConvertible, LocalizedError, HTTPResponseError
     /// even when the error is a client error (4xx).
     var status: HTTPResponse.Status {
         switch self {
-        case .invalidRequest, .invalidParameter, .toolCallFailed, .contextWindowExhausted,
-            .contentPolicyViolation, .promptInjectionDetected:
+        case .invalidRequest, .invalidParameter, .toolCallRetryExhausted,
+            .contextWindowExhausted, .contentPolicyViolation, .promptInjectionDetected:
             .badRequest
         case .modelNotFound, .coldStoreNotFound, .routeNotFound:
             .notFound
@@ -2866,6 +2883,29 @@ enum AppError: Error, CustomStringConvertible, LocalizedError, HTTPResponseError
             detail["error_code"] = "memory_exhausted"
             detail["used_gb"] = used
             detail["budget_gb"] = budget
+        }
+        // The retry-exhaustion counters are the branchable fact (which mechanism, how
+        // many attempts); the remediation is reason-aware — raising the budget does not
+        // help an undeclared tool, and declaring one does not help a cut-off payload.
+        if case .toolCallRetryExhausted(let attempts, let reason, let toolName) = self {
+            detail["error_code"] = "tool_call_retry_exhausted"
+            detail["attempts"] = attempts
+            detail["reason"] = reason
+            if let toolName {
+                detail["tool"] = toolName
+            }
+            detail["remediation"] =
+                switch reason {
+                case "incomplete_output":
+                    "The tool-call payload was cut off by the output budget — "
+                        + "raise max_tokens, or send a turn that needs no tool call."
+                case "undeclared_tool":
+                    "The model called a tool this request never declared — "
+                        + "declare it in tools[], or the turn must call a declared name."
+                default:
+                    "Re-issue a well-formed call to a declared tool, raise the output budget, "
+                        + "or send a turn that needs no tool call."
+                }
         }
         // Hearing refusals carry the measured reason + the fix (System Settings pane, retry
         // guidance), because "transcription unavailable" without the axis is unactionable.
