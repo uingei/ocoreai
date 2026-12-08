@@ -119,6 +119,15 @@ EOF
   XFAIL open §2 unmeasured on this host: no live engine, so the artefact was never read by a model (run outside the agent sandbox to judge it)
 EOF
 
+  # 7. regression — the probe's own pre-turn leakscan (added 12-09 after the fixture-PASS
+  # conviction) found VALUE in the agent-visible scratch: no turn ran, so no verdict is trustworthy.
+  cat > "$TMP/regression-leak.log" <<'EOF'
+  PASS  leakscan catches a planted VALUE-bearing fixture in the scratch (the 12-09 shape)
+  PASS  leakscan passes the scratch with the plant removed (no false red)
+  PASS  premise: the note is stored and the server's own search returns the secret token
+  FAIL  instrument leak: LEAKSCAN FAIL 1 file(s) under /tmp/ocoreai-skilltask-ABC123 carry the nonce: /tmp/ocoreai-skilltask-ABC123/right.txt — the answer was reachable on disk while the agent turn would run
+EOF
+
   # name|rc|expected tier
   cases=(
     "measured|0|measured"
@@ -127,6 +136,7 @@ EOF
     "regression-unparseable|1|regression"
     "regression-pin|1|regression"
     "known-open|0|known-open"
+    "regression-leak|1|regression"
   )
   fails=0
   for c in "${cases[@]}"; do

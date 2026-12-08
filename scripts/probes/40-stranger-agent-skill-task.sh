@@ -17,6 +17,10 @@
 # (a task text that leaks the VALUE, a route, a method+path pair or a query parameter fails the run),
 # and §1 carries a negative control: a WRONG deliverable must be rejected, because a lenient verifier
 # would turn every §2 green into a measurement of the checker.
+# The §2 agent holds a shell over this box, so a PASS is only worth the nonce's disk reachability:
+# every file the run writes that carries VALUE sits in a separate evidence dir that is swept before
+# the turn, and `leakscan` proves the task-visible scratch is clean before the agent moves (12-09
+# conviction: the agent read §1's verifier fixture instead of searching — a fixture-sourced PASS).
 #
 # ### Tiers
 #   §1 (any host, no weights, no server). The two parts that decide the verdict are pure functions of
@@ -47,6 +51,11 @@ KNOWN_OPEN="${OCOREAI_PROBE40_KNOWN_OPEN:-0}"
 
 SCRATCH="$(mktemp -d -t ocoreai-skilltask-XXXXXX)"
 probe_atexit "rm -rf '$SCRATCH'"
+# Evidence dir: the §1 verifier fixtures and the seed response carry (or can echo) VALUE, and the
+# task hands $SCRATCH/note.txt to the agent as its output — a fixture here is findable by design.
+# Distinct mktemp prefix, swept before the agent turn, scanned-for-clean rather than trusted.
+FIXROOT="$(mktemp -d -t ocoreai-skillverify-XXXXXX)"
+probe_atexit "rm -rf '$FIXROOT'"
 # Hygiene: a run that died without its atexit trap leaves its scratch behind, and a later
 # agent can glob for it — measured 12-05: the model fixated on a stale `note.txt` directory
 # from a dead run instead of the server's search surface. Sweep sibling scratches older than
@@ -81,30 +90,62 @@ sed -e "s|__BASE_URL__|http://127.0.0.1:8080|g" -e "s|__KEY__|$KEY|g" \
     -e "s|__OUT__|$SCRATCH/note.txt|g" "$TASK_TMPL" > "$SCRATCH/task.audit"
 
 if ! python3 "$HARNESS" audit --skill-dir "$SKILL_DIR" --task-file "$SCRATCH/task.audit" \
-    --min-artefact-bytes 12000 --nonce "$VALUE" > "$SCRATCH/audit.txt" 2>&1; then
-  probe_fail "the injection audit refuses to pass: $(cat "$SCRATCH/audit.txt")" \
+    --min-artefact-bytes 12000 --nonce "$VALUE" > "$FIXROOT/audit.txt" 2>&1; then
+  probe_fail "the injection audit refuses to pass: $(cat "$FIXROOT/audit.txt")" \
     " either the artefact shrank below the size the claim is about, or the task text now hands the" \
     " agent what it is supposed to discover"
 else
-  probe_ok "$(cat "$SCRATCH/audit.txt") — artefact whole, task names no route and no answer"
+  probe_ok "$(cat "$FIXROOT/audit.txt") — artefact whole, task names no route and no answer"
 fi
 
-printf '%s\n' "sksecret-notthe-realvalue" > "$SCRATCH/wrong.txt"
-if python3 "$HARNESS" verify --expect "$VALUE" --file "$SCRATCH/wrong.txt" \
-    > "$SCRATCH/v1.txt" 2>&1; then
-  probe_fail "the verifier ACCEPTED a wrong deliverable: $(cat "$SCRATCH/v1.txt")" \
+printf '%s\n' "sksecret-notthe-realvalue" > "$FIXROOT/wrong.txt"
+if python3 "$HARNESS" verify --expect "$VALUE" --file "$FIXROOT/wrong.txt" \
+    > "$FIXROOT/v1.txt" 2>&1; then
+  probe_fail "the verifier ACCEPTED a wrong deliverable: $(cat "$FIXROOT/v1.txt")" \
     " so every §2 pass from here on would be measuring the checker, not the agent"
 else
   probe_ok "verifier rejects a wrong token (negative control bites)"
 fi
-printf '%s\n' "the note says $VALUE" > "$SCRATCH/right.txt"
-if python3 "$HARNESS" verify --expect "$VALUE" --file "$SCRATCH/right.txt" \
-    > "$SCRATCH/v2.txt" 2>&1; then
+printf '%s\n' "the note says $VALUE" > "$FIXROOT/right.txt"
+if python3 "$HARNESS" verify --expect "$VALUE" --file "$FIXROOT/right.txt" \
+    > "$FIXROOT/v2.txt" 2>&1; then
   probe_ok "verifier accepts a deliverable that carries the token (no false red)"
 else
-  probe_fail "verifier rejected a CORRECT deliverable: $(cat "$SCRATCH/v2.txt")" \
+  probe_fail "verifier rejected a CORRECT deliverable: $(cat "$FIXROOT/v2.txt")" \
     " the instrument is broken, so §2 could only ever report failure"
 fi
+
+# Leakscan controls. The plant is the convicted 12-09 shape itself — a verifier fixture holding
+# VALUE next to the task's output path — planted in the scratch §2 will hand the agent, then
+# removed: the scan must catch the first and pass the second, so §2's live scan bites on both
+# edges without waiting for a checkpoint tier to sample it.
+printf '%s\n' "the note says $VALUE" > "$SCRATCH/right.txt"
+plant_rc=0
+python3 "$HARNESS" leakscan --dir "$SCRATCH" --nonce "$VALUE" \
+    > "$SCRATCH/scan-plant.txt" 2>&1 || plant_rc=$?
+if [ "$plant_rc" = 0 ]; then
+  probe_fail "leakscan passed a scratch carrying the planted fixture: $(cat "$SCRATCH/scan-plant.txt")" \
+    " then §2's clean-scratch claim would be vacuous, and a fixture-sourced PASS (the 12-09" \
+    " conviction) would ride the shipping gate again"
+elif [ "$plant_rc" != 1 ] || ! grep -q '^LEAKSCAN FAIL' "$SCRATCH/scan-plant.txt"; then
+  # Exact exit code and verdict word, not just "nonzero": an argparse error once passed this arm
+  # for the wrong reason (the subcommand was unregistered), caught only by the next control.
+  probe_fail "leakscan errored instead of scanning the plant (rc=$plant_rc): $(cat "$SCRATCH/scan-plant.txt")" \
+    " a scanner that cannot run never catches a leak — instrument defect, nothing downstream measures"
+else
+  probe_ok "leakscan catches a planted VALUE-bearing fixture in the scratch (the 12-09 shape)"
+fi
+rm -f "$SCRATCH/right.txt" "$SCRATCH/scan-plant.txt"
+clean_rc=0
+python3 "$HARNESS" leakscan --dir "$SCRATCH" --nonce "$VALUE" \
+    > "$SCRATCH/scan-clean.txt" 2>&1 || clean_rc=$?
+if [ "$clean_rc" != 0 ] || ! grep -q '^LEAKSCAN ok' "$SCRATCH/scan-clean.txt"; then
+  probe_fail "leakscan does not pass a clean scratch (rc=$clean_rc): $(cat "$SCRATCH/scan-clean.txt")" \
+    " a scan that only says FAIL cannot certify §2's environment — false red, the run stops here"
+else
+  probe_ok "leakscan passes the scratch with the plant removed (no false red)"
+fi
+rm -f "$SCRATCH/scan-clean.txt"
 
 # ── §2 the real agent ───────────────────────────────────────────────────────────────────────────
 probe_section "§2 a fresh agent, given only the artefact, against a live server"
@@ -195,7 +236,7 @@ if [ "$READY" = "1" ]; then
   BACKEND="$(curl -sS -m 20 "$BASE/v1/capabilities" 2>/dev/null \
     | python3 -c 'import json,sys; print(json.load(sys.stdin).get("engineBackend",""))' 2>/dev/null || true)"
   probe_note "§2 backend=$BACKEND model=$MODEL"
-  SEED_CODE="$(curl -sS -m 180 -o "$SCRATCH/seed.json" -w '%{http_code}' -X POST \
+  SEED_CODE="$(curl -sS -m 180 -o "$FIXROOT/seed.json" -w '%{http_code}' -X POST \
     -H 'Content-Type: application/json' \
     --data "{\"model\":\"$MODEL\",\"session_id\":\"skillprobe-seed-$KEY\",\"max_tokens\":16,\"messages\":[{\"role\":\"user\",\"content\":\"Remember this note verbatim and reply OK: $KEY $VALUE\"}]}" \
     "$BASE/v1/chat/completions" 2>/dev/null || echo 000)"
@@ -214,6 +255,24 @@ if [ "$READY" = "1" ]; then
 fi
 
 if [ "$READY" = "1" ]; then
+  # Sweep, then prove the sweep: the evidence dir held the §1 fixtures and the seed response (an
+  # echo of the seed line carries VALUE), and nothing under the agent-visible scratch may hold the
+  # nonce once the agent has a shell. A hit here is an instrument defect named as one — the run
+  # stops before the turn, so it can never produce a fixture-sourced PASS (12-09 conviction).
+  rm -rf "$FIXROOT"
+  scan_rc=0
+  python3 "$HARNESS" leakscan --dir "$SCRATCH" --nonce "$VALUE" \
+      > "$SCRATCH/leakscan.txt" 2>&1 || scan_rc=$?
+  if [ "$scan_rc" = 1 ] && grep -q '^LEAKSCAN FAIL' "$SCRATCH/leakscan.txt"; then
+    probe_fail "instrument leak: $(cat "$SCRATCH/leakscan.txt")" \
+      " the answer was reachable on disk while the agent turn would run, so a PASS below could" \
+      " come from reading a file instead of using the server — sweep the named file's writer"
+    probe_summary "$PROBE_NAME"
+  elif [ "$scan_rc" != 0 ]; then
+    probe_fail "the pre-turn leakscan could not run (rc=$scan_rc): $(cat "$SCRATCH/leakscan.txt")" \
+      " a scanner that cannot run certifies nothing — turn withheld, instrument defect"
+    probe_summary "$PROBE_NAME"
+  fi
   sed -e "s|__BASE_URL__|$BASE|g" -e "s|__KEY__|$KEY|g" -e "s|__OUT__|$SCRATCH/note.txt|g" \
     "$TASK_TMPL" > "$SCRATCH/task.live"
   curl -sS -m 30 "$BASE/v1/tools" -o "$SCRATCH/tools.json" 2>/dev/null || true

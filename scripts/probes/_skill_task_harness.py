@@ -8,14 +8,16 @@ functions of files, so they are testable on any host (probe 40 §1). The live ti
 exactly the same code against a real model, so the instrument and the measurement cannot drift.
 
 Subcommands
-  prompt  build the agent's request body: system = the published skill, verbatim
-  audit   prove the injection is the artefact and the task text leaks no route
-  verify  exact-value check on the deliverable file (unguessable nonce)
+  prompt    build the agent's request body: system = the published skill, verbatim
+  audit     prove the injection is the artefact and the task text leaks no route
+  verify    exact-value check on the deliverable file (unguessable nonce)
+  leakscan  prove no file under a directory carries the nonce (agent-reachable scratch)
 """
 
 import argparse
 import json
 import os
+import stat
 import sys
 
 # Tokens that would hand the agent the answer. The task may be plain English. It may not name
@@ -122,9 +124,11 @@ def cmd_verify(a):
 
     Containment, not equality: the task asks the agent to copy what the server said, and a model
     that retrieved the right note but wrapped it in its own sentence has still finished the job.
-    The token is generated per run and appears nowhere the agent can read except through the
-    server, so its presence is the proof — the anti-echo case is impossible by construction,
-    because `audit` fails the run if the token ever reaches the task text.
+    The token is generated per run, and `leakscan` proves the agent-reachable scratch carries no
+    file with it before the turn runs (a §1 fixture sitting next to the task's output file made a
+    PASS readable off disk — convicted 12-09), so the remaining disk state is the server's own.
+    The anti-echo case is impossible by construction: `audit` fails the run if the token ever
+    reaches the task text.
     """
     if not os.path.isfile(a.file):
         print("VERIFY FAIL no deliverable at %s — the agent never wrote the answer" % a.file)
@@ -137,6 +141,34 @@ def cmd_verify(a):
     print("VERIFY FAIL deliverable=%r does not contain %r — a guessed or partial answer is not"
           " the task" % (got[:160].strip(), a.expect))
     return 1
+
+
+def cmd_leakscan(a):
+    """Fail if any file under --dir carries the nonce bytes (recursive).
+
+    The §2 agent holds a shell on this box, so a PASS is worth only what the nonce's disk
+    reachability is. Called on the task-visible scratch after the run's own evidence files are
+    swept, so a fixture regression names itself as an instrument defect before the turn runs.
+    """
+    needle = a.nonce.encode()
+    hits = []
+    for root, _dirs, files in os.walk(a.dir):
+        for name in files:
+            path = os.path.join(root, name)
+            try:
+                if not stat.S_ISREG(os.stat(path).st_mode):
+                    continue  # the server's ws may hold locks/fifos; a file the shell cannot cat is not a channel
+                with open(path, "rb") as fh:
+                    if needle in fh.read():
+                        hits.append(path)
+            except OSError:
+                hits.append("%s (unreadable)" % path)  # fail closed: a hit worth missing is a false PASS
+    if hits:
+        print("LEAKSCAN FAIL %d file(s) under %s carry the nonce: %s"
+              % (len(hits), a.dir, ", ".join(hits)))
+        return 1
+    print("LEAKSCAN ok no file under %s carries the nonce" % a.dir)
+    return 0
 
 
 def main():
@@ -165,6 +197,11 @@ def main():
     v.add_argument("--expect", required=True)
     v.add_argument("--file", required=True)
     v.set_defaults(fn=cmd_verify)
+
+    s = sub.add_parser("leakscan")
+    s.add_argument("--dir", required=True)
+    s.add_argument("--nonce", required=True)
+    s.set_defaults(fn=cmd_leakscan)
 
     a = p.parse_args()
     sys.exit(a.fn(a))
