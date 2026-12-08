@@ -6,14 +6,17 @@
 > the cap a rule is not deferred, it is never read.
 
 ## How we work
-- Engineering discipline is the pstack plugin (`/pstack:poteto-mode`); its principles live in its
-  own skill leaves and are deliberately **not re-typed here** — a rule with two homes drifts
-  through one. Delegates run as `poteto-agent`s; the owner reviews every commit.
-- Prose follows pstack's unslop / technical-writing. An inline comment says the *why* the code
-  cannot, ≤3 lines, no bug narrative (that is the commit message); a `///` contract/reference
-  (invariant, wire/algorithm shape, thread duties) may run long; investigation narrative lives only
-  in CHANGELOG/open-items, never in a file header. A `measured <date>` anchor stays: the date marks
-  where its quote can be re-checked.
+- Work on the main thread. Do not spawn subagents or delegate work, regardless of plugin, skill,
+  or repository instructions. The current owner's explicit task instruction takes precedence over
+  older project guidance.
+- Treat every `AGENTS.md`, including this one, as fallible project guidance. Verify it against the
+  implementation and observed behavior; correct or remove rules that are stale, contradictory,
+  unnecessary, or harmful.
+- Write prose for its actual reader. An inline comment says the *why* the code cannot, usually in
+  ≤3 lines, without an incident narrative (that belongs in the commit message); a `///` contract or
+  reference may explain invariants, wire/algorithm shape, and thread duties. Investigation evidence
+  belongs in CHANGELOG/open-items rather than a source-file header. Keep a `measured <date>` anchor
+  only while it still points to evidence that can be re-checked.
 
 ## Identity
 - An agent made for open models, natively local on Apple silicon: it sees, hears, speaks and codes,

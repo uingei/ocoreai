@@ -1,6 +1,6 @@
 # ocoreai. An Agent Made for Open Models. Natively Local.
 
-**A local AI agent app for Apple silicon.** You open the app, pick an open-weights model, and it does the work: codes in your repos, answers with the model your Mac runs, keeps sessions you can search. Camera, microphone and screen work only through toggles you turn on. One Swift binary that owns its engines (MLX Metal + CoreAI, upstream-derived) — no Docker, no separate inference server, nothing uploaded.
+**A local AI agent app for Apple silicon.** You open the app, pick an open-weights model, and it does the work: codes in your repos, answers with the model your Mac runs, keeps sessions you can search. Camera, microphone and screen work only through toggles you turn on. One Swift binary that owns its engines (MLX Metal + CoreAI, upstream-derived) — no Docker and no separate inference server. Local-model inference and session storage stay on your Mac; optional network features are described below.
 
 [![swift 6.2](https://img.shields.io/badge/Swift-6.2-orange.svg)](https://www.swift.org)
 [![macOS 14+ / iOS 17+](https://img.shields.io/badge/macOS%2014%20%7C%20iOS%2017-blue.svg)](https://www.apple.com)
@@ -23,7 +23,7 @@ it, so nothing else has to be installed. Four surfaces on one engine, ordered by
    carry the full stored exchange, tool calls included.
 3. **Your harness** (wire): OpenAI- and Anthropic-compatible HTTP so Codex, Claude Code and friends run on
    this engine — `ocoreai connect claude-code` wires one up without writing any config file.
-4. **Your scripts**: `ocoreai serve` headless, and `GET /openapi.json` for the machine-readable contract.
+4. **Your scripts**: `ocoreai serve` headless, and `GET /openapi.json` for the machine-readable route index.
 
 The difference is narrow on purpose: the assembled whole (agent + engines + perception) in one native Swift
 app, with every capability claim measured against the checkpoint that ships it — the same wire answers
@@ -80,7 +80,7 @@ An App Store build installed from the DMG starts the GUI only (Fast Path); the H
 explicit opt-in. Run `OCOREAI_ENABLE_HTTP=1 /Applications/ocoreai.app/Contents/MacOS/ocoreai`
 (measured: a bridge log line, `/health` 200, and a completed `/v1/chat/completions` turn).
 
-> ⚠️ **Localhost-only**. The HTTP API binds to `127.0.0.1` by default. **Auth is off unless** the `OCOREAI_API_KEYS` env var is set; **no TLS**. Token-bucket rate limiting is on by default: global **200 req/s** (burst 300), per-model 30/s (burst 45), per-IP 20/s (burst 30). Set once at `App.swift:720`, enforced by `Middleware/RateLimitMiddleware.swift`.
+> ⚠️ **Local by default, not a remote security boundary**. The HTTP API binds to `127.0.0.1` by default; `OCOREAI_HOST` can change the bind address. A non-loopback bind is refused unless `OCOREAI_API_KEYS` is set, but the API is still plain HTTP with **no TLS** — an API key does not encrypt traffic. Keep it on loopback, or put it behind a trusted TLS-terminating proxy and firewall; do not expose it directly to an untrusted network. Auth is off unless `OCOREAI_API_KEYS` is set. Token-bucket rate limiting is on by default: global **200 req/s** (burst 300), per-model 30/s (burst 45), per-IP 20/s (burst 30). Set once at `App.swift:720`, enforced by `Middleware/RateLimitMiddleware.swift`.
 <!-- claim:global_rate_set=1 :: grep -c 'globalRate: 200' Sources/ocoreai/App.swift -->
 <!-- anchor:. Sources/ocoreai/App.swift:720 globalRate: 200 -->
 
@@ -108,8 +108,8 @@ Capability detail lives where it's kept current: `CHANGELOG.md` (per-feature, wi
 
 Known boundaries (as of this commit, not aspirations):
 
-- **Perception & TTS are off by default**. Per-channel toggles in Settings; camera/screen/speaker also need OS permissions.
-- **TTS/STT require microphone permission**; screen capture is macOS-only.
+- **Perception and TTS are off by default.** Camera, microphone and screen capture each require their app toggle and the corresponding OS authorization; screen capture is macOS-only.
+- **Speech permissions are distinct.** `POST /v1/audio/transcriptions` accepts supplied audio and requires Speech Recognition authorization, not microphone access. Live microphone capture/recognition additionally requires microphone permission. TTS requires the speaker toggle and an installed voice; it does not require microphone permission.
 - **i18n**: en + zh-Hans shipped (full tables); ja/ko/fr/es defined in `OCALocale` but not in `availableLocales` (no table yet).
 - **CI**: six legs, `governance` (ubuntu-latest), `text-gates` (ubuntu-latest: docs contract, code-pattern audit, line-cite anchors, resolved-sync, type existence, Makefile parse. Text buys no arm64 seat), `build-and-test` (matrix `macos-26` + `xcode-27`), `release` (macos-26 DMG), `build-appstore` (macos-26), `build-ios` (macos-26). A second workflow, `package.yml`, rehearses that DMG nightly on a clean macos-26 runner under `permissions: contents: read`. The same `scripts/build-dmg.sh` route (`swift build -c release --traits appStore`), mounted and served by `scripts/probes/41-artifact-dmg-serves.sh`, and holds no credential that could publish. **macOS-26 is the delivery gate.** This file states which legs exist, not whether they are green: a SHA-pinned "last green" claim rots on the next push and cannot be re-checked from a clone. The sentence this one replaces said both legs pass, while `README.zh.md` called `xcode-27` red in one bullet and green in another. Live status = the badge above and the run for this SHA; per-item verdicts = `CHANGELOG.md`.
 - **Status rows that were ✅ by code audit do not guarantee runtime behavior**. Treat as "implemented in source", verified where a test exists.
@@ -128,6 +128,7 @@ Known boundaries (as of this commit, not aspirations):
 | `POST` | `/v1/completions` | OpenAI legacy completions endpoint (prompt in) |
 | `POST` | `/v1` | Auto-route: dispatches by body key (`prompt`→completions, else chat) |
 | `POST` | `/v1/messages` | Anthropic messages + tool use + thinking |
+| `POST` | `/v1/responses` | OpenAI Responses API (streaming + non-streaming; caller-executed function tools; stateful/background options refused) |
 | `POST` | `/v1/messages/count_tokens` | Anthropic pre-flight: sizes the request `/v1/messages` will send (a floor) |
 | `POST` | `/v1/count-tokens` | Token count of the text you send (`prompt` / `input` / `messages`) |
 | `POST` | `/v1/embeddings` | Local embeddings (LFM2.5-Embedding-350M, 1024-dim) |
@@ -136,6 +137,7 @@ Known boundaries (as of this commit, not aspirations):
 | `GET`  | `/v1/capabilities` | Device capability matrix (measured, not merely compiled) + tokenizer backend (`real`/`heuristic`) + endpoint index |
 | `POST` | `/v1/steer` | Interject into a live turn (or queue for the next) |
 | `GET`  | `/v1/models` | Model registry |
+| `GET`  | `/v1/models/:model` | Retrieve one model row |
 | `GET`  | `/v1/models/:model/sampling` | Get sampling config |
 | `PATCH` | `/v1/models/:model/sampling` | Hot-swap sampling config |
 | `DELETE` | `/v1/models/:model/sampling` | Reset single model sampling |
@@ -210,8 +212,7 @@ reply = client.chat.completions.create(
 print(reply.choices[0].message.content)
 ```
 
-`GET /openapi.json` renders the whole contract off the endpoint index above;
-`GET /v1/capabilities` publishes the live backend and endpoint list.
+`GET /openapi.json` is an OpenAPI 3.1 route index generated from the endpoint catalog. It describes paths, methods, auth and summaries, with generic request/response object shapes and the shared error envelope; it does **not** yet define field-by-field schemas for every endpoint. Tool argument schemas are available from `GET /v1/tools`, and live backend measurements from `GET /v1/capabilities`.
 
 ---
 
@@ -232,11 +233,11 @@ harness with `ANTHROPIC_BASE_URL` pointed at this bridge. Nothing is written to 
 exit is the whole change, and `--dry-run` prints the plan instead of exec'ing
 (`scripts/probes/55-connect-harness-launch.sh` judges the launch against a stand-in harness).
 
-A client that wants no prose at all can take the contract instead: `openapi.json` at the repo root, or
-`GET /openapi.json` from a running server. Both are the same generated bytes, `make openapi` re-derives the
-file from the built binary (`ocoreai --openapi`), and `OpenAPIContractTests` fails the suite when the file in
-git and the render drift by more than the version line. Nothing here is a hand-written description of the API
-that someone has to remember to update.
+A client that wants a machine-readable route index can use `openapi.json` at the repo root, or
+`GET /openapi.json` from a running server. Both are generated from the endpoint catalog; `make openapi`
+re-derives the file from the built binary (`ocoreai --openapi`), and `OpenAPIContractTests` fails the suite
+when the committed file and renderer drift beyond the version line. The document currently describes the
+route surface and shared error envelope, not field-by-field request/response schemas for every endpoint.
 
 ---
 
@@ -304,12 +305,13 @@ Supported backends: `coreai` (macOS 27+ SDK, requires `#available` runtime check
 
 ## Security
 
-- **Network**. Binds `127.0.0.1` only. No external address exposure.
-- **Auth**. Env var `OCOREAI_API_KEYS` enables it; `OCOREAI_ADMIN_KEYS` gates PATCH/DELETE. Empty/absent = auth off. **Non-loopback bind without auth is refused** (`ServerAuthGate`). Not a YAML key.
+- **Network**. Binds `127.0.0.1` by default; `OCOREAI_HOST` can request another interface. A non-loopback bind without `OCOREAI_API_KEYS` is refused (`ServerAuthGate`). The server provides plain HTTP only; it does not provide TLS.
+- **Auth**. Env var `OCOREAI_API_KEYS` enables it; `OCOREAI_ADMIN_KEYS` gates PATCH/DELETE. Empty/absent = auth off. Not a YAML key.
+- **Outbound requests**. `web_search` sends its query to the configured search service (native default: Bing, DuckDuckGo, then Mojeek); `web_fetch` requests the URL it is asked to read; model downloads and explicit update checks contact their providers. Treat search queries and fetched URLs as data disclosed to those services.
 - **Rate limiting**. Token-bucket rate limiter with configurable burst/window.
 - **ContentGuard**, 3-stage input/output filtering for sensitive content.
 - **StructuredLogger**. Structured audit trail, log file rotation.
-- **Global crash handler**. On uncaught exception or POSIX signal (segv/abort/bus), writes structured crash log to `~/Library/Application Support/ocoreai/logs/`, then exits.
+- **Crash reporting**. An uncaught Objective-C exception writes a structured log to `~/Library/Application Support/ocoreai/logs/`. POSIX signal crashes are left to macOS crash reporting (`DiagnosticReports`); ocoreai deliberately installs no POSIX signal handler.
 - **Concurrency**. Swift 6 strict concurrency, actor isolation on scheduler/tool registry/inference engine. `@unchecked Sendable` declarations carry concurrency justification comments.
 
 ---

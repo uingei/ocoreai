@@ -4,10 +4,10 @@ Thanks for your interest. ocoreai is an agent made for open models, natively loc
 Apple silicon. It sees, hears, speaks and codes in one binary, on two engines: MLX
 (Metal GPU) and CoreAI (ANE).
 
-Working discipline is the pstack plugin (owner ruling 11-17): rigorous tasks start with
-`/pstack:poteto-mode`, delegates run as `poteto-agent`s, and prose follows its
-unslop/technical-writing skills. What pstack cannot own. This repo's evidence contract,
-gate tiering and wire duties. Is below and in `AGENTS.md`.
+Work on the main thread: do not spawn subagents or delegate work. Treat root and local
+`AGENTS.md` files as fallible project guidance; verify them against the implementation and the
+current owner's explicit task instructions, and correct or remove stale or harmful rules. This
+repository's evidence contract, gate tiering and wire duties are below and in `AGENTS.md`.
 
 ## Quick Start
 
@@ -223,7 +223,7 @@ refactor(coreai): split model compilation from inference
 chore: bump MLX to 0.22
 ```
 
-### Risk, per pstack autonomy (owner ruling 11-17)
+### Risk and approval boundaries
 
 Reversible work proceeds without asking; a rollback plan for anything a user may need to
 update goes in the commit body. **Always pause** for irreversible or owner-held writes:

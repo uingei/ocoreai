@@ -1,6 +1,6 @@
 # ocoreai。为开放模型而生的 Agent · 原生本地
 
-**面向 Apple Silicon 的本地 AI Agent 应用。** 打开 app、选一个开放权重模型，它来干活：在你的仓库里写码、用你的 Mac 跑起来的模型对答、留存可全文搜索的会话。摄像头、麦克风、屏幕只在你亲自打开的开关上工作。一个自带引擎的 Swift 二进制（MLX Metal + CoreAI，上游衍生）——没有 Docker、不需要另装推理服务、不上传任何东西。
+**面向 Apple Silicon 的本地 AI Agent 应用。** 打开 app、选一个开放权重模型，它来干活：在你的仓库里写码、用你的 Mac 跑起来的模型对答、留存可全文搜索的会话。摄像头、麦克风、屏幕只在你亲自打开的开关上工作。一个自带引擎的 Swift 二进制（MLX Metal + CoreAI，上游衍生）——没有 Docker，也不需要另装推理服务。本地模型推理与会话存储留在 Mac 上；联网功能的实际数据流见下文。
 
 [![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange.svg)](https://www.swift.org)
 [![macOS 14+ | iOS 17+](https://img.shields.io/badge/macOS%2014%20%7C%20iOS%2017-blue.svg)](https://www.apple.com)
@@ -18,7 +18,7 @@
 1. **App（主面）**：在本地开放模型上对话与做任务；会话持久、可搜索；Models 页按你这台机器推荐装得下的模型；摄像头/麦克风/屏幕是逐通道开关，不开就完全不工作。
 2. **你的编辑器（ACP）**：会说 ACP 的编辑器经 stdio 直接驱动这个 agent；重开的会话连存下的工具调用一起回放。
 3. **你的 harness（wire）**：OpenAI/Anthropic 兼容 HTTP，Codex、Claude Code 们可以跑在我们的引擎上——`ocoreai connect claude-code` 一条命令接好，不写任何配置文件。
-4. **你的脚本**：`ocoreai serve` 无头模式，机读契约在 `GET /openapi.json`。
+4. **你的脚本**：`ocoreai serve` 无头模式，机读路由目录在 `GET /openapi.json`。
 
 差异化是刻意收窄的：组装完整的整体（agent + 引擎 + 感知）装进一个原生 Swift app，且每一条能力宣称都对着出厂的那个 checkpoint 实测过——没测过的位置，同一根 wire 回答 `not_observed`，app 也不打印引擎没挣到的结论。还不成立的事都写在下方「已知的边界」里，不藏在上面。
 
@@ -56,7 +56,7 @@ curl -s http://127.0.0.1:8080/health
 **无头 HTTP 入口：`ocoreai serve`**（`swift run ocoreai serve`，或直接运行构建产物）。引擎 + 桥绑定 `127.0.0.1:8080`，无需窗口/WindowServer 会话。退出语义：`SIGTERM` 或关闭 stdin 触发优雅退出（引擎排空 ≤30s 后干净退出），`SIGINT` 保持终端默认行为。不带参数直接 `ocoreai` 则照常启动 GUI。服务监听 `127.0.0.1:8080`。配置位于 `~/.ocoreai/config.yaml`。
 DMG 安装的 App Store build 默认只开 GUI（Fast Path）；HTTP 桥需显式 opt-in。终端运行 `OCOREAI_ENABLE_HTTP=1 /Applications/ocoreai.app/Contents/MacOS/ocoreai`（实证：`/health` 200 + `/v1/chat/completions` 推理闭环）。
 
-> ⚠️ **仅本机访问**. HTTP API 默认绑定 `127.0.0.1`。认证默认关（设 `OCOREAI_API_KEYS` 环境变量开启），无 TLS。令牌桶限流默认开：全局 **200 次/秒**（burst 300）、单模型 30/秒（burst 45）、单 IP 20/秒（burst 30）。在 `App.swift:720` 一处设定，由 `Middleware/RateLimitMiddleware.swift` 执行。
+> ⚠️ **默认本机访问，不等于远程安全边界**。HTTP API 默认绑定 `127.0.0.1`；`OCOREAI_HOST` 可以改变监听地址。非 loopback 地址未设置 `OCOREAI_API_KEYS` 时会拒绝启动，但 API 仍是**无 TLS 的明文 HTTP**——API Key 不会加密流量。应保持 loopback，或放在可信的 TLS 终止代理与防火墙之后；不要直接暴露给不可信网络。认证默认关闭，设置 `OCOREAI_API_KEYS` 才开启。令牌桶限流默认开：全局 **200 次/秒**（burst 300）、单模型 30/秒（burst 45）、单 IP 20/秒（burst 30）。在 `App.swift:720` 一处设定，由 `Middleware/RateLimitMiddleware.swift` 执行。
 <!-- claim:global_rate_set=1 :: grep -c 'globalRate: 200' Sources/ocoreai/App.swift -->
 <!-- anchor:. Sources/ocoreai/App.swift:720 globalRate: 200 -->
 
@@ -77,8 +77,8 @@ DMG 安装的 App Store build 默认只开 GUI（Fast Path）；HTTP 桥需显�
 
 已知边界（截至本 commit，是事实不是愿景）：
 
-- **感知与 TTS 默认关闭**. Settings 逐通道开启；摄像头/屏幕/扬声器另需系统权限。
-- **TTS/STT 需麦克风权限**；屏幕捕获仅 macOS。
+- **感知与 TTS 默认关闭**。摄像头、麦克风和屏幕捕获都需要应用内开关及对应的系统授权；屏幕捕获仅 macOS 支持。
+- **语音权限彼此独立**。`POST /v1/audio/transcriptions` 接收用户提供的音频文件/字节，需要 Speech Recognition（语音识别）授权，不需要麦克风权限。实时麦克风采集/识别另外需要麦克风权限。TTS 只需要开启喇叭开关并有已安装语音，不需要麦克风权限。
 - **i18n**：en + zh-Hans 已交付；ja/ko/fr/es 已定义未翻译。
 - **CI**：六条腿。`governance`（ubuntu-latest）、`text-gates`（ubuntu-latest：文档契约、代码模式审计、行锚点、resolved 同步、类型存在性、Makefile 解析。读文本不占 arm64 座位）、`build-and-test`（矩阵 `macos-26` + `xcode-27`）、`release`（macos-26 DMG）、`build-appstore`（macos-26）、`build-ios`（macos-26）。第二条工作流 `package.yml` 每晚在干净的 macos-26 runner 上预演同一个 DMG，权限只有 `contents: read`。同一条 `scripts/build-dmg.sh` 路线（`swift build -c release --traits appStore`），并由 `scripts/probes/41-artifact-dmg-serves.sh` 把卷挂载、起里面那个二进制、再干净停下。它不持有任何能发布的凭据。**macOS-26 是交付门。** 本文只陈述「有哪些腿」，不陈述「腿绿不绿」：钉死某个 SHA 的「最后一次全绿」下次 push 就过期，且克隆里无从复核。本文件上方曾说 `xcode-27` 红、下方又说它绿，两句互相矛盾。实时状态看顶部徽章与该 SHA 对应的 run；逐条裁决在 `CHANGELOG.md`。
 - **代码审计 ✅ ≠ 行为验证**。只说明"源码已实现"，有测试的才算验证过。
@@ -97,6 +97,7 @@ DMG 安装的 App Store build 默认只开 GUI（Fast Path）；HTTP 桥需显�
 | `POST` | `/v1/completions` | OpenAI 旧版 completions（prompt 输入） |
 | `POST` | `/v1` | 自动路由：按 body 键分发（`prompt`→completions，否则 chat） |
 | `POST` | `/v1/messages` | Anthropic 消息 + 工具使用 + thinking |
+| `POST` | `/v1/responses` | OpenAI Responses API（流式 + 非流式；调用方执行的 function tools；拒绝有状态/后台选项） |
 | `POST` | `/v1/messages/count_tokens` | Anthropic 预检：数 `/v1/messages` 实际要送出的那次请求（下界） |
 | `POST` | `/v1/count-tokens` | 数你送出的那段文本（`prompt` / `input` / `messages`） |
 | `POST` | `/v1/embeddings` | 本地 embeddings（LFM2.5-Embedding-350M，1024 维） |
@@ -105,6 +106,7 @@ DMG 安装的 App Store build 默认只开 GUI（Fast Path）；HTTP 桥需显�
 | `GET`  | `/v1/capabilities` | 设备能力矩阵（按实测说话，不止看编译进去了什么）+ 分词后端（`real`/`heuristic`）+ 端点索引 |
 | `POST` | `/v1/steer` | 向进行中的 turn 插话（无则并入下一次请求） |
 | `GET`  | `/v1/models` | 模型注册表 |
+| `GET`  | `/v1/models/:model` | 获取单个模型详情 |
 | `GET`  | `/v1/models/:model/sampling` | 获取采样配置 |
 | `PATCH` | `/v1/models/:model/sampling` | 热替换采样配置 |
 | `DELETE` | `/v1/models/:model/sampling` | 重置单模型采样配置 |
@@ -169,8 +171,7 @@ reply = client.chat.completions.create(
 print(reply.choices[0].message.content)
 ```
 
-`GET /openapi.json` 把整份契约从上面的端点索引渲染出来；
-`GET /v1/capabilities` 发布实时的后端与端点列表。
+`GET /openapi.json` 是从端点目录生成的 OpenAPI 3.1 路由索引，列出路径、方法、鉴权、摘要，并提供通用请求/响应对象形状及共享错误信封；它**尚未**为每个端点定义逐字段的请求/响应 Schema。工具参数 Schema 见 `GET /v1/tools`，实时后端测量见 `GET /v1/capabilities`。
 
 ---
 
@@ -180,9 +181,7 @@ print(reply.choices[0].message.content)
 
 站在这台机器上可以跳过安装：`ocoreai connect claude-code` 会把已安装 harness 的 `ANTHROPIC_BASE_URL` 指向这座桥启动。不写任何配置文件，子进程退出就是全部撤销，`--dry-run` 只打印计划不 exec（`scripts/probes/55-connect-harness-launch.sh` 用替身 harness 裁决这条启动）。
 
-连文档都不读的客户端可以直接拿契约：仓库根的 `openapi.json`，或者向运行中的服务 `GET /openapi.json`。两者是同一份生成结果。`make openapi`
-用刚构建出的二进制重新生成该文件（`ocoreai --openapi`），而只要 git 里的文件与渲染结果除了版本号还有任何差异，`OpenAPIContractTests`
-就把整个测试套件判红。这里没有一份需要有人记得去更新的手写 API 描述。
+客户端也可以直接读取机器路由索引：仓库根的 `openapi.json`，或者向运行中的服务请求 `GET /openapi.json`。两者都由端点目录生成。`make openapi` 用刚构建出的二进制重新生成该文件（`ocoreai --openapi`）；只要提交文件与渲染结果除版本号外有差异，`OpenAPIContractTests` 就会判红。该文档目前提供路由目录和共享错误信封，并非每个端点的逐字段请求/响应 Schema。
 
 ---
 
@@ -250,12 +249,13 @@ memory:
 
 ## 安全
 
-- **网络**。仅绑定 `127.0.0.1`。非回环地址未设 `OCOREAI_API_KEYS` 时**拒绝启动**（`ServerAuthGate`）。无外部地址暴露。
+- **网络**。默认绑定 `127.0.0.1`；`OCOREAI_HOST` 可指定其他接口。非 loopback 地址未设置 `OCOREAI_API_KEYS` 时拒绝启动（`ServerAuthGate`）。服务只提供明文 HTTP，不提供 TLS。
 - **认证**。环境变量 `OCOREAI_API_KEYS`（逗号分隔）开启，PATCH/DELETE 另需 `OCOREAI_ADMIN_KEYS`；为空则不认证。非 YAML 键。
+- **出站请求**。`web_search` 会把检索词发送到配置的搜索服务（默认依次尝试 Bing、DuckDuckGo、Mojeek）；`web_fetch` 会请求它要读取的 URL；模型下载和用户主动检查更新会连接各自服务商。应把检索词和抓取 URL 视为会向这些服务披露的数据。
 - **速率限制**. Token-bucket 令牌桶限流器，可配置 burst/window。
 - **ContentGuard**。三阶段输入/输出内容过滤。
 - **StructuredLogger**。结构化审计跟踪、日志轮转。
-- **全局崩溃处理**。未捕获异常或 POSIX 信号（segv/abort/bus）时，写入结构化崩溃日志到 `~/Library/Application Support/ocoreai/logs/` 后退出。
+- **崩溃报告**。未捕获的 Objective-C 异常会写入结构化日志到 `~/Library/Application Support/ocoreai/logs/`。POSIX 信号崩溃交给 macOS 的 `DiagnosticReports`；ocoreai 刻意不安装 POSIX signal handler。
 - **并发安全**. Swift 6 严格并发，scheduler/tool registry/inference engine 的 actor 隔离；`@unchecked Sendable` 声明均附并发理由注释。
 
 ---
