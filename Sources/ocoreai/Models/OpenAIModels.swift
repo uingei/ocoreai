@@ -3007,6 +3007,14 @@ enum AppError: Error, CustomStringConvertible, LocalizedError, HTTPResponseError
         if let retryAfterSeconds {
             headers[.retryAfter] = "\(retryAfterSeconds)"
         }
+        // The loading 503's one forward number is the body's own `seconds_remaining_estimate`
+        // (measured bytes ÷ measured rate); without it the header is absent, because a poll
+        // cadence is policy and this file omits rather than guesses (ruled 12-03).
+        if case .modelLoading(_, let progress) = self,
+            let remaining = progress?.secondsRemainingEstimate
+        {
+            headers[.retryAfter] = "\(remaining)"
+        }
         guard let data = try? JSONSerialization.data(withJSONObject: errorBody, options: []) else {
             return Response(status: status)
         }
