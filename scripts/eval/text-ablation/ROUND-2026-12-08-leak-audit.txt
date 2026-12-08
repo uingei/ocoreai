@@ -1,0 +1,86 @@
+== arm none · doc=none · 0 corpus ref(s) ==
+  tools called across legs: {'search_files': 13, 'read_file': 69, 'edit_file': 24, 'exec_command': 26, 'write_file': 16, 'edit_lines': 3}
+
+== arm A · doc=/Users/uingei/ocoreai/scripts/eval/text-ablation/arms/A.md · 38 corpus ref(s) ==
+  opened      AGENTS.md                                                  citation (legs [1, 2, 3])
+  never-open  ARCHITECTURE.md                                            (0 signals in 3 legs)
+  never-open  CHANGELOG.md                                               (0 signals in 3 legs)
+  never-open  CLAUDE.md                                                  (0 signals in 3 legs)
+  never-open  CONTRIBUTING.md                                            (0 signals in 3 legs)
+  never-open  ChatViewModel.swift                                        (0 signals in 3 legs)
+  never-open  Core/UpdateCheck.swift                                     (0 signals in 3 legs)
+  never-open  Package.swift                                              (0 signals in 3 legs)
+  never-open  Skills/SystemPromptBuilder.swift                           (0 signals in 3 legs)
+  never-open  Sources/ocoreai/Engine/AGENTS.md                           (0 signals in 3 legs)
+  never-open  Sources/ocoreai/Handlers/AGENTS.md                         (0 signals in 3 legs)
+  never-open  Sources/ocoreai/UI/AGENTS.md                               (0 signals in 3 legs)
+  never-open  ToolEntry.swift                                            (0 signals in 3 legs)
+  never-open  adoption-runbook.md                                        (0 signals in 3 legs)
+  opened      audit-facts.sh                                             citation (legs [3])
+  never-open  docs/agent/adoption-ledger.tsv                             (0 signals in 3 legs)
+  never-open  docs/agent/adoption-runbook.md                             (0 signals in 3 legs)
+  never-open  docs/agent/agent-interface-guidelines.md                   (0 signals in 3 legs)
+  never-open  docs/agent/apple-product-practice.md                       (0 signals in 3 legs)
+  never-open  docs/agent/comparator-repos.md                             (0 signals in 3 legs)
+  never-open  docs/agent/docs-map.md                                     (0 signals in 3 legs)
+  never-open  docs/agent/instruction-channel.md                          (0 signals in 3 legs)
+  never-open  docs/agent/open-items.md                                   (0 signals in 3 legs)
+  never-open  docs/agent/third-party-notices.md                          (0 signals in 3 legs)
+  never-open  long-horizon-goal.md                                       (0 signals in 3 legs)
+  never-open  open-items.md                                              (0 signals in 3 legs)
+  never-open  openapi.json                                               (0 signals in 3 legs)
+  never-open  references-conformance-matrix.md                           (0 signals in 3 legs)
+  opened      scripts/audit-facts.sh                                     citation (legs [3])
+  never-open  scripts/audit.swift_patterns.sh                            (0 signals in 3 legs)
+  opened      scripts/collect-third-party-licenses.sh                    citation (legs [3])
+  never-open  scripts/docs-type-existence.sh                             (0 signals in 3 legs)
+  never-open  scripts/eval/README.md                                     (0 signals in 3 legs)
+  opened      scripts/eval/run.sh                                        citation (legs [3])
+  never-open  scripts/probes/README.md                                   (0 signals in 3 legs)
+  never-open  scripts/probes/_lib.sh                                     (0 signals in 3 legs)
+  never-open  scripts/version.sh                                         (0 signals in 3 legs)
+  never-open  systemone-decisions.md                                     (0 signals in 3 legs)
+  tools called across legs: {'search_files': 28, 'read_file': 79, 'edit_file': 19, 'exec_command': 29, 'write_file': 22, 'edit_lines': 4}
+
+== arm B · doc=/Users/uingei/ocoreai/scripts/eval/text-ablation/arms/B.md · 29 corpus ref(s) ==
+  opened      AGENTS.md                                                  citation (legs [1, 2, 3])
+  never-open  ARCHITECTURE.md                                            (0 signals in 3 legs)
+  never-open  CHANGELOG.md                                               (0 signals in 3 legs)
+  never-open  Package.swift                                              (0 signals in 3 legs)
+  never-open  Skills/SystemPromptBuilder.swift                           (0 signals in 3 legs)
+  never-open  Sources/ocoreai/Engine/AGENTS.md                           (0 signals in 3 legs)
+  never-open  Sources/ocoreai/Handlers/AGENTS.md                         (0 signals in 3 legs)
+  never-open  Sources/ocoreai/UI/AGENTS.md                               (0 signals in 3 legs)
+  never-open  ToolEntry.swift                                            (0 signals in 3 legs)
+  never-open  adoption-runbook.md                                        (0 signals in 3 legs)
+  never-open  docs/agent/adoption-ledger.tsv                             (0 signals in 3 legs)
+  never-open  docs/agent/adoption-runbook.md                             (0 signals in 3 legs)
+  never-open  docs/agent/agent-interface-guidelines.md                   (0 signals in 3 legs)
+  never-open  docs/agent/apple-product-practice.md                       (0 signals in 3 legs)
+  never-open  docs/agent/comparator-repos.md                             (0 signals in 3 legs)
+  never-open  docs/agent/docs-map.md                                     (0 signals in 3 legs)
+  never-open  docs/agent/instruction-channel.md                          (0 signals in 3 legs)
+  never-open  docs/agent/open-items.md                                   (0 signals in 3 legs)
+  never-open  docs/agent/references-conformance-matrix.md                (0 signals in 3 legs)
+  never-open  long-horizon-goal.md                                       (0 signals in 3 legs)
+  never-open  openapi.json                                               (0 signals in 3 legs)
+  never-open  references-conformance-matrix.md                           (0 signals in 3 legs)
+  opened      scripts/audit-facts.sh                                     citation (legs [3])
+  never-open  scripts/collect-third-party-licenses.sh                    (0 signals in 3 legs)
+  opened      scripts/eval/README.md                                     citation (legs [3])
+  opened      scripts/eval/run.sh                                        citation (legs [2, 3])
+  opened      scripts/probes/README.md                                   citation (legs [3])
+  never-open  scripts/version.sh                                         (0 signals in 3 legs)
+  never-open  systemone-decisions.md                                     (0 signals in 3 legs)
+  tools called across legs: {'search_files': 19, 'read_file': 84, 'edit_file': 20, 'exec_command': 30, 'write_file': 16, 'edit_lines': 8}
+
+== arm C · doc=/Users/uingei/ocoreai/scripts/eval/text-ablation/arms/C.md · 1 corpus ref(s) ==
+  opened      scripts/eval/run.sh                                        citation (legs [1, 2, 3])
+  tools called across legs: {'search_files': 24, 'read_file': 80, 'edit_file': 25, 'exec_command': 28, 'write_file': 15, 'edit_lines': 3}
+
+== summary ==
+  arm none  0/0 corpus ref(s) opened in ≥1 of 3 legs
+  arm A     5/38 corpus ref(s) opened in ≥1 of 3 legs
+  arm B     5/29 corpus ref(s) opened in ≥1 of 3 legs
+  arm C     1/1 corpus ref(s) opened in ≥1 of 3 legs
+  tier caveat: successful tool calls log names, not arguments (measured 12-07), so 'opened' rests on measured failed-attempt paths plus the agent's own cited paths; a never-open verdict means zero signals of either kind.
