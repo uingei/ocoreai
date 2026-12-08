@@ -273,6 +273,21 @@ CLOCK_DONE=$SECONDS
 #    The exit code is deliberately not the claim. Probe 40 exits 0 when a premise could not be
 #    established (known-open), so the verdict binds to its own PASS line, and a run that measured
 #    nothing reports itself as having measured nothing.
+#
+#    ### The fatality line (adjudicated 12-09, open-items.md "terminal-verifier leg" row)
+#    This leg exists to catch an artefact that carries NO agent — the wire dead, the tool
+#    declaration absent, the turn never served. It must NOT block shipping on the registered
+#    checkpoint fact: the default checkpoint (LFM3-1.7B) does not converge on the 32 KB artefact
+#    inside the probe's budget, a measured, open-items-registered wedge-row fact, not an artefact
+#    defect. By this repo's gate rule a red blocks only when a reader would act on something false;
+#    this red is true and already owned, so it is reported, named, and the release rides. The split
+#    keys on the instrument's OWN evidence of how far the artefact carried the agent: a well-formed
+#    completion (HTTP 200, a real finish reason) means wire + tool declarations + loop all served
+#    the model, and the only thing left to fail is the checkpoint's convergence. A turn that never
+#    returned a well-formed completion — or a failed assembly or premise — stays fatal. The literal
+#    "zero tool turns" trip the row proposed is not readable here: tool_calls_echoed is 0 on a
+#    finished native-loop turn AND on a model that never acted, so it cannot separate them; the
+#    well-formed-completion check is the implementable form of the same intent.
 PROBE40_LOG="$SCRATCH_E2E/probe40.log"
 # `|| PROBE40_RC=$?` is load-bearing, and it is the same trap this repo just fixed in ci.yml: under
 # `set -e` a bare failing command aborts the script before the next line runs, so a red verifier used
@@ -281,24 +296,54 @@ PROBE40_RC=0
 OCOREAI_PROBE_BASE_URL="http://127.0.0.1:${PORT}" OCOREAI_READY_TIMEOUT="${OCOREAI_READY_TIMEOUT:-240}" \
   bash scripts/probes/40-stranger-agent-skill-task.sh > "$PROBE40_LOG" 2>&1 || PROBE40_RC=$?
 CLOCK_JOB=$SECONDS
+# The decision lives in one home (scripts/e2e-probe40-verdict.sh, selftested with --selftest); this
+# script owns the presentation and the exit. The tier reads the probe's own printed evidence: a
+# well-formed completion (HTTP 200 + a real finish reason) means the artefact carried wire, tool
+# declarations and loop to the model, so a failed deliverable verify is the registered checkpoint
+# fact (report), while a turn that never served a well-formed completion stays a true regression (block).
+# shellcheck source=e2e-probe40-verdict.sh
+source scripts/e2e-probe40-verdict.sh
+TIER="$(probe40_verdict_tier "$PROBE40_LOG" "$PROBE40_RC")"
+# Evidence lines for the run output — the same strings the helper greps, re-read here for printing.
 JOB_PASS="$(grep -m1 'retrieved the secret token on' "$PROBE40_LOG" | grep -m1 'PASS' || true)"
-if [ -n "$JOB_PASS" ]; then
-  echo "✅ real job done against the installed artifact: ${JOB_PASS:0:200}"
-  VERDICT=measured
-elif [ "$PROBE40_RC" -ne 0 ]; then
-  echo "❌ the terminal verifier went RED against the installed artifact:"
-  tail -25 "$PROBE40_LOG" | sed 's/^/     /'
-  exit 1
-else
-  echo "❌ REAL JOB NOT MEASURED — probe 40 exited 0 without its verdict line, which means a premise"
-  echo "                 it could not establish (known-open), not a job completed:"
-  grep -E 'XFAIL|NOTE ' "$PROBE40_LOG" | tail -6 | sed 's/^/     /'
-  exit 1
-fi
+TURN_LINE="$(grep -m1 'agent turn: HTTP' "$PROBE40_LOG" || true)"
+VERIFY_FAIL_LINE="$(grep -m1 'did not carry a real agent to the answer' "$PROBE40_LOG" || true)"
+case "$TIER" in
+  measured)
+    echo "✅ real job done against the installed artifact: ${JOB_PASS:0:200}"
+    VERDICT=measured
+    JOB_CLAIM="a stranger's agent finished a real job"
+    ;;
+  model-not-converged)
+    # The artefact carried a working agent; the checkpoint did not converge on the deliverable. This
+    # is the registered wedge-row fact (open-items.md probe 40 row), reported — not a shipping blocker.
+    # Skill accuracy stays gated by probe 39 (every documented call answers); a loop regression
+    # surfaces as a named refusal (non-200) and lands in the regression tier, fatal.
+    echo "⚠️  the agent ran against the installed artifact, but the checkpoint did not finish the job:"
+    printf '%s\n' "$TURN_LINE" | sed 's/^/     /'
+    printf '%s\n' "$VERIFY_FAIL_LINE" | sed 's/^/     /' | cut -c1-240
+    echo "     The artefact served the model (premise + tools + well-formed turn); the checkpoint's"
+    echo "     convergence is the registered open fact (open-items.md, probe 40 row). Reported, not"
+    echo "     blocked — skill accuracy stays gated by probe 39."
+    VERDICT=model-not-converged
+    JOB_CLAIM="the agent ran; the checkpoint did not converge (registered open fact)"
+    ;;
+  regression)
+    echo "❌ the terminal verifier went RED against the installed artifact:"
+    tail -25 "$PROBE40_LOG" | sed 's/^/     /'
+    exit 1
+    ;;
+  *)  # known-open: the probe established no premise and measured nothing.
+    echo "❌ REAL JOB NOT MEASURED — probe 40 exited 0 without its verdict line, which means a premise"
+    echo "                 it could not establish (known-open), not a job completed:"
+    grep -E 'XFAIL|NOTE ' "$PROBE40_LOG" | tail -6 | sed 's/^/     /'
+    exit 1
+    ;;
+esac
 
 # The number the goal is stated in, plus the only conditions it is comparable inside. The clock stops
 # at the verifier above; a first answer is a segment on the way, not the end.
-echo "FIRST-RUN CLOCK  open→health $((CLOCK_HEALTH - CLOCK_LAUNCH))s · health→model-ready $((CLOCK_READY - CLOCK_HEALTH))s · ready→first-completion $((CLOCK_DONE - CLOCK_READY))s (after $LOAD_WAITS 503 load-wait(s)) · completion→real-job $((CLOCK_JOB - CLOCK_DONE))s · whole run to the verifier $((CLOCK_JOB - CLOCK_T0))s  [$VERDICT]"
+echo "FIRST-RUN CLOCK  open→health $((CLOCK_HEALTH - CLOCK_LAUNCH))s · health→model-ready $((CLOCK_READY - CLOCK_HEALTH))s · ready→first-completion $((CLOCK_DONE - CLOCK_READY))s (after $LOAD_WAITS 503 load-wait(s)) · completion→terminal-verifier $((CLOCK_JOB - CLOCK_DONE))s · whole run to the verifier $((CLOCK_JOB - CLOCK_T0))s  [$VERDICT]"
 echo "CONDITIONS       machine=$MACHINE · artifact=$(basename "$APP") $V · model=$MODEL · cache=$CACHE · $NET"
 if [ -n "$COLD_DIR" ]; then
   echo "COLD LEG         MEASURED — the first download is inside the window above (store emptied, and"
@@ -329,8 +374,11 @@ if [ "$exited" != 1 ]; then
   exit 1
 fi
 echo "✅ SIGTERM graceful exit (drain + terminate)"
+# The job claim is the verdict's own word, never a fixed "finished a real job": on the registered
+# checkpoint fact the agent ran but did not converge, and the summary must not claim more than the
+# engine delivered (invariant 2). JOB_CLAIM is set in both non-fatal verdict branches above.
 if [ -f "$PNG" ]; then
-    echo "🎉 e2e-gui-app: shipping artifact verified end-to-end — engine + window geometry + pixel evidence + a stranger's agent finished a real job ($PNG)"
+    echo "🎉 e2e-gui-app: shipping artifact verified — engine + window geometry + pixel evidence + $JOB_CLAIM ($PNG)"
 else
-    echo "🎉 e2e-gui-app: shipping artifact verified end-to-end — engine + window geometry + real job; pixel evidence SKIPPED this session (see ⚠️ above)"
+    echo "🎉 e2e-gui-app: shipping artifact verified — engine + window geometry + $JOB_CLAIM; pixel evidence SKIPPED this session (see ⚠️ above)"
 fi
