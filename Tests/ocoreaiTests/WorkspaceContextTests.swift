@@ -309,7 +309,12 @@ struct WorkspaceContextTests {
     }
 
     @Test("configuredDirectory: missing → nil; existing → path (UserDefaults contract)")
-    func configuredDirectoryContract() throws {
+    func configuredDirectoryContract() async throws {
+        // configuredDirectory reads the process env first, so this test touches a process
+        // global: the lease is what keeps a foreign OCOREAI_WORKSPACE out of the "unset → nil"
+        // rung (measured 12-08: the wirews suite's env window made both expectations fail).
+        let lease = await ProcessGlobalLease(envKeys: [WorkspaceContext.workspaceEnvironmentKey])
+        defer { lease.release() }
         let suite = "ws_test_\(UUID().uuidString.prefix(8))"
         UserDefaults.standard.removePersistentDomain(forName: suite)
         let store = UserDefaults(suiteName: suite)!
