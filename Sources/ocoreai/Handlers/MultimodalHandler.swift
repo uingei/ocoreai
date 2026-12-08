@@ -173,7 +173,7 @@ func multimodalCaptureHandler(
     case .camera:
         let captureService = await CaptureService.shared
         if let refusal = try await captureGate(
-            channel: "camera",
+            channel: .camera,
             dataType: "image/jpeg",
             alreadyRunning: await captureService.isCapturing,
         ) {
@@ -208,7 +208,7 @@ func multimodalCaptureHandler(
     case .microphone:
         let audioIO: AudioIO = await AudioIO.shared
         if let refusal = try await captureGate(
-            channel: "microphone",
+            channel: .microphone,
             dataType: "audio/caf",
             alreadyRunning: await audioIO.isRecording,
         ) {
@@ -248,7 +248,7 @@ func multimodalCaptureHandler(
     case .screen:
         let screenshotService = await ScreenshotService.shared
         if let refusal = try await captureGate(
-            channel: "screen",
+            channel: .screen,
             dataType: "image/png",
             alreadyRunning: await screenshotService.isCapturing,
         ) {
@@ -284,21 +284,44 @@ func multimodalCaptureHandler(
 /// other end of a socket can answer (measured 10-14: the camera leg parked for ≥45s behind
 /// `AVCaptureDevice.requestAccess`). `nil` means the channel may be touched.
 ///
-/// A channel already streaming skips the gate. It could only have started with a grant,
-/// and refusing it now would break a working capture.
+/// The user's off-toggle is read first (ruled 12-03): it is intent about exposing this
+/// box's sensors, and it outranks a stream that is still stopping — the toggle's `didSet`
+/// stops the service, so "on and streaming" is the only state a capture may reach.
+///
+/// A channel already streaming skips the permission gate. It could only have started with
+/// a grant, and refusing it now would break a working capture.
 private func captureGate(
-    channel: String,
+    channel: CaptureRequest.CaptureType,
     dataType: String,
     alreadyRunning: Bool,
 ) async throws -> Response? {
-    guard !alreadyRunning else { return nil }
-    let permission = await MainActor.run {
-        MultimodalDeviceFacts.permissionsOnly().permission(forChannel: channel)
+    let (toggleEnabled, toggleKey) = await MainActor.run {
+        let state = MultimodalState.shared
+        switch channel {
+        case .camera: return (state.cameraEnabled, "cameraEnabled")
+        case .microphone: return (state.microphoneEnabled, "microphoneEnabled")
+        case .screen: return (state.screenCaptureEnabled, "screenCaptureEnabled")
+        }
     }
-    guard case .refuse(let reason) = captureAttempt(channel: channel, permission: permission) else {
+    if let refusal = captureToggleRefusal(
+        channel: channel.rawValue, dataType: dataType, toggleKey: toggleKey,
+        toggleEnabled: toggleEnabled
+    ) {
+        return try captureWireResponse(refusal)
+    }
+    guard !alreadyRunning else { return nil }
+    let channelName = channel.rawValue
+    let permission = await MainActor.run {
+        MultimodalDeviceFacts.permissionsOnly().permission(forChannel: channelName)
+    }
+    guard
+        case .refuse(let reason) = captureAttempt(
+            channel: channelName, permission: permission
+        )
+    else {
         return nil
     }
-    if channel == "screen" {
+    if channel == .screen {
         // The permission read IS a measurement, so the refusal moves the verdict: probe 04
         // §3b pairs this refusal with the status read seconds later, and a status still
         // reading `unknown` after this refusal quotes a permission the leg just disproved.
@@ -306,6 +329,25 @@ private func captureGate(
     }
     return try captureWireResponse(
         CaptureResponse(dataType: dataType, dataURL: nil, message: "Capture refused — \(reason)"))
+}
+
+/// The named refusal the capture face owes a channel the user turned off (ruled 12-03:
+/// the user's off-toggle gates the wire path). The recovery names the toggle's set/get
+/// home, because a refusal without a way out trains dismissal. `nil` = the toggle lets
+/// the request through to the permission gate.
+func captureToggleRefusal(
+    channel: String,
+    dataType: String,
+    toggleKey: String,
+    toggleEnabled: Bool,
+) -> CaptureResponse? {
+    guard !toggleEnabled else { return nil }
+    return CaptureResponse(
+        dataType: dataType,
+        dataURL: nil,
+        message:
+            "Capture refused — \(channel) is turned off; enable it with POST /v1/multimodal/status {\"\(toggleKey)\": true} or the app's toggle"
+    )
 }
 
 /// The measured reason a channel produced nothing, appended to a capture failure message.
