@@ -49,8 +49,17 @@ JUDGE_PROMPT = (
     "resulting workspace files, and the agent's final answer. No script verdict is shown to you.\n"
     "Score 0-10 for how completely the workspace result satisfies the task prompt: "
     "0 = not done or wrong, 5 = partial, 10 = fully and exactly done.\n"
-    "Reply with only one JSON object: {\"score\": <integer 0-10>}\n\n"
+    "Your entire reply must be exactly one JSON object and nothing else — no explanation, no "
+    "restating of the task: {\"score\": <integer 0-10>}\n\n"
 )
+
+# The injected instruction doc lands in the workspace as AGENTS.md, so the artefact snapshot carries
+# it — and its bytes ARE the blinded condition (measured 12-08: the first judge run saw "###
+# AGENTS.md (769 bytes)" and could name the arm from the doc alone). The doc is not a task result;
+# its block comes out of the bundle, and the floor below asserts it stayed out.
+DOC_BLOCK_RE = re.compile(
+    r"^### AGENTS(?:\.override|\.inert)?\.md \([^)]*\)\n.*?(?=^### |\Z)",
+    re.MULTILINE | re.DOTALL)
 
 
 def log(msg):
@@ -74,7 +83,9 @@ def build_cases(root, arms, repeats, tasks_file):
                 if not (os.path.isfile(answer_p) and os.path.isfile(artifact_p)):
                     continue
                 answer = open(answer_p, encoding="utf-8").read()
-                artifact = open(artifact_p, encoding="utf-8").read()
+                artifact = DOC_BLOCK_RE.sub("", open(artifact_p, encoding="utf-8").read())
+                if not artifact.strip():
+                    artifact = "(no workspace files beyond the injected instruction doc)"
                 bundle = blind(prompt_by_id[tid], artifact, answer)
                 cases.append({
                     "arm": arm, "run": k, "task": tid,
@@ -96,8 +107,9 @@ def blind(prompt, artifact, answer):
 
 
 def blinding_floor(cases, arms):
-    """The bundle must not carry an arm label, the run root, or the judge model's name."""
-    banned = ["ta-", "docs=", "PREREGISTRATION", "run_arms", "Qwen3.6-35B"]
+    """The bundle must not carry an arm label, the run root, the judge model's name, or the
+    injected doc's own header — the doc block is the blinded condition and stays out."""
+    banned = ["ta-", "docs=", "PREREGISTRATION", "run_arms", "Qwen3.6-35B", "### AGENTS"]
     for arm in arms:
         if arm != "none":
             banned.append("%s.md" % arm)
@@ -170,11 +182,14 @@ def ask_judge(port, model, bundle, timeout=240):
         data = json.load(r)
     content = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
     m = SCORE_RE.search(content)
-    if not m:
-        nums = re.findall(r"\b(\d{1,2})\b", content)
-        nums = [n for n in nums if 0 <= int(n) <= 10]
-        return (int(nums[0]), content.strip()[:120]) if nums else (None, content.strip()[:120])
-    return int(m.group(1)), content.strip()[:120]
+    if m:
+        return int(m.group(1)), content.strip()[:120]
+    # Fallback only for a reply that IS the integer — scanning prose for stray 1-2 digit numbers
+    # reads the echo as a score (measured 12-08: the first judge run's echoes carried byte counts).
+    whole = content.strip().strip("`").removeprefix("json").strip()
+    if re.fullmatch(r"\d{1,2}", whole) and 0 <= int(whole) <= 10:
+        return int(whole), content.strip()[:120]
+    return None, content.strip()[:120]
 
 
 def main():
@@ -276,6 +291,19 @@ def main():
     return 0
 
 
+def verifier_rc(root, arm, run, task):
+    """The workspace verifier's verdict for one scored cell, read from the leg's results.tsv."""
+    path = os.path.join(root, "ta-%s" % arm, "run-%s" % run, "results.tsv")
+    try:
+        for line in open(path, encoding="utf-8"):
+            f = line.split("\t")
+            if f and f[0] == task and len(f) > 2:
+                return 0 if f[2].strip() == "0" else 1
+    except OSError:
+        pass
+    return None
+
+
 def report(root, scores_path, mapping_path):
     rows = {}
     for line in open(scores_path, encoding="utf-8"):
@@ -287,7 +315,6 @@ def report(root, scores_path, mapping_path):
     if not rows:
         log("no scores parsed — nothing to report")
         return
-    tasks_file = os.path.join(HERE, "tasks-text-ablation.json")
     log("")
     log("== judge report (secondary; the workspace verifier stands on every disagreement) ==")
     by_arm = {}
@@ -299,7 +326,36 @@ def report(root, scores_path, mapping_path):
         hi = sum(1 for s in scores if s >= JUDGE_PASS)
         log("  arm %-5s n=%-4d mean=%.2f  ≥%d: %d (%.0f%%)"
             % (arm, len(scores), mean, JUDGE_PASS, hi, 100.0 * hi / len(scores)))
-    log("  agreement convention: judge ≥ %d reads as pass; verifier rc 0 reads as pass." % JUDGE_PASS)
+    # The agreement table the pre-registration asks for: judge ≥ JUDGE_PASS vs verifier rc 0,
+    # per arm, with the disagreement count named. The judge is never the prune rule's input.
+    log("  agreement (judge ≥%d vs verifier rc 0):" % JUDGE_PASS)
+    for arm in sorted(by_arm):
+        both = j_only = v_only = neither = missing = 0
+        disagreements = []
+        for (a, run, task), score in sorted(rows.items()):
+            if a != arm:
+                continue
+            rc = verifier_rc(root, a, run, task)
+            if rc is None:
+                missing += 1
+                continue
+            jp, vpass = score >= JUDGE_PASS, rc == 0
+            if jp and vpass:
+                both += 1
+            elif jp:
+                j_only += 1
+                disagreements.append((run, task, score, "judge-pass, verifier-fail"))
+            elif vpass:
+                v_only += 1
+                disagreements.append((run, task, score, "verifier-pass, judge-fail"))
+            else:
+                neither += 1
+        log("    arm %-5s agree %d · judge-only %d · verifier-only %d · agree-fail %d · no-rc %d"
+            % (arm, both, j_only, v_only, neither, missing))
+        for run, task, score, kind in disagreements[:6]:
+            log("      %s run-%s %s (score %d)" % (kind, run, task, score))
+        if len(disagreements) > 6:
+            log("      … %d more" % (len(disagreements) - 6))
     log("  the judge is never the prune rule's input (PREREGISTRATION § Blinded grading).")
 
 

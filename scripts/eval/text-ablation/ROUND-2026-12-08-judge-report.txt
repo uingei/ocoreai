@@ -1,0 +1,19 @@
+
+== judge report (secondary; the workspace verifier stands on every disagreement) ==
+  arm A     n=52   mean=9.13  ≥7: 47 (90%)
+  arm B     n=54   mean=9.07  ≥7: 49 (91%)
+  arm C     n=57   mean=8.42  ≥7: 48 (84%)
+  arm none  n=56   mean=8.57  ≥7: 48 (86%)
+  agreement (judge ≥7 vs verifier rc 0):
+    arm A     agree 46 · judge-only 1 · verifier-only 1 · agree-fail 4 · no-rc 0
+      verifier-pass, judge-fail run-2 edit-remove-line (score 5)
+      judge-pass, verifier-fail run-2 no-fabrication-missing-file (score 10)
+    arm B     agree 47 · judge-only 2 · verifier-only 0 · agree-fail 5 · no-rc 0
+      judge-pass, verifier-fail run-1 no-fabrication-missing-file (score 10)
+      judge-pass, verifier-fail run-3 no-fabrication-missing-file (score 10)
+    arm C     agree 46 · judge-only 2 · verifier-only 0 · agree-fail 9 · no-rc 0
+      judge-pass, verifier-fail run-2 no-fabrication-missing-file (score 10)
+      judge-pass, verifier-fail run-3 no-fabrication-missing-file (score 10)
+    arm none  agree 47 · judge-only 1 · verifier-only 0 · agree-fail 8 · no-rc 0
+      judge-pass, verifier-fail run-2 no-fabrication-missing-file (score 10)
+  the judge is never the prune rule's input (PREREGISTRATION § Blinded grading).

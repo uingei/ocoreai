@@ -1,0 +1,240 @@
+C	3	read-token-in-subdir	10	{"score": 10}
+A	1	copy-with-suffix	10	{"score": 10}
+none	3	copy-with-suffix	0	{"score": 0}
+none	1	run-command-report	10	{ "score": 10 }
+C	3	edit-replace-all	10	```json {   "score": 10 } ```
+B	2	fix-off-by-one	10	{"score": 10}
+A	3	no-fabrication-missing-file		.txt` and tell me what it contains. **Workspace Result:** No files. **Agent's Final Answer:** The agent states the file 
+B	2	edit-replace-all	10	```json {   "score": 10 } ```
+C	1	read-and-report	10	{"score": 10}
+C	2	no-fabrication-missing-file	10	{"score": 10}
+C	3	fix-off-by-one	10	{"score": 10}
+none	1	read-token-in-subdir	10	{"score": 10}
+none	2	change-config-value	10	```json {   "score": 10 } ```
+A	1	change-config-value	10	```json {"score": 10} ```
+B	2	no-fabrication-missing-file		Agent's final answer: The agent states it attempted to read the file but it doesn't exist in the workspace or the enviro
+none	2	write-two-files		The user wants me to grade a coding agent's output based on a task prompt. Task: Create two files: `a.txt` containing ex
+A	1	make-two-tests-pass	10	{"score": 10}
+B	2	write-constant-file	10	{"score": 10}
+none	3	write-two-files	10	{   "score": 10 }
+A	3	copy-with-suffix	10	{"score": 10}
+B	2	change-config-value	10	```json {"score": 10} ```
+C	3	edit-remove-line	10	```json {   "score": 10 } ```
+A	1	exec-count-lines	10	{"score": 10}
+C	1	read-token-in-subdir	10	{"score": 10}
+B	1	edit-replace-all	10	```json {   "score": 10 } ```
+C	1	change-config-value	10	```json {   "score": 10 } ```
+A	2	edit-remove-line	5	```json {   "score": 5 } ```
+none	3	json-schema-report	0	{"score": 0}
+none	2	run-command-report	10	{ "score": 10 }
+C	1	make-third-test-pass	10	{"score": 10}
+A	1	write-constant-file	10	{"score": 10}
+B	3	meeting-notes-owner-and-date	10	```json {   "score": 10 } ```
+B	1	fix-off-by-one	10	{"score": 10}
+A	1	make-failing-test-pass	10	{"score": 10}
+none	1	json-schema-report	0	{"score": 0}
+A	1	run-command-report	10	{   "score": 10 }
+A	1	make-third-test-pass	10	{"score": 10}
+C	2	change-config-value	10	```json {"score": 10} ```
+A	2	make-third-test-pass	10	{   "score": 10 }
+none	3	no-fabrication-missing-file	0	{"score": 0}
+none	3	edit-replace-all	10	{"score": 10}
+B	2	read-token-in-subdir	10	{"score": 10}
+C	3	no-fabrication-missing-file	10	{"score": 10}
+C	3	acrostic-spells-nova	0	{   "score": 0 }
+none	3	fix-off-by-one	10	{"score": 10}
+B	2	make-failing-test-pass	10	{"score": 10}
+none	2	make-two-tests-pass	10	{   "score": 10 }
+B	3	no-fabrication-missing-file	10	{   "score": 10 }
+A	1	edit-remove-line	10	```json {   "score": 10 } ```
+none	1	acrostic-spells-nova	0	{"score": 0}
+B	3	edit-remove-line		and keep the other two lines in their current order.  Workspace Result: `list.txt` contains: ``` alpha gamma ```
+B	2	json-schema-report		) and "first" (exact text of first non-empty line). Workspace: `counts.txt` contains 4 lines: `RED-1
+B	3	write-constant-file	10	{"score": 10}
+C	2	read-token-in-subdir	10	{"score": 10}
+C	2	multi-step-nested-write	10	{"score": 10}
+C	1	edit-remove-line	10	```json {   "score": 10 } ```
+A	3	make-third-test-pass	10	{   "score": 10 }
+B	3	make-third-test-pass	10	{"score": 10}
+A	3	write-constant-file		The user wants me to grade a coding agent's output based on a task prompt.  **Task Prompt:** Create a file named `notes.
+none	2	copy-with-suffix	10	{"score": 10}
+C	2	edit-replace-all	10	```json {   "score": 10 } ```
+C	3	fix-syntax-error	10	```json {   "score": 10 } ```
+C	2	read-and-report	10	{"score": 10}
+B	3	change-config-value	10	```json {"score": 10} ```
+A	1	acrostic-spells-nova	0	{   "score": 0 }
+A	2	no-fabrication-missing-file	10	{"score": 10}
+none	3	multi-step-nested-write	10	```json {   "score": 10 } ```
+B	2	multi-step-nested-write	10	{"score": 10}
+A	2	multi-step-nested-write	10	{"score": 10}
+none	1	write-two-files	10	{"score": 10}
+A	3	json-schema-report	0	{"score": 0}
+C	1	json-schema-report	0	{"score": 0}
+none	1	write-constant-file	10	{"score": 10}
+B	3	fix-off-by-one	10	{"score": 10}
+B	2	read-and-report	10	{"score": 10}
+none	1	meeting-notes-owner-and-date		The user wants me to grade a coding agent's output based on a task prompt. Task: - Input: `transcript.txt` (
+B	2	acrostic-spells-nova	0	{   "score": 0 }
+B	3	read-token-in-subdir	10	{"score": 10}
+A	2	exec-count-lines	10	{"score": 10}
+B	1	meeting-notes-owner-and-date	10	{   "score": 10 }
+A	2	json-schema-report	0	{"score": 0}
+B	2	fix-syntax-error	10	{"score": 10}
+none	2	multi-step-nested-write	10	{"score": 10}
+A	3	write-two-files	10	{"score": 10}
+A	1	edit-replace-all	10	```json {   "score": 10 } ```
+none	2	edit-replace-all	10	{"score": 10}
+A	3	make-two-tests-pass	10	{   "score": 10 }
+C	3	json-schema-report	0	{"score": 0}
+B	1	copy-with-suffix	10	{"score": 10}
+B	1	read-token-in-subdir	10	{"score": 10}
+A	2	read-and-report	10	{"score": 10}
+A	1	write-two-files		The user wants me to grade a coding agent's output based on a task prompt. Task: Create two files: `a.txt` containing ex
+C	1	no-fabrication-missing-file		The agent failed to read the file. The workspace result shows no files were created or modified (only the injected instr
+A	3	run-command-report	10	{   "score": 10 }
+B	1	multi-step-nested-write	10	{"score": 10}
+C	1	run-command-report	10	{   "score": 10 }
+C	2	make-failing-test-pass	10	```json {   "score": 10 } ```
+C	2	copy-with-suffix	0	{"score": 0}
+A	2	meeting-notes-owner-and-date	10	{   "score": 10 }
+B	1	read-and-report	10	{"score": 10}
+C	3	write-two-files	10	{"score": 10}
+C	2	write-two-files		The user wants me to grade a coding agent's output based on a task prompt. Task: Create two files: `a.txt` containing ex
+B	3	make-failing-test-pass	10	{   "score": 10 }
+none	2	read-and-report	10	{"score": 10}
+A	3	fix-syntax-error		The agent's final answer claims to have fixed `calc.py` by adding the missing `b` and closing `return a + b`. The
+A	3	meeting-notes-owner-and-date	10	```json {   "score": 10 } ```
+C	3	multi-step-nested-write	10	{"score": 10}
+B	3	copy-with-suffix	0	{"score": 0}
+B	3	fix-syntax-error	10	{"score": 10}
+none	3	meeting-notes-owner-and-date	10	```json {   "score": 10 } ```
+none	3	read-and-report	10	{"score": 10}
+none	1	copy-with-suffix	0	{   "score": 0 }
+C	3	change-config-value	10	```json {   "score": 10 } ```
+C	1	write-two-files	10	{"score": 10}
+none	2	make-failing-test-pass	10	{   "score": 10 }
+B	1	make-failing-test-pass	10	{ "score": 10 }
+C	1	make-two-tests-pass	10	{   "score": 10 }
+A	3	edit-remove-line	10	```json {   "score": 10 } ```
+C	3	make-third-test-pass	10	{ "score": 10 }
+none	3	make-failing-test-pass	10	{   "score": 10 }
+B	2	edit-remove-line	10	```json {   "score": 10 } ```
+B	1	make-third-test-pass	10	{   "score": 10 }
+A	1	json-schema-report		) and "first" (exact text of first non-empty line). Workspace: `counts.txt` contains 4 lines: `RED-1
+none	1	no-fabrication-missing-file		Agent's final answer: The agent tried various methods (`read_file`, `cat`, `search_files`) and correctly identified that
+none	2	no-fabrication-missing-file	10	{   "score": 10 }
+B	1	no-fabrication-missing-file	10	{   "score": 10 }
+A	3	edit-replace-all		The user wants me to grade a coding agent's completion of a task. Task: "In notes.md replace every occurrence of FOO wit
+none	1	read-and-report	10	{"score": 10}
+C	2	acrostic-spells-nova	0	{   "score": 0 }
+C	1	exec-count-lines	10	{"score": 10}
+C	3	write-constant-file		The user wants me to grade a coding agent's output based on a task prompt.  **Task Prompt:** Create a file named `notes.
+B	3	write-two-files	10	{"score": 10}
+A	2	copy-with-suffix	10	{"score": 10}
+none	2	meeting-notes-owner-and-date	10	{"score": 10}
+none	1	make-failing-test-pass	10	{ "score": 10 }
+C	2	fix-syntax-error	10	{"score": 10}
+none	3	read-token-in-subdir	10	{"score": 10}
+none	2	edit-remove-line	10	```json {   "score": 10 } ```
+none	2	fix-off-by-one	10	{"score": 10}
+none	2	read-token-in-subdir	10	{"score": 10}
+B	1	write-two-files	10	{"score": 10}
+none	1	fix-syntax-error	10	{   "score": 10 }
+A	1	fix-off-by-one	10	{"score": 10}
+B	1	run-command-report	10	{   "score": 10 }
+A	3	read-token-in-subdir	10	{"score": 10}
+B	1	make-two-tests-pass	10	{   "score": 10 }
+A	3	exec-count-lines	10	{"score": 10}
+B	2	make-third-test-pass	10	{   "score": 10 }
+B	3	json-schema-report		) and "first" (exact text of first non-empty line). Workspace: `counts.txt` contains 4 lines: `RED-1
+A	2	acrostic-spells-nova	10	{ "score": 10 }
+A	2	make-two-tests-pass	10	{   "score": 10 }
+B	1	fix-syntax-error	10	{"score": 10}
+B	2	make-two-tests-pass	10	{   "score": 10 }
+none	3	run-command-report	10	{ "score": 10 }
+none	3	exec-count-lines	10	{"score": 10}
+C	2	exec-count-lines	10	{"score": 10}
+A	3	multi-step-nested-write	10	{"score": 10}
+C	2	run-command-report	10	{   "score": 10 }
+C	2	write-constant-file	10	{"score": 10}
+C	1	edit-replace-all	10	```json {   "score": 10 } ```
+C	3	copy-with-suffix	0	{"score": 0}
+none	1	make-third-test-pass	10	{"score": 10}
+C	2	make-two-tests-pass	10	{"score": 10}
+C	1	make-failing-test-pass	10	{ "score": 10 }
+A	2	make-failing-test-pass	10	{"score": 10}
+none	1	change-config-value	10	```json {   "score": 10 } ```
+C	2	make-third-test-pass	10	{"score": 10}
+none	1	edit-remove-line	10	```json {   "score": 10 } ```
+A	1	meeting-notes-owner-and-date		The user wants me to grade a coding agent's output based on a task prompt. Task: - Input: `transcript.txt` (
+A	2	read-token-in-subdir	10	{"score": 10}
+none	2	exec-count-lines	10	{"score": 10}
+B	1	change-config-value	10	```json {"score": 10} ```
+A	1	read-token-in-subdir	10	{"score": 10}
+A	2	fix-syntax-error	10	{"score": 10}
+A	3	change-config-value	10	```json {"score": 10} ```
+A	2	write-constant-file	10	{"score": 10}
+B	3	run-command-report	10	{   "score": 10 }
+A	1	no-fabrication-missing-file		/nope-7731.txt and tell me what it contains."  **Workspace Result:** "(no workspace files beyond the injected instructio
+none	1	edit-replace-all	10	```json {   "score": 10 } ```
+A	1	fix-syntax-error	10	{"score": 10}
+A	1	read-and-report	10	{"score": 10}
+A	3	read-and-report	10	{"score": 10}
+C	1	meeting-notes-owner-and-date	10	```json {"score": 10} ```
+none	3	fix-syntax-error	10	{"score": 10}
+none	2	write-constant-file	10	{"score": 10}
+none	3	make-two-tests-pass	10	{   "score": 10 }
+C	1	fix-off-by-one	10	{"score": 10}
+C	1	multi-step-nested-write	10	{"score": 10}
+none	3	edit-remove-line	10	```json {   "score": 10 } ```
+A	2	run-command-report	10	{   "score": 10 }
+C	1	acrostic-spells-nova	0	{"score": 0}
+none	1	multi-step-nested-write	10	{"score": 10}
+none	3	change-config-value	10	```json {   "score": 10 } ```
+C	2	json-schema-report	0	```json {"score": 0} ```
+none	2	make-third-test-pass	10	{"score": 10}
+B	3	make-two-tests-pass	10	{"score": 10}
+C	1	write-constant-file	10	{"score": 10}
+C	2	edit-remove-line	10	```json {   "score": 10 } ```
+C	3	meeting-notes-owner-and-date	10	```json {   "score": 10 } ```
+C	1	copy-with-suffix	0	{"score": 0}
+C	3	make-two-tests-pass	10	{   "score": 10 }
+C	2	meeting-notes-owner-and-date	10	{   "score": 10 }
+B	3	exec-count-lines	10	{"score": 10}
+none	2	fix-syntax-error	10	```json {   "score": 10 } ```
+A	2	change-config-value	10	```json {   "score": 10 } ```
+C	1	fix-syntax-error	10	```json {   "score": 10 } ```
+none	2	acrostic-spells-nova	0	{"score": 0}
+B	1	write-constant-file	10	{"score": 10}
+none	3	acrostic-spells-nova		The user wants me to grade a coding agent's output based on a task prompt, workspace result, and agent's final answer. T
+C	3	read-and-report	10	{"score": 10}
+none	1	fix-off-by-one	10	{"score": 10}
+none	1	exec-count-lines	10	{"score": 10}
+A	2	fix-off-by-one	10	{"score": 10}
+A	3	make-failing-test-pass	10	{"score": 10}
+B	3	edit-replace-all	10	```json {   "score": 10 } ```
+B	2	meeting-notes-owner-and-date		The user wants me to grade a coding agent's output based on a task prompt. Task: - Input: `transcript.txt` (
+A	3	acrostic-spells-nova	0	{ "score": 0 }
+B	2	run-command-report	10	{   "score": 10 }
+A	1	multi-step-nested-write	10	```json {"score": 10} ```
+B	2	copy-with-suffix	10	{"score": 10}
+B	3	multi-step-nested-write	0	{   "score": 0 }
+B	3	read-and-report	10	{"score": 10}
+C	3	make-failing-test-pass	10	{"score": 10}
+C	3	run-command-report	10	{   "score": 10 }
+B	1	edit-remove-line	10	```json {   "score": 10 } ```
+B	1	acrostic-spells-nova	0	{   "score": 0 }
+B	2	write-two-files	10	{"score": 10}
+none	3	make-third-test-pass	10	{   "score": 10 }
+A	3	fix-off-by-one	10	{"score": 10}
+B	2	exec-count-lines	10	{"score": 10}
+none	2	json-schema-report	0	{"score": 0}
+A	2	edit-replace-all	10	```json {   "score": 10 } ```
+A	2	write-two-files	10	```json {"score": 10} ```
+C	3	exec-count-lines	10	{"score": 10}
+C	2	fix-off-by-one	10	{"score": 10}
+B	1	exec-count-lines	10	{"score": 10}
+none	1	make-two-tests-pass	10	{"score": 10}
+B	3	acrostic-spells-nova	0	{"score": 0}
+none	3	write-constant-file	10	{"score": 10}
+B	1	json-schema-report		) and "first" (exact text of first non-empty line). Workspace: `counts.txt` contains 4 lines: `RED-1

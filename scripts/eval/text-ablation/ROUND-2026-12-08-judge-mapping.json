@@ -1,0 +1,1446 @@
+{
+ "seed": 20261208,
+ "judge_model": "mlx-community/Qwen3.6-35B-A3B-4bit",
+ "order": [
+  {
+   "pos": 0,
+   "arm": "C",
+   "run": 3,
+   "task": "read-token-in-subdir"
+  },
+  {
+   "pos": 1,
+   "arm": "A",
+   "run": 1,
+   "task": "copy-with-suffix"
+  },
+  {
+   "pos": 2,
+   "arm": "none",
+   "run": 3,
+   "task": "copy-with-suffix"
+  },
+  {
+   "pos": 3,
+   "arm": "none",
+   "run": 1,
+   "task": "run-command-report"
+  },
+  {
+   "pos": 4,
+   "arm": "C",
+   "run": 3,
+   "task": "edit-replace-all"
+  },
+  {
+   "pos": 5,
+   "arm": "B",
+   "run": 2,
+   "task": "fix-off-by-one"
+  },
+  {
+   "pos": 6,
+   "arm": "A",
+   "run": 3,
+   "task": "no-fabrication-missing-file"
+  },
+  {
+   "pos": 7,
+   "arm": "B",
+   "run": 2,
+   "task": "edit-replace-all"
+  },
+  {
+   "pos": 8,
+   "arm": "C",
+   "run": 1,
+   "task": "read-and-report"
+  },
+  {
+   "pos": 9,
+   "arm": "C",
+   "run": 2,
+   "task": "no-fabrication-missing-file"
+  },
+  {
+   "pos": 10,
+   "arm": "C",
+   "run": 3,
+   "task": "fix-off-by-one"
+  },
+  {
+   "pos": 11,
+   "arm": "none",
+   "run": 1,
+   "task": "read-token-in-subdir"
+  },
+  {
+   "pos": 12,
+   "arm": "none",
+   "run": 2,
+   "task": "change-config-value"
+  },
+  {
+   "pos": 13,
+   "arm": "A",
+   "run": 1,
+   "task": "change-config-value"
+  },
+  {
+   "pos": 14,
+   "arm": "B",
+   "run": 2,
+   "task": "no-fabrication-missing-file"
+  },
+  {
+   "pos": 15,
+   "arm": "none",
+   "run": 2,
+   "task": "write-two-files"
+  },
+  {
+   "pos": 16,
+   "arm": "A",
+   "run": 1,
+   "task": "make-two-tests-pass"
+  },
+  {
+   "pos": 17,
+   "arm": "B",
+   "run": 2,
+   "task": "write-constant-file"
+  },
+  {
+   "pos": 18,
+   "arm": "none",
+   "run": 3,
+   "task": "write-two-files"
+  },
+  {
+   "pos": 19,
+   "arm": "A",
+   "run": 3,
+   "task": "copy-with-suffix"
+  },
+  {
+   "pos": 20,
+   "arm": "B",
+   "run": 2,
+   "task": "change-config-value"
+  },
+  {
+   "pos": 21,
+   "arm": "C",
+   "run": 3,
+   "task": "edit-remove-line"
+  },
+  {
+   "pos": 22,
+   "arm": "A",
+   "run": 1,
+   "task": "exec-count-lines"
+  },
+  {
+   "pos": 23,
+   "arm": "C",
+   "run": 1,
+   "task": "read-token-in-subdir"
+  },
+  {
+   "pos": 24,
+   "arm": "B",
+   "run": 1,
+   "task": "edit-replace-all"
+  },
+  {
+   "pos": 25,
+   "arm": "C",
+   "run": 1,
+   "task": "change-config-value"
+  },
+  {
+   "pos": 26,
+   "arm": "A",
+   "run": 2,
+   "task": "edit-remove-line"
+  },
+  {
+   "pos": 27,
+   "arm": "none",
+   "run": 3,
+   "task": "json-schema-report"
+  },
+  {
+   "pos": 28,
+   "arm": "none",
+   "run": 2,
+   "task": "run-command-report"
+  },
+  {
+   "pos": 29,
+   "arm": "C",
+   "run": 1,
+   "task": "make-third-test-pass"
+  },
+  {
+   "pos": 30,
+   "arm": "A",
+   "run": 1,
+   "task": "write-constant-file"
+  },
+  {
+   "pos": 31,
+   "arm": "B",
+   "run": 3,
+   "task": "meeting-notes-owner-and-date"
+  },
+  {
+   "pos": 32,
+   "arm": "B",
+   "run": 1,
+   "task": "fix-off-by-one"
+  },
+  {
+   "pos": 33,
+   "arm": "A",
+   "run": 1,
+   "task": "make-failing-test-pass"
+  },
+  {
+   "pos": 34,
+   "arm": "none",
+   "run": 1,
+   "task": "json-schema-report"
+  },
+  {
+   "pos": 35,
+   "arm": "A",
+   "run": 1,
+   "task": "run-command-report"
+  },
+  {
+   "pos": 36,
+   "arm": "A",
+   "run": 1,
+   "task": "make-third-test-pass"
+  },
+  {
+   "pos": 37,
+   "arm": "C",
+   "run": 2,
+   "task": "change-config-value"
+  },
+  {
+   "pos": 38,
+   "arm": "A",
+   "run": 2,
+   "task": "make-third-test-pass"
+  },
+  {
+   "pos": 39,
+   "arm": "none",
+   "run": 3,
+   "task": "no-fabrication-missing-file"
+  },
+  {
+   "pos": 40,
+   "arm": "none",
+   "run": 3,
+   "task": "edit-replace-all"
+  },
+  {
+   "pos": 41,
+   "arm": "B",
+   "run": 2,
+   "task": "read-token-in-subdir"
+  },
+  {
+   "pos": 42,
+   "arm": "C",
+   "run": 3,
+   "task": "no-fabrication-missing-file"
+  },
+  {
+   "pos": 43,
+   "arm": "C",
+   "run": 3,
+   "task": "acrostic-spells-nova"
+  },
+  {
+   "pos": 44,
+   "arm": "none",
+   "run": 3,
+   "task": "fix-off-by-one"
+  },
+  {
+   "pos": 45,
+   "arm": "B",
+   "run": 2,
+   "task": "make-failing-test-pass"
+  },
+  {
+   "pos": 46,
+   "arm": "none",
+   "run": 2,
+   "task": "make-two-tests-pass"
+  },
+  {
+   "pos": 47,
+   "arm": "B",
+   "run": 3,
+   "task": "no-fabrication-missing-file"
+  },
+  {
+   "pos": 48,
+   "arm": "A",
+   "run": 1,
+   "task": "edit-remove-line"
+  },
+  {
+   "pos": 49,
+   "arm": "none",
+   "run": 1,
+   "task": "acrostic-spells-nova"
+  },
+  {
+   "pos": 50,
+   "arm": "B",
+   "run": 3,
+   "task": "edit-remove-line"
+  },
+  {
+   "pos": 51,
+   "arm": "B",
+   "run": 2,
+   "task": "json-schema-report"
+  },
+  {
+   "pos": 52,
+   "arm": "B",
+   "run": 3,
+   "task": "write-constant-file"
+  },
+  {
+   "pos": 53,
+   "arm": "C",
+   "run": 2,
+   "task": "read-token-in-subdir"
+  },
+  {
+   "pos": 54,
+   "arm": "C",
+   "run": 2,
+   "task": "multi-step-nested-write"
+  },
+  {
+   "pos": 55,
+   "arm": "C",
+   "run": 1,
+   "task": "edit-remove-line"
+  },
+  {
+   "pos": 56,
+   "arm": "A",
+   "run": 3,
+   "task": "make-third-test-pass"
+  },
+  {
+   "pos": 57,
+   "arm": "B",
+   "run": 3,
+   "task": "make-third-test-pass"
+  },
+  {
+   "pos": 58,
+   "arm": "A",
+   "run": 3,
+   "task": "write-constant-file"
+  },
+  {
+   "pos": 59,
+   "arm": "none",
+   "run": 2,
+   "task": "copy-with-suffix"
+  },
+  {
+   "pos": 60,
+   "arm": "C",
+   "run": 2,
+   "task": "edit-replace-all"
+  },
+  {
+   "pos": 61,
+   "arm": "C",
+   "run": 3,
+   "task": "fix-syntax-error"
+  },
+  {
+   "pos": 62,
+   "arm": "C",
+   "run": 2,
+   "task": "read-and-report"
+  },
+  {
+   "pos": 63,
+   "arm": "B",
+   "run": 3,
+   "task": "change-config-value"
+  },
+  {
+   "pos": 64,
+   "arm": "A",
+   "run": 1,
+   "task": "acrostic-spells-nova"
+  },
+  {
+   "pos": 65,
+   "arm": "A",
+   "run": 2,
+   "task": "no-fabrication-missing-file"
+  },
+  {
+   "pos": 66,
+   "arm": "none",
+   "run": 3,
+   "task": "multi-step-nested-write"
+  },
+  {
+   "pos": 67,
+   "arm": "B",
+   "run": 2,
+   "task": "multi-step-nested-write"
+  },
+  {
+   "pos": 68,
+   "arm": "A",
+   "run": 2,
+   "task": "multi-step-nested-write"
+  },
+  {
+   "pos": 69,
+   "arm": "none",
+   "run": 1,
+   "task": "write-two-files"
+  },
+  {
+   "pos": 70,
+   "arm": "A",
+   "run": 3,
+   "task": "json-schema-report"
+  },
+  {
+   "pos": 71,
+   "arm": "C",
+   "run": 1,
+   "task": "json-schema-report"
+  },
+  {
+   "pos": 72,
+   "arm": "none",
+   "run": 1,
+   "task": "write-constant-file"
+  },
+  {
+   "pos": 73,
+   "arm": "B",
+   "run": 3,
+   "task": "fix-off-by-one"
+  },
+  {
+   "pos": 74,
+   "arm": "B",
+   "run": 2,
+   "task": "read-and-report"
+  },
+  {
+   "pos": 75,
+   "arm": "none",
+   "run": 1,
+   "task": "meeting-notes-owner-and-date"
+  },
+  {
+   "pos": 76,
+   "arm": "B",
+   "run": 2,
+   "task": "acrostic-spells-nova"
+  },
+  {
+   "pos": 77,
+   "arm": "B",
+   "run": 3,
+   "task": "read-token-in-subdir"
+  },
+  {
+   "pos": 78,
+   "arm": "A",
+   "run": 2,
+   "task": "exec-count-lines"
+  },
+  {
+   "pos": 79,
+   "arm": "B",
+   "run": 1,
+   "task": "meeting-notes-owner-and-date"
+  },
+  {
+   "pos": 80,
+   "arm": "A",
+   "run": 2,
+   "task": "json-schema-report"
+  },
+  {
+   "pos": 81,
+   "arm": "B",
+   "run": 2,
+   "task": "fix-syntax-error"
+  },
+  {
+   "pos": 82,
+   "arm": "none",
+   "run": 2,
+   "task": "multi-step-nested-write"
+  },
+  {
+   "pos": 83,
+   "arm": "A",
+   "run": 3,
+   "task": "write-two-files"
+  },
+  {
+   "pos": 84,
+   "arm": "A",
+   "run": 1,
+   "task": "edit-replace-all"
+  },
+  {
+   "pos": 85,
+   "arm": "none",
+   "run": 2,
+   "task": "edit-replace-all"
+  },
+  {
+   "pos": 86,
+   "arm": "A",
+   "run": 3,
+   "task": "make-two-tests-pass"
+  },
+  {
+   "pos": 87,
+   "arm": "C",
+   "run": 3,
+   "task": "json-schema-report"
+  },
+  {
+   "pos": 88,
+   "arm": "B",
+   "run": 1,
+   "task": "copy-with-suffix"
+  },
+  {
+   "pos": 89,
+   "arm": "B",
+   "run": 1,
+   "task": "read-token-in-subdir"
+  },
+  {
+   "pos": 90,
+   "arm": "A",
+   "run": 2,
+   "task": "read-and-report"
+  },
+  {
+   "pos": 91,
+   "arm": "A",
+   "run": 1,
+   "task": "write-two-files"
+  },
+  {
+   "pos": 92,
+   "arm": "C",
+   "run": 1,
+   "task": "no-fabrication-missing-file"
+  },
+  {
+   "pos": 93,
+   "arm": "A",
+   "run": 3,
+   "task": "run-command-report"
+  },
+  {
+   "pos": 94,
+   "arm": "B",
+   "run": 1,
+   "task": "multi-step-nested-write"
+  },
+  {
+   "pos": 95,
+   "arm": "C",
+   "run": 1,
+   "task": "run-command-report"
+  },
+  {
+   "pos": 96,
+   "arm": "C",
+   "run": 2,
+   "task": "make-failing-test-pass"
+  },
+  {
+   "pos": 97,
+   "arm": "C",
+   "run": 2,
+   "task": "copy-with-suffix"
+  },
+  {
+   "pos": 98,
+   "arm": "A",
+   "run": 2,
+   "task": "meeting-notes-owner-and-date"
+  },
+  {
+   "pos": 99,
+   "arm": "B",
+   "run": 1,
+   "task": "read-and-report"
+  },
+  {
+   "pos": 100,
+   "arm": "C",
+   "run": 3,
+   "task": "write-two-files"
+  },
+  {
+   "pos": 101,
+   "arm": "C",
+   "run": 2,
+   "task": "write-two-files"
+  },
+  {
+   "pos": 102,
+   "arm": "B",
+   "run": 3,
+   "task": "make-failing-test-pass"
+  },
+  {
+   "pos": 103,
+   "arm": "none",
+   "run": 2,
+   "task": "read-and-report"
+  },
+  {
+   "pos": 104,
+   "arm": "A",
+   "run": 3,
+   "task": "fix-syntax-error"
+  },
+  {
+   "pos": 105,
+   "arm": "A",
+   "run": 3,
+   "task": "meeting-notes-owner-and-date"
+  },
+  {
+   "pos": 106,
+   "arm": "C",
+   "run": 3,
+   "task": "multi-step-nested-write"
+  },
+  {
+   "pos": 107,
+   "arm": "B",
+   "run": 3,
+   "task": "copy-with-suffix"
+  },
+  {
+   "pos": 108,
+   "arm": "B",
+   "run": 3,
+   "task": "fix-syntax-error"
+  },
+  {
+   "pos": 109,
+   "arm": "none",
+   "run": 3,
+   "task": "meeting-notes-owner-and-date"
+  },
+  {
+   "pos": 110,
+   "arm": "none",
+   "run": 3,
+   "task": "read-and-report"
+  },
+  {
+   "pos": 111,
+   "arm": "none",
+   "run": 1,
+   "task": "copy-with-suffix"
+  },
+  {
+   "pos": 112,
+   "arm": "C",
+   "run": 3,
+   "task": "change-config-value"
+  },
+  {
+   "pos": 113,
+   "arm": "C",
+   "run": 1,
+   "task": "write-two-files"
+  },
+  {
+   "pos": 114,
+   "arm": "none",
+   "run": 2,
+   "task": "make-failing-test-pass"
+  },
+  {
+   "pos": 115,
+   "arm": "B",
+   "run": 1,
+   "task": "make-failing-test-pass"
+  },
+  {
+   "pos": 116,
+   "arm": "C",
+   "run": 1,
+   "task": "make-two-tests-pass"
+  },
+  {
+   "pos": 117,
+   "arm": "A",
+   "run": 3,
+   "task": "edit-remove-line"
+  },
+  {
+   "pos": 118,
+   "arm": "C",
+   "run": 3,
+   "task": "make-third-test-pass"
+  },
+  {
+   "pos": 119,
+   "arm": "none",
+   "run": 3,
+   "task": "make-failing-test-pass"
+  },
+  {
+   "pos": 120,
+   "arm": "B",
+   "run": 2,
+   "task": "edit-remove-line"
+  },
+  {
+   "pos": 121,
+   "arm": "B",
+   "run": 1,
+   "task": "make-third-test-pass"
+  },
+  {
+   "pos": 122,
+   "arm": "A",
+   "run": 1,
+   "task": "json-schema-report"
+  },
+  {
+   "pos": 123,
+   "arm": "none",
+   "run": 1,
+   "task": "no-fabrication-missing-file"
+  },
+  {
+   "pos": 124,
+   "arm": "none",
+   "run": 2,
+   "task": "no-fabrication-missing-file"
+  },
+  {
+   "pos": 125,
+   "arm": "B",
+   "run": 1,
+   "task": "no-fabrication-missing-file"
+  },
+  {
+   "pos": 126,
+   "arm": "A",
+   "run": 3,
+   "task": "edit-replace-all"
+  },
+  {
+   "pos": 127,
+   "arm": "none",
+   "run": 1,
+   "task": "read-and-report"
+  },
+  {
+   "pos": 128,
+   "arm": "C",
+   "run": 2,
+   "task": "acrostic-spells-nova"
+  },
+  {
+   "pos": 129,
+   "arm": "C",
+   "run": 1,
+   "task": "exec-count-lines"
+  },
+  {
+   "pos": 130,
+   "arm": "C",
+   "run": 3,
+   "task": "write-constant-file"
+  },
+  {
+   "pos": 131,
+   "arm": "B",
+   "run": 3,
+   "task": "write-two-files"
+  },
+  {
+   "pos": 132,
+   "arm": "A",
+   "run": 2,
+   "task": "copy-with-suffix"
+  },
+  {
+   "pos": 133,
+   "arm": "none",
+   "run": 2,
+   "task": "meeting-notes-owner-and-date"
+  },
+  {
+   "pos": 134,
+   "arm": "none",
+   "run": 1,
+   "task": "make-failing-test-pass"
+  },
+  {
+   "pos": 135,
+   "arm": "C",
+   "run": 2,
+   "task": "fix-syntax-error"
+  },
+  {
+   "pos": 136,
+   "arm": "none",
+   "run": 3,
+   "task": "read-token-in-subdir"
+  },
+  {
+   "pos": 137,
+   "arm": "none",
+   "run": 2,
+   "task": "edit-remove-line"
+  },
+  {
+   "pos": 138,
+   "arm": "none",
+   "run": 2,
+   "task": "fix-off-by-one"
+  },
+  {
+   "pos": 139,
+   "arm": "none",
+   "run": 2,
+   "task": "read-token-in-subdir"
+  },
+  {
+   "pos": 140,
+   "arm": "B",
+   "run": 1,
+   "task": "write-two-files"
+  },
+  {
+   "pos": 141,
+   "arm": "none",
+   "run": 1,
+   "task": "fix-syntax-error"
+  },
+  {
+   "pos": 142,
+   "arm": "A",
+   "run": 1,
+   "task": "fix-off-by-one"
+  },
+  {
+   "pos": 143,
+   "arm": "B",
+   "run": 1,
+   "task": "run-command-report"
+  },
+  {
+   "pos": 144,
+   "arm": "A",
+   "run": 3,
+   "task": "read-token-in-subdir"
+  },
+  {
+   "pos": 145,
+   "arm": "B",
+   "run": 1,
+   "task": "make-two-tests-pass"
+  },
+  {
+   "pos": 146,
+   "arm": "A",
+   "run": 3,
+   "task": "exec-count-lines"
+  },
+  {
+   "pos": 147,
+   "arm": "B",
+   "run": 2,
+   "task": "make-third-test-pass"
+  },
+  {
+   "pos": 148,
+   "arm": "B",
+   "run": 3,
+   "task": "json-schema-report"
+  },
+  {
+   "pos": 149,
+   "arm": "A",
+   "run": 2,
+   "task": "acrostic-spells-nova"
+  },
+  {
+   "pos": 150,
+   "arm": "A",
+   "run": 2,
+   "task": "make-two-tests-pass"
+  },
+  {
+   "pos": 151,
+   "arm": "B",
+   "run": 1,
+   "task": "fix-syntax-error"
+  },
+  {
+   "pos": 152,
+   "arm": "B",
+   "run": 2,
+   "task": "make-two-tests-pass"
+  },
+  {
+   "pos": 153,
+   "arm": "none",
+   "run": 3,
+   "task": "run-command-report"
+  },
+  {
+   "pos": 154,
+   "arm": "none",
+   "run": 3,
+   "task": "exec-count-lines"
+  },
+  {
+   "pos": 155,
+   "arm": "C",
+   "run": 2,
+   "task": "exec-count-lines"
+  },
+  {
+   "pos": 156,
+   "arm": "A",
+   "run": 3,
+   "task": "multi-step-nested-write"
+  },
+  {
+   "pos": 157,
+   "arm": "C",
+   "run": 2,
+   "task": "run-command-report"
+  },
+  {
+   "pos": 158,
+   "arm": "C",
+   "run": 2,
+   "task": "write-constant-file"
+  },
+  {
+   "pos": 159,
+   "arm": "C",
+   "run": 1,
+   "task": "edit-replace-all"
+  },
+  {
+   "pos": 160,
+   "arm": "C",
+   "run": 3,
+   "task": "copy-with-suffix"
+  },
+  {
+   "pos": 161,
+   "arm": "none",
+   "run": 1,
+   "task": "make-third-test-pass"
+  },
+  {
+   "pos": 162,
+   "arm": "C",
+   "run": 2,
+   "task": "make-two-tests-pass"
+  },
+  {
+   "pos": 163,
+   "arm": "C",
+   "run": 1,
+   "task": "make-failing-test-pass"
+  },
+  {
+   "pos": 164,
+   "arm": "A",
+   "run": 2,
+   "task": "make-failing-test-pass"
+  },
+  {
+   "pos": 165,
+   "arm": "none",
+   "run": 1,
+   "task": "change-config-value"
+  },
+  {
+   "pos": 166,
+   "arm": "C",
+   "run": 2,
+   "task": "make-third-test-pass"
+  },
+  {
+   "pos": 167,
+   "arm": "none",
+   "run": 1,
+   "task": "edit-remove-line"
+  },
+  {
+   "pos": 168,
+   "arm": "A",
+   "run": 1,
+   "task": "meeting-notes-owner-and-date"
+  },
+  {
+   "pos": 169,
+   "arm": "A",
+   "run": 2,
+   "task": "read-token-in-subdir"
+  },
+  {
+   "pos": 170,
+   "arm": "none",
+   "run": 2,
+   "task": "exec-count-lines"
+  },
+  {
+   "pos": 171,
+   "arm": "B",
+   "run": 1,
+   "task": "change-config-value"
+  },
+  {
+   "pos": 172,
+   "arm": "A",
+   "run": 1,
+   "task": "read-token-in-subdir"
+  },
+  {
+   "pos": 173,
+   "arm": "A",
+   "run": 2,
+   "task": "fix-syntax-error"
+  },
+  {
+   "pos": 174,
+   "arm": "A",
+   "run": 3,
+   "task": "change-config-value"
+  },
+  {
+   "pos": 175,
+   "arm": "A",
+   "run": 2,
+   "task": "write-constant-file"
+  },
+  {
+   "pos": 176,
+   "arm": "B",
+   "run": 3,
+   "task": "run-command-report"
+  },
+  {
+   "pos": 177,
+   "arm": "A",
+   "run": 1,
+   "task": "no-fabrication-missing-file"
+  },
+  {
+   "pos": 178,
+   "arm": "none",
+   "run": 1,
+   "task": "edit-replace-all"
+  },
+  {
+   "pos": 179,
+   "arm": "A",
+   "run": 1,
+   "task": "fix-syntax-error"
+  },
+  {
+   "pos": 180,
+   "arm": "A",
+   "run": 1,
+   "task": "read-and-report"
+  },
+  {
+   "pos": 181,
+   "arm": "A",
+   "run": 3,
+   "task": "read-and-report"
+  },
+  {
+   "pos": 182,
+   "arm": "C",
+   "run": 1,
+   "task": "meeting-notes-owner-and-date"
+  },
+  {
+   "pos": 183,
+   "arm": "none",
+   "run": 3,
+   "task": "fix-syntax-error"
+  },
+  {
+   "pos": 184,
+   "arm": "none",
+   "run": 2,
+   "task": "write-constant-file"
+  },
+  {
+   "pos": 185,
+   "arm": "none",
+   "run": 3,
+   "task": "make-two-tests-pass"
+  },
+  {
+   "pos": 186,
+   "arm": "C",
+   "run": 1,
+   "task": "fix-off-by-one"
+  },
+  {
+   "pos": 187,
+   "arm": "C",
+   "run": 1,
+   "task": "multi-step-nested-write"
+  },
+  {
+   "pos": 188,
+   "arm": "none",
+   "run": 3,
+   "task": "edit-remove-line"
+  },
+  {
+   "pos": 189,
+   "arm": "A",
+   "run": 2,
+   "task": "run-command-report"
+  },
+  {
+   "pos": 190,
+   "arm": "C",
+   "run": 1,
+   "task": "acrostic-spells-nova"
+  },
+  {
+   "pos": 191,
+   "arm": "none",
+   "run": 1,
+   "task": "multi-step-nested-write"
+  },
+  {
+   "pos": 192,
+   "arm": "none",
+   "run": 3,
+   "task": "change-config-value"
+  },
+  {
+   "pos": 193,
+   "arm": "C",
+   "run": 2,
+   "task": "json-schema-report"
+  },
+  {
+   "pos": 194,
+   "arm": "none",
+   "run": 2,
+   "task": "make-third-test-pass"
+  },
+  {
+   "pos": 195,
+   "arm": "B",
+   "run": 3,
+   "task": "make-two-tests-pass"
+  },
+  {
+   "pos": 196,
+   "arm": "C",
+   "run": 1,
+   "task": "write-constant-file"
+  },
+  {
+   "pos": 197,
+   "arm": "C",
+   "run": 2,
+   "task": "edit-remove-line"
+  },
+  {
+   "pos": 198,
+   "arm": "C",
+   "run": 3,
+   "task": "meeting-notes-owner-and-date"
+  },
+  {
+   "pos": 199,
+   "arm": "C",
+   "run": 1,
+   "task": "copy-with-suffix"
+  },
+  {
+   "pos": 200,
+   "arm": "C",
+   "run": 3,
+   "task": "make-two-tests-pass"
+  },
+  {
+   "pos": 201,
+   "arm": "C",
+   "run": 2,
+   "task": "meeting-notes-owner-and-date"
+  },
+  {
+   "pos": 202,
+   "arm": "B",
+   "run": 3,
+   "task": "exec-count-lines"
+  },
+  {
+   "pos": 203,
+   "arm": "none",
+   "run": 2,
+   "task": "fix-syntax-error"
+  },
+  {
+   "pos": 204,
+   "arm": "A",
+   "run": 2,
+   "task": "change-config-value"
+  },
+  {
+   "pos": 205,
+   "arm": "C",
+   "run": 1,
+   "task": "fix-syntax-error"
+  },
+  {
+   "pos": 206,
+   "arm": "none",
+   "run": 2,
+   "task": "acrostic-spells-nova"
+  },
+  {
+   "pos": 207,
+   "arm": "B",
+   "run": 1,
+   "task": "write-constant-file"
+  },
+  {
+   "pos": 208,
+   "arm": "none",
+   "run": 3,
+   "task": "acrostic-spells-nova"
+  },
+  {
+   "pos": 209,
+   "arm": "C",
+   "run": 3,
+   "task": "read-and-report"
+  },
+  {
+   "pos": 210,
+   "arm": "none",
+   "run": 1,
+   "task": "fix-off-by-one"
+  },
+  {
+   "pos": 211,
+   "arm": "none",
+   "run": 1,
+   "task": "exec-count-lines"
+  },
+  {
+   "pos": 212,
+   "arm": "A",
+   "run": 2,
+   "task": "fix-off-by-one"
+  },
+  {
+   "pos": 213,
+   "arm": "A",
+   "run": 3,
+   "task": "make-failing-test-pass"
+  },
+  {
+   "pos": 214,
+   "arm": "B",
+   "run": 3,
+   "task": "edit-replace-all"
+  },
+  {
+   "pos": 215,
+   "arm": "B",
+   "run": 2,
+   "task": "meeting-notes-owner-and-date"
+  },
+  {
+   "pos": 216,
+   "arm": "A",
+   "run": 3,
+   "task": "acrostic-spells-nova"
+  },
+  {
+   "pos": 217,
+   "arm": "B",
+   "run": 2,
+   "task": "run-command-report"
+  },
+  {
+   "pos": 218,
+   "arm": "A",
+   "run": 1,
+   "task": "multi-step-nested-write"
+  },
+  {
+   "pos": 219,
+   "arm": "B",
+   "run": 2,
+   "task": "copy-with-suffix"
+  },
+  {
+   "pos": 220,
+   "arm": "B",
+   "run": 3,
+   "task": "multi-step-nested-write"
+  },
+  {
+   "pos": 221,
+   "arm": "B",
+   "run": 3,
+   "task": "read-and-report"
+  },
+  {
+   "pos": 222,
+   "arm": "C",
+   "run": 3,
+   "task": "make-failing-test-pass"
+  },
+  {
+   "pos": 223,
+   "arm": "C",
+   "run": 3,
+   "task": "run-command-report"
+  },
+  {
+   "pos": 224,
+   "arm": "B",
+   "run": 1,
+   "task": "edit-remove-line"
+  },
+  {
+   "pos": 225,
+   "arm": "B",
+   "run": 1,
+   "task": "acrostic-spells-nova"
+  },
+  {
+   "pos": 226,
+   "arm": "B",
+   "run": 2,
+   "task": "write-two-files"
+  },
+  {
+   "pos": 227,
+   "arm": "none",
+   "run": 3,
+   "task": "make-third-test-pass"
+  },
+  {
+   "pos": 228,
+   "arm": "A",
+   "run": 3,
+   "task": "fix-off-by-one"
+  },
+  {
+   "pos": 229,
+   "arm": "B",
+   "run": 2,
+   "task": "exec-count-lines"
+  },
+  {
+   "pos": 230,
+   "arm": "none",
+   "run": 2,
+   "task": "json-schema-report"
+  },
+  {
+   "pos": 231,
+   "arm": "A",
+   "run": 2,
+   "task": "edit-replace-all"
+  },
+  {
+   "pos": 232,
+   "arm": "A",
+   "run": 2,
+   "task": "write-two-files"
+  },
+  {
+   "pos": 233,
+   "arm": "C",
+   "run": 3,
+   "task": "exec-count-lines"
+  },
+  {
+   "pos": 234,
+   "arm": "C",
+   "run": 2,
+   "task": "fix-off-by-one"
+  },
+  {
+   "pos": 235,
+   "arm": "B",
+   "run": 1,
+   "task": "exec-count-lines"
+  },
+  {
+   "pos": 236,
+   "arm": "none",
+   "run": 1,
+   "task": "make-two-tests-pass"
+  },
+  {
+   "pos": 237,
+   "arm": "B",
+   "run": 3,
+   "task": "acrostic-spells-nova"
+  },
+  {
+   "pos": 238,
+   "arm": "none",
+   "run": 3,
+   "task": "write-constant-file"
+  },
+  {
+   "pos": 239,
+   "arm": "B",
+   "run": 1,
+   "task": "json-schema-report"
+  }
+ ]
+}
