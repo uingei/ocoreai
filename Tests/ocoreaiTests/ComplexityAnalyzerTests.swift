@@ -121,6 +121,84 @@ struct ComplexityAnalyzerKeywordTests {
     }
 }
 
+/// Word-boundary signal matching. Measured 12-08: bare `contains` let ordinary
+/// words carry domain signals — "capital"/"rapid" contain "api", "show" contains
+/// "how", "this" contains "hi" — and the live pre-flight charged the wrong
+/// scaffold for it ("What is the capital of France?" +82 code tokens,
+/// "What is 2FA?" +59 math tokens; CHANGELOG 12-08). ASCII signals must start
+/// at a word boundary; CJK signals have no word boundaries and stay substrings.
+@Suite("ComplexityAnalyzer — Word-Boundary Signals")
+struct ComplexityAnalyzerWordBoundaryTests {
+
+    @Test("'capital' does not fire the 'api' code signal — stays .factual")
+    func testCapitalStaysFactual() async {
+        let analyzer = ComplexityAnalyzer()
+        let type = await analyzer.getTaskType(for: "What is the capital of France?")
+        #expect(type == .factual)
+    }
+
+    @Test("'rapid' does not fire the 'api' code signal — stays .factual")
+    func testRapidStaysFactual() async {
+        let analyzer = ComplexityAnalyzer()
+        let type = await analyzer.getTaskType(for: "What is a rapid way to learn?")
+        #expect(type == .factual)
+    }
+
+    @Test("'show me' does not fire the 'how' analysis signal — stays .casual")
+    func testShowMeStaysCasual() async {
+        let analyzer = ComplexityAnalyzer()
+        let type = await analyzer.getTaskType(for: "show me the list")
+        #expect(type == .casual)
+    }
+
+    @Test("'object' no longer hijacks prose — 'what is the object of' stays .factual")
+    func testObjectStaysFactual() async {
+        let analyzer = ComplexityAnalyzer()
+        let type = await analyzer.getTaskType(for: "What is the object of this exercise?")
+        #expect(type == .factual)
+    }
+
+    @Test("'2FA' is a definition, not arithmetic — stays .factual")
+    func testTwoFAIsFactual() async {
+        let analyzer = ComplexityAnalyzer()
+        let type = await analyzer.getTaskType(for: "What is 2FA?")
+        #expect(type == .factual)
+    }
+
+    @Test("Arithmetic expression '2+2' → .math without a 'what is 2' substring")
+    func testArithmeticExpression() async {
+        let analyzer = ComplexityAnalyzer()
+        let type = await analyzer.getTaskType(for: "What is 2+2?")
+        #expect(type == .math)
+    }
+
+    @Test("'debug' keeps the code path the 'bug' substring used to carry")
+    func testDebugStaysCode() async {
+        let analyzer = ComplexityAnalyzer()
+        let type = await analyzer.getTaskType(for: "debug this error")
+        #expect(type == .code)
+    }
+
+    @Test("CJK-adjacent 'api' still fires .code — CJK characters are word boundaries")
+    func testCjkAdjacentApiStillCode() async {
+        let analyzer = ComplexityAnalyzer()
+        let type = await analyzer.getTaskType(for: "这个api怎么用")
+        #expect(type == .code)
+    }
+
+    @Test("Spaced arithmetic '6 * 7' → .math; date '10/20/2026' is not arithmetic")
+    func testArithmeticSpacingAndSlashExclusion() async {
+        let analyzer = ComplexityAnalyzer()
+        let spaced = await analyzer.getTaskType(for: "what is 6 * 7")
+        #expect(spaced == .math)
+        // "/" stays out of the operator set on purpose: a slash-date must not
+        // buy a calculation protocol. "10/20/2026" hits no signal → semantic
+        // fallback or .general, never .math via arithmetic.
+        let date = await analyzer.getTaskType(for: "what day was 10/20/2026")
+        #expect(date != .math)
+    }
+}
+
 @Suite("ComplexityAnalyzer — Scoring Dimensions")
 struct ComplexityAnalyzerScoringTests {
 

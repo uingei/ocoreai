@@ -326,7 +326,9 @@ extension ComplexityAnalyzer {
     /// Classify the input into a task type for downstream scaffold selection.
     ///
     /// Two-phase classification:
-    /// 1. Keyword matching (fast, zero-download overhead)
+    /// 1. Keyword matching (fast, zero-download overhead); ASCII keywords must
+    ///    start at a word boundary (``matchesSignal(_:_)``), math additionally
+    ///    matches an arithmetic expression (``containsArithmeticExpression(_:)``)
     /// 2. NLContextualEmbedding semantic fallback when keywords return .general
     ///
     /// Priority: code > math > json > comparison > analysis > factual > casual.
@@ -345,29 +347,35 @@ extension ComplexityAnalyzer {
             "```python", "```javascript", "```typescript", "```markdown",
             "write code", "实现", "implement", "function", "class ",
             "def ", "func ", "fn ", "method", "endpoint", "api",
-            "bug", "fix this", "报错", "error:", "traceback", "crash",
+            "bug", "debug", "fix this", "报错", "error:", "traceback", "crash",
             "refactor", "重构", "optimize", "优化",
         ]
-        if hasCodeFence || codeSignals.contains(where: { lower.contains($0) }) {
+        if hasCodeFence || codeSignals.contains(where: { matchesSignal(lower, $0) }) {
             return .code
         }
 
-        // Math detection
+        // Math detection. "what is 2" is gone: as a substring it also matched
+        // "2FA"/"2025" (measured 12-08, CHANGELOG); the arithmetic expression
+        // below catches the questions it was written for ("what is 2+2?").
         let mathSignals: [String] = [
-            "calculate", "计算", "how many", "多少个", "what is 2",
+            "calculate", "计算", "how many", "多少个",
             "probability", "概率", "equation", "公式", "derivative", "导数", "integral", "积分",
             "prove", "证明", "theorem", "不等式",
         ]
-        if mathSignals.contains(where: { lower.contains($0) }) {
+        if mathSignals.contains(where: { matchesSignal(lower, $0) })
+            || containsArithmeticExpression(lower)
+        {
             return .math
         }
 
-        // JSON/structured output detection
+        // JSON/structured output detection. "object" is gone: "the object of
+        // the exercise" is prose, and a genuine JSON ask says "json"/"schema"/
+        // "array" (measured 12-08: prose bought the JSON protocol).
         let jsonSignals: [String] = [
-            "json", "json格式", "array", "object", "格式化为",
+            "json", "json格式", "array", "格式化为",
             "output format", "schema", "structured",
         ]
-        if jsonSignals.contains(where: { lower.contains($0) }) {
+        if jsonSignals.contains(where: { matchesSignal(lower, $0) }) {
             return .json
         }
 
@@ -376,7 +384,7 @@ extension ComplexityAnalyzer {
             "compare", "比较", "difference", "区别", "vs", "versus", "对比",
             "trade-off", "权衡", "which is better", "哪个更好",
         ]
-        if comparisonSignals.contains(where: { lower.contains($0) }) {
+        if comparisonSignals.contains(where: { matchesSignal(lower, $0) }) {
             return .comparison
         }
 
@@ -386,7 +394,7 @@ extension ComplexityAnalyzer {
             "evaluate", "评估", "review", "design", "设计", "architecture", "架构",
             "step by step", "步骤", "summarize", "总结", "plan", "计划",
         ]
-        if analysisSignals.contains(where: { lower.contains($0) }) || lineCount > 5 {
+        if analysisSignals.contains(where: { matchesSignal(lower, $0) }) || lineCount > 5 {
             return .analysis
         }
 
@@ -395,7 +403,7 @@ extension ComplexityAnalyzer {
             "what is", "是什么", "who is", "是谁", "define", "定义",
             "when was", "什么时候", "how does", "怎么做",
         ]
-        if factualSignals.contains(where: { lower.contains($0) }) {
+        if factualSignals.contains(where: { matchesSignal(lower, $0) }) {
             return .factual
         }
 
@@ -404,7 +412,7 @@ extension ComplexityAnalyzer {
             "hello", "hi", "你好", "yes", "no", "ok", "好",
             "list", "列表", "show me", "给我看",
         ]
-        if casualSignals.contains(where: { lower.contains($0) }) {
+        if casualSignals.contains(where: { matchesSignal(lower, $0) }) {
             return .casual
         }
 
@@ -424,6 +432,67 @@ extension ComplexityAnalyzer {
         }
 
         return .general
+    }
+
+    /// Whether `signal` occurs in `lower` starting at a word boundary.
+    ///
+    /// Bare `contains` let ordinary words carry domain signals: "api" fired on
+    /// "capital"/"rapid", "how" on "show", "hi" on "this" — each hijacked an
+    /// ordinary question into a domain scaffold (measured 12-08, CHANGELOG).
+    /// The signal may run past its end ("function" matches "functions"); only
+    /// the front must be a boundary. A boundary is the string start or a
+    /// preceding character that is not an ASCII letter, digit or underscore —
+    /// CJK characters boundary on their own (Chinese text carries no spaces),
+    /// so "这个api" still fires. A non-ASCII signal has no word-boundary
+    /// semantics and stays a plain substring.
+    private func matchesSignal(_ lower: String, _ signal: String) -> Bool {
+        guard signal.unicodeScalars.allSatisfy({ $0.isASCII }) else {
+            return lower.contains(signal)
+        }
+        var tail = lower[...]
+        while let found = tail.firstRange(of: signal) {
+            if found.lowerBound == lower.startIndex
+                || !isWordGlueCharacter(lower[lower.index(before: found.lowerBound)])
+            {
+                return true
+            }
+            tail = tail[tail.index(after: found.lowerBound)...]
+        }
+        return false
+    }
+
+    /// The characters that glue a keyword into the word around it.
+    private func isWordGlueCharacter(_ c: Character) -> Bool {
+        c.isASCII && (c.isLetter || c.isNumber || c == "_")
+    }
+
+    /// An arithmetic expression: digit, operator, digit — "2+2", "6 * 7",
+    /// "17 × 23" (spaces allowed around the operator).
+    ///
+    /// "/" is deliberately not an operator: "10/20/2026" and "24/7" are dates
+    /// and idioms, and the two errors are not symmetric — a false .math buys an
+    /// irrelevant calculation protocol, a missed division question only skips
+    /// a scaffold ("calculate 1/2 of 84" still says "calculate").
+    private func containsArithmeticExpression(_ text: String) -> Bool {
+        let operators: Set<Character> = ["+", "*", "×", "÷"]
+        var i = text.startIndex
+        while i < text.endIndex {
+            guard text[i].isNumber else {
+                i = text.index(after: i)
+                continue
+            }
+            var j = text.index(after: i)
+            while j < text.endIndex, text[j].isWhitespace { j = text.index(after: j) }
+            guard j < text.endIndex, operators.contains(text[j]) else {
+                i = j
+                continue
+            }
+            var k = text.index(after: j)
+            while k < text.endIndex, text[k].isWhitespace { k = text.index(after: k) }
+            if k < text.endIndex, text[k].isNumber { return true }
+            i = k
+        }
+        return false
     }
 
     /// History score. Deeper conversations tend to need more context.
