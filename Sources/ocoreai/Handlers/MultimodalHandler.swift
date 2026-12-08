@@ -20,6 +20,7 @@ import Foundation
 import HTTPTypes
 import Hummingbird
 import Logging
+import NIOCore
 
 /// Request: POST /v1/multimodal/capture. Capture camera frame, audio sample, or screen
 struct CaptureRequest: Codable {
@@ -348,6 +349,39 @@ func captureToggleRefusal(
         message:
             "Capture refused — \(channel) is turned off; enable it with POST /v1/multimodal/status {\"\(toggleKey)\": true} or the app's toggle"
     )
+}
+
+/// Whether `address` names this box — 127.0.0.0/8 or ::1, read off the wire bytes so the
+/// host's endianness never enters the question. Everything else is not: a missing address,
+/// a unix peer, an IPv4-mapped v6 — the capture face refuses them by name (ruled 12-03).
+func capturePeerIsLoopback(_ address: SocketAddress?) -> Bool {
+    guard let address else { return false }
+    switch address {
+    case .v4(let v4):
+        return withUnsafeBytes(of: v4.address.sin_addr) { $0.first == 127 }
+    case .v6(let v6):
+        return withUnsafeBytes(of: v6.address.sin6_addr) { bytes in
+            bytes.count == 16 && bytes[15] == 1 && bytes.prefix(15).allSatisfy { $0 == 0 }
+        }
+    case .unixDomainSocket:
+        return false
+    }
+}
+
+/// The capture face answers callers on this box only (ruled 12-03: per-request loopback
+/// discrimination). The peer is the connection's own address, read per request off the
+/// context's channel — a key held on another machine is not a caller on this machine.
+/// `nil` = the caller is on this box.
+func captureRemoteRefusal(peer: SocketAddress?) -> CaptureResponse? {
+    guard capturePeerIsLoopback(peer) else {
+        return CaptureResponse(
+            dataType: "unknown",
+            dataURL: nil,
+            message:
+                "Capture refused — this face answers loopback callers only; peer \(peer?.description ?? "unknown") is not this machine"
+        )
+    }
+    return nil
 }
 
 /// The measured reason a channel produced nothing, appended to a capture failure message.

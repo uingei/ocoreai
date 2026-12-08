@@ -39,6 +39,7 @@ import Foundation
 import HTTPTypes
 import Hummingbird
 import Logging
+import NIOCore
 
 // MARK: - Response Helpers
 
@@ -75,11 +76,17 @@ extension Response {
 // MARK: - Custom RequestContext
 
 /// Custom request context carrying core storage + application-specific data.
-struct OCoreAIContext: RequestContext {
+///
+/// `remoteAddress` is the connection's own peer address, read once per request off the
+/// channel the server accepted on; the capture face's loopback discrimination (ruled
+/// 12-03) reads it here, so a refusal never depends on a header a caller can forge.
+struct OCoreAIContext: RequestContext, RemoteAddressRequestContext {
     var coreContext: CoreRequestContextStorage
+    var remoteAddress: SocketAddress?
 
     init(source: ApplicationRequestContextSource) {
         coreContext = .init(source: source)
+        remoteAddress = source.channel.remoteAddress
     }
 }
 
@@ -1042,6 +1049,11 @@ func buildRouter(
     // MARK: Multimodal (camera / microphone / TTS)
 
     routes.post("/v1/multimodal/capture") { request, context in
+        // The capture face is loopback-only (ruled 12-03): the refusal precedes body
+        // decoding, so a remote caller never reaches the parser either.
+        if let refusal = captureRemoteRefusal(peer: context.remoteAddress) {
+            return try captureWireResponse(refusal)
+        }
         let captureRequest = try await request.decode(
             as: CaptureRequest.self, context: context,
         )
