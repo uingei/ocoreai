@@ -48,6 +48,64 @@ struct ReasoningContentWireTests {
         )
     }
 
+    // MARK: - Budget-truncated turns keep thinking off the answer channel
+    //
+    // Measured 12-08 (LFM3, non-stream + stream settle): a tiny `max_tokens`
+    // cannot fit ThinkingBudgetPolicy's split, so thinking runs unbounded,
+    // exhausts mid-thought, and the fallback published the thought AS `content`
+    // beside finish_reason "length" — a content-only client read the thinking as
+    // the answer. Probe 44 §3's doctrine already names that face a red. The
+    // FM/SDK transport case this fallback exists for RAN TO COMPLETION (the
+    // answer exists, the transport misrouted it), so it never carries "length"
+    // — the gate costs it nothing.
+
+    @Test("text empty + reasoning + finish length → content stays empty")
+    func truncatedTurnDoesNotLaunderThinking() {
+        #expect(
+            contentWireFallback(
+                text: "",
+                reasoning: "The user asks a trivial arithmetic question:",
+                toolCallsPresent: false,
+                finishReason: "length"
+            ) == ""
+        )
+    }
+
+    @Test("text empty + reasoning + finish stop → reasoning still carries the answer")
+    func completedTurnKeepsTheFallback() {
+        #expect(
+            contentWireFallback(
+                text: "",
+                reasoning: "Speed is 1.5 km/min, so 225 km.",
+                toolCallsPresent: false,
+                finishReason: "stop"
+            ) == "Speed is 1.5 km/min, so 225 km."
+        )
+    }
+
+    @Test("omitted finish reason keeps the legacy fallback")
+    func omittedFinishReasonKeepsTheFallback() {
+        #expect(
+            contentWireFallback(
+                text: "",
+                reasoning: "fallback answer text",
+                toolCallsPresent: false
+            ) == "fallback answer text"
+        )
+    }
+
+    @Test("delivered text wins at any finish reason (partial answer is still the answer)")
+    func textPresentWinsAtLength() {
+        #expect(
+            contentWireFallback(
+                text: "The answer is 4.",
+                reasoning: "thinking…",
+                toolCallsPresent: false,
+                finishReason: "length"
+            ) == "The answer is 4."
+        )
+    }
+
     @Test(
         "tool calls present → content always empty (structured channel authoritative)",
         arguments: [

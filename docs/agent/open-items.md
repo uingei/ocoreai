@@ -27,6 +27,14 @@ it waits honestly; every behavior change named here rides an existing flag or re
 - `response_format` beside `tools[]`: stay disclosed (sglang parity); the final-turn grammar waits a real consumer.
 - Stall terminal word: one named `error_code` carrying the ladder's counters (mini-swe-agent shape) replaces the
   std lane's throw out of `toolDispatch`. Ruled; funded by the wedge.
+  **12-09 premise read — the ruling waits honestly, and the row now says what it waits on.** Since
+  10-25 (`06c44108`) the std lane catches the stall throw in the dispatch closure and turns it into
+  terminal wording: the wire receives a finished turn, and no anonymous throw exists to replace. The
+  ruled shape rides a hard stop that would trade the finished turn for an error, and no wedge spin has
+  been measured since the wording landed (the 68/86-refusal counts predate the ladder; 12-08's
+  synthetic repros escaped inside budget). The trigger is a measured non-compliant-model spin:
+  terminal wording on the wire, model calls the same tool again, turns trade refusals against
+  generation passes until `finish=length`.
 - mlx-swift-lm bump: stays a hand on the owner's push window, unchanged.
 - Mid-turn steer default flip: rides the first paired board verdict on the current baseline; bypass lanes keep rollback.
 - Thinking uncounted on the tools lane: accept the disclosure; no local count-only processor (fork cost, no consumer).
@@ -49,6 +57,11 @@ it waits honestly; every behavior change named here rides an existing flag or re
   the harm was measured (probe 64).
 - MTP drafter-mixing witness + MTP decomposition: both wait on one weights fetch (`Qwen3.8-27B-MTP-4bit`),
   which rides the first-run checkpoint act. No decision pending.
+  **12-09 code read, lane dormant here** (0 of 2 090 `Qwen3.6-35B-A3B-4bit` weights are `mtp.*`; the
+  fetch above is what wakes it): a terminal stall breaks the loop after pairing the tool message and
+  yields `.done` with the pre-stall text — the model never reads the terminal wording, so an
+  answer-less stall turn can ship empty or stale content as a finished turn. When the drafter weights
+  land, that break owes either the std lane's answer pass or a named terminal.
 - Inherited context-window clamp: no memory-based policy number; explicit cap + honest 400 + watermark stay.
 - Keyword-guard config seat: unfunded until a consumer; the default stays off.
 - MCP child confinement: ruled yes — platform sandbox at `MCPBridge.connectEndpoint`, throwing and naming the way
@@ -673,6 +686,14 @@ dir); the residual stands as the checkpoint's fact, and any accommodation chosen
   `seconds_remaining_estimate`, and is absent where no estimate exists — a poll cadence is policy, and the file
   omits rather than guesses (gate `AppErrorModelLoadingTests.measuredEstimateRidesRetryAfter`, red-sampled).
   Still open: the pool-owned load task, and whether a human caller should be held or refused at all.
+  **12-09 re-measure sharpening what the task would buy.** A local cold load is cheap: 19 GB
+  `Qwen3.6-35B-A3B-4bit` from disk served a first request in ~3 s (mmap/Metal lazy allocation), so the
+  inline trigger wait only bites the FETCH lane, not on-disk models. And a cancelled fetch converges:
+  the downloader's catch keeps temps on every exit path ("Cancellation included.") with Range/If-Range
+  resume, so a harness-timeout retry continues the bytes instead of livelocking. What stays unpolled:
+  a multi-minute fetch for an explicitly requested uncached model answers the TRIGGERING caller with a
+  hang while every other caller gets 503 + progress + Retry-After. The ruled pool-owned load task
+  waits honestly on that shape.
 - **The Models page now shows every wait; an engine-started one has no Stop yet** (UI/, Engine/). The
   render keys on `ModelWaitFace` ∥ the pool's own `state:"loading"` (`ModelWaitFaceHonestyTests`,
   CHANGELOG 11-05), and only the transfer lane may open/close a progress row, so a waiter's 120 s poll-out can no

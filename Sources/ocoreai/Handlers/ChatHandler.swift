@@ -113,14 +113,17 @@ private func buildCorrectedMessages(
 /// when the text channel is empty, no tool-calls channel is present, and
 /// reasoning text exists, the reasoning text carries the answer on the
 /// wire. `reasoningContent` is always emitted alongside as-is (dedicated
-/// optional channel, nothing lost).
+/// optional channel, nothing lost). The one exception: `finishReason ==
+/// "length"` — a budget-cut turn's reasoning is truncated thought, not a
+/// misrouted answer, and `content` stays empty beside the honest terminal word.
 ///
 /// Coverage: `Tests/ocoreaiTests/ReasoningContentWireTests.swift`.
 func contentWireFallback(
     text: String,
     reasoning: String,
     toolCallsPresent: Bool,
-    toolsPath: Bool = false
+    toolsPath: Bool = false,
+    finishReason: String? = nil
 ) -> String {
     if toolCallsPresent {
         return ""
@@ -136,7 +139,12 @@ func contentWireFallback(
     if toolsPath {
         stripped = OutputSanitizer.stripLeadingToolScaffold(stripped)
     }
-    if stripped.isEmpty, !reasoning.isEmpty {
+    if stripped.isEmpty, !reasoning.isEmpty, finishReason != "length" {
+        // finish_reason "length" means the budget cut the turn: the reasoning
+        // channel holds truncated thought, not a misrouted answer, and
+        // republishing it would launder thinking into the answer (measured
+        // 12-08, LFM3 tiny-budget turns; probe 44 §3's red face). The FM/SDK
+        // transport case ran to completion, so it never carries "length".
         return OutputSanitizer.strip(reasoning)
     }
     return stripped
@@ -1216,7 +1224,8 @@ private func nonStreamWithToolCalling(
                 text: finalContent,
                 reasoning: acc.reasoning,
                 toolCallsPresent: toolCalls != nil,
-                toolsPath: request.tools?.isEmpty == false
+                toolsPath: request.tools?.isEmpty == false,
+                finishReason: finishReasonFinal
             ),
             reasoningContent: acc.reasoning.isEmpty ? nil : acc.reasoning,
             toolCalls: toolCalls),
@@ -1718,7 +1727,8 @@ private func streamWithToolCalling(
             text: streamSettle.content ?? "",
             reasoning: accumulatedEmittedReasoning,
             toolCallsPresent: streamEndToolCalls != nil,
-            toolsPath: request.tools?.isEmpty == false
+            toolsPath: request.tools?.isEmpty == false,
+            finishReason: lastFinishReason
         )
         if !answer.isEmpty, streamEndToolCalls == nil {
             if let contentGuard = streamGuard {
