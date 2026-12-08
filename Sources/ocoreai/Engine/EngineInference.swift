@@ -3730,7 +3730,11 @@ extension EnginePool {
                                     break mtpGenerationLoop
                                 }
                             case .info(let completionInfo):
-                                localTokenCount = completionInfo.generationTokenCount
+                                // Sum, like the std lane: one .info per generate() call and
+                                // the tool loop runs one per step — last-wins reported the
+                                // final step only (same mechanism, measured on the std lane).
+                                localTokenCount =
+                                    (localTokenCount ?? 0) + completionInfo.generationTokenCount
                                 // True input-token count (upstream Evaluate.swift GenerateCompletionInfo.promptTokenCount,
                                 // `inputText.tokens.size`). The wire-accurate `usage.input` value on the MLX axis.
                                 // Handlers currently use a bytes/3|4 heuristic (tokenize throws on MLX, no real
@@ -4572,9 +4576,12 @@ extension EnginePool {
                                         break streamDetailsLoop
                                     }
                                 case .info(let completionInfo):
-                                    if actualTokenCount == nil {
-                                        actualTokenCount = completionInfo.generationTokenCount
-                                    }
+                                    // One .info per generation step; the tool loop runs one
+                                    // step per generate() call, so the turn's total is the sum
+                                    // — first-wins reported step 1 only (measured 12-08: 53 vs 77 delivered).
+                                    actualTokenCount =
+                                        (actualTokenCount ?? 0)
+                                        + completionInfo.generationTokenCount
                                     localPromptTokenCount = completionInfo.promptTokenCount
                                     stdPromptTokenCount = completionInfo.promptTokenCount
                                     localCachedPromptTokenCount =
