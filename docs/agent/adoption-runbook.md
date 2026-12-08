@@ -131,6 +131,16 @@ read `GET /v1/capabilities`, invariant 2 cuts both ways):
   seam and probe 02's arms are the fix and the gate; round in `CHANGELOG.md`). The marketplace install
   (`/plugin install ocoreai --marketplace uingei/ocoreai`) validates green on `claude plugin validate`
   (Provides: skills: ocoreai) — install and consumption are now both measured, not promised.
+- **The wedge's own harness consumed the wire, measured 12-09**: OpenClaw 2026.12.5 — the tree this runbook
+  quotes for "local models are plugins you can swap" (`../references/openclaw/README.md:20`) — is installed
+  here and registered `ocoreai` as an `openai-completions` provider through its official
+  `config patch` route, then finished a write-file task on its own loop (`write` tool once, the exact token
+  on disk, our log self-proves two `Assembled prompt` turns, `winnerProvider=ocoreai`, `fallbackUsed=false`).
+  Two consumer-side registration facts, both honest on our face: the model id is the one `/v1/models`
+  advertises (a bare short name 404s `model_not_found` — the exact-match shape every engine ships, omlx
+  `model_alias` / vllm `--served-model-name`; no alias mechanism until a consumer needs one), and the
+  `--local` embedded runner resolves the provider `apiKey` as an auth-store reference, so the first turn
+  needs `openclaw models auth paste-api-key --provider ocoreai` (any value; the wire is loopback).
 ## The first screen. Twenty lines decide
 
 - **Badge the artefact, not the language**: opencode `README.md:12-14` (Discord members, npm version,
