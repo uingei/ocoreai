@@ -147,17 +147,23 @@ struct MessageHistoryKey: Hashable, Sendable, Codable {
     /// (upstream `ChatSession.swift:711-707`), so these turns block disk reuse.
     // anchor:mlx-swift-lm Libraries/MLXLMCommon/ChatSession.swift image-bearing turn continues warm
     var hasMedia: Bool = false
-    /// Tool traffic renders into the prompt as control text that a caller-supplied
-    /// message list does not describe faithfully, so a ledger containing it is not
-    /// something to bank a prefix skip on.
-    var hasToolTraffic: Bool = false
+    /// Fingerprint of the message's tool payload (call id/name/arguments, or the
+    /// id/name correlating a result). `content` alone cannot describe a tool message:
+    /// an assistant `tool_calls` message may carry empty content, so two different
+    /// calls shared one key, and a ledger that could not name its tool turns was
+    /// refused wholesale (measured 12-09: every openclaw/codex-shaped tool loop was
+    /// discarded from the pool each turn and re-prefilled its whole 17.5K prefix).
+    /// Upstream's `Chat.Message.Tool.storage` is write-only outside its module
+    /// (`Chat.swift`), so the boundary that converts the wire DTO supplies this
+    /// string; `mlxToolCallIdentity` / `mlxToolResultIdentity` are its only homes.
+    var toolHash: Int = 0
 
-    static func from(_ msg: Chat.Message) -> Self {
+    static func from(_ msg: Chat.Message, toolPayload: String? = nil) -> Self {
         Self(
             role: msg.role.rawValue,
             contentHash: DurableHash.fingerprint("\(msg.content)"),
             hasMedia: !msg.images.isEmpty || !msg.videos.isEmpty || !msg.audios.isEmpty,
-            hasToolTraffic: msg.role == .tool || msg.tool != nil
+            toolHash: toolPayload.map { DurableHash.fingerprint($0) } ?? 0
         )
     }
 }
@@ -194,7 +200,13 @@ struct KVCacheManifest: Codable, Sendable {
     /// failed turn for every conversation that persisted before a plan change. Refusing the
     /// snapshot here turns that into what it actually is. One cold turn, and says so on
     /// the ledger instead of the error path.
-    static let currentVersion = 2
+    ///
+    /// 3. `MessageHistoryKey` gained `toolHash` and dropped `hasToolTraffic` (12-09). A v2
+    /// file cannot state a tool payload fingerprint, and an older build reading a v3 file
+    /// would read its tool messages as untrafficked. which is the vacuous-prefix shape the
+    /// 11-16 incident was: refusing the file is one cold turn, that read is silent context
+    /// loss.
+    static let currentVersion = 3
 
     let version: Int
     let modelId: String
@@ -650,10 +662,10 @@ actor MLXSessionPool {
                 // measured 10-21 (probe 27, gemma-4-e2b-it-4bit, one session) a warm
                 // appended turn reused 734 of 758 tokens while the edited resend reused 0.
                 //
-                // The fork cannot be performed here: `Chat.Message` is not `Sendable`
-                // (`Chat.swift`; it carries `UserInput.Image`), so a
-                // transcript cannot cross into this actor. That is also why this file matches
-                // conversations on `MessageHistoryKey` rather than on messages. So the pool
+                // The fork stays caller-side; why it still splits that way is told at the
+                // fork site in `EngineInference`. This file matches conversations on
+                // `MessageHistoryKey` rather than on messages because the ledger must also
+                // travel with a persisted snapshot, which live messages cannot do. So the pool
                 // hands the caller the resumable session plus the boundary, and the caller
                 // forks in its own isolation region (`EngineInference.swift`).
                 //
@@ -1038,30 +1050,24 @@ actor MLXSessionPool {
         // conversation (measured 10-13: 4505-token prompt = 1.219s, then 1.247s and
         // 1.178s on the following turns instead of a warm continuation).
         //
-        // Trust it only when the turn completed with an answer and the prompt was
-        // plain text. A tool round-trip renders control text into the prompt that this
-        // list cannot name, and a ledger longer than the cache would make the next turn
-        // skip prefill for tokens that were never cached. Silent context loss.
-        //
-        // An unprovable turn claims nothing, and a session that filled its ChatSession
-        // under such a turn may not sit in the pool claiming an empty ledger: an empty
-        // ledger is a vacuous hit for every later same-key conversation, and upstream
-        // ChatSession appends the new transcript after the old conversation rather than
-        // reconciling it (measured 11-16: a forked resend billed 3 092 tokens. The
-        // previous conversation's 2 500-token tool result plus its own 736. Against a
-        // true prompt of 736). ChatSession does not reconcile a forked resend against its
-        // own transcript. The session is discarded, so the next turn starts clean. The cost every
-        // tool-history turn already paid on the bypassing lane.
+        // Trust it only when the turn completed with an answer and every prompt message
+        // is faithfully named (``ledgerCanDescribe``). An unprovable turn claims nothing,
+        // and a session that filled its ChatSession under such a turn may not sit in the
+        // pool claiming an empty ledger: an empty ledger is a vacuous hit for every later
+        // same-key conversation, and upstream ChatSession appends the new transcript after
+        // the old conversation rather than reconciling it (measured 11-16: a forked resend
+        // billed 3 092 tokens. The previous conversation's 2 500-token tool result plus its
+        // own 736. Against a true prompt of 736). ChatSession does not reconcile a forked
+        // resend against its own transcript. The session is discarded, so the next turn
+        // starts clean.
         var entryToPool = pooled
         entryToPool.residentKVBytes = residentBytes
         entryToPool.residentKVTokens = residentTokens
-        if let promptMessages, let assistantMessage,
-            !promptMessages.contains(where: { $0.hasMedia || $0.hasToolTraffic })
-        {
+        if let promptMessages, let assistantMessage, Self.ledgerCanDescribe(promptMessages) {
             entryToPool.messageHistory = promptMessages + [assistantMessage]
         } else if promptMessages != nil {
             logger.info(
-                "Not pooling session for \(key): this turn filled the ChatSession under a prompt the ledger cannot describe (tool or media traffic) — an empty ledger would hand this cache to every later same-key turn"
+                "Not pooling session for \(key): this turn filled the ChatSession under media traffic, which the ledger cannot describe — an empty ledger would hand this cache to every later same-key turn"
             )
             pool[key] = nil
             releaseMedia(of: [pooled])
@@ -1593,6 +1599,16 @@ actor MLXSessionPool {
         instructionsMatch
             && commonPrefixCount >= cachedMessageCount
             && (commonPrefixCount < incomingMessageCount || newestIncomingFromAssistant)
+    }
+
+    /// Whether a turn's prompt can be written into the ledger, which is what decides
+    /// whether the session that rendered it may stay pooled. Media is the one traffic
+    /// the key cannot name: a vision encoder attends an image beside a cached prefix
+    /// differently than cold. Tool traffic is named since `MessageHistoryKey.toolHash`
+    /// (12-09), measured before it: every harness-shaped tool loop (openclaw/codex) was
+    /// discarded at release and re-prefilled its whole ~17.5K-token prefix each turn.
+    nonisolated static func ledgerCanDescribe(_ promptMessages: [MessageHistoryKey]) -> Bool {
+        !promptMessages.contains(where: { $0.hasMedia })
     }
 
     /// Rewind boundary for a diverged conversation, or nil when it must be discarded.

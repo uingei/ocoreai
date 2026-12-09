@@ -211,8 +211,8 @@ struct ReuseRefusalLedgerTests {
 @Suite("CrossConversationPrefix.best — only a resident prefix under the existing rules counts")
 struct CrossConversationPrefixTests {
 
-    private func key(_ hash: Int, media: Bool = false, tool: Bool = false) -> MessageHistoryKey {
-        MessageHistoryKey(role: "user", contentHash: hash, hasMedia: media, hasToolTraffic: tool)
+    private func key(_ hash: Int, media: Bool = false, toolHash: Int = 0) -> MessageHistoryKey {
+        MessageHistoryKey(role: "user", contentHash: hash, hasMedia: media, toolHash: toolHash)
     }
 
     private func candidate(_ keys: [MessageHistoryKey], instructions: Int)
@@ -246,7 +246,8 @@ struct CrossConversationPrefixTests {
     }
 
     @Test(
-        "media or tool traffic inside the shared head disqualifies it; beyond the head it does not")
+        "media inside the shared head disqualifies it; beyond the head it does not; a faithful tool key counts"
+    )
     func dirtyRegionDisqualifies() {
         // Both sides must agree on the media turn for it to sit *inside* the overlap:
         // MessageHistoryKey compares hasMedia, so a media turn on one side only is already a
@@ -257,11 +258,23 @@ struct CrossConversationPrefixTests {
             candidates: [candidate([key(1), key(2, media: true)], instructions: 7)])
         #expect(media == nil, "a prefix whose pixels were attended differently is not bankable")
 
+        // Tool traffic counts since MessageHistoryKey.toolHash named the payload (12-09):
+        // a payload-equal tool message IS a real prefix; a same-content message whose
+        // payloads differ is a different message and must not overlap.
         let tool = CrossConversationPrefix.best(
-            feed: [key(1, tool: true), key(2)],
+            feed: [key(1, toolHash: 11), key(2)],
             instructionsHash: 7,
-            candidates: [candidate([key(1, tool: true), key(2)], instructions: 7)])
-        #expect(tool == nil, "tool control text is not something to bank a prefix skip on")
+            candidates: [candidate([key(1, toolHash: 11), key(2)], instructions: 7)])
+        #expect(
+            tool == PrefixOverlap(messagesInCommon: 2, feedMessages: 2),
+            "a faithful tool key is a bankable prefix")
+        let toolPayloadDiffers = CrossConversationPrefix.best(
+            feed: [key(1, toolHash: 11), key(2)],
+            instructionsHash: 7,
+            candidates: [candidate([key(1, toolHash: 12), key(2)], instructions: 7)])
+        #expect(
+            toolPayloadDiffers == nil,
+            "same content, different tool payload: two different messages, no overlap")
 
         // The dirty turn must be *inside* the shared head to disqualify it: here both sides
         // diverge at the media turn, so the overlap stops before it and stays bankable.

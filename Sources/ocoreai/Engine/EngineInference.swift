@@ -127,6 +127,23 @@ nonisolated func sendableJSONArguments(from string: String) -> [String: any Send
 
 /// Convert ocoreai ``ToolCall`` to upstream MLXLMCommon ``ToolCall``.
 /// Top-level free function so it doesn't capture EnginePool self. Avoids
+/// Canonical identity of an assistant message's tool payload for the session pool's
+/// prefix ledger (``MessageHistoryKey/toolHash``). Read from the wire DTO: the arguments
+/// ride as the caller's raw JSON string, so the fingerprint is byte-stable across turns
+/// and processes (a reparsed dictionary would order non-deterministically). A caller
+/// that echoes a delivered call back verbatim produces the identical string.
+nonisolated func mlxToolCallIdentity(_ calls: [ToolCall]) -> String {
+    "calls|"
+        + calls.map { "\($0.id)|\($0.function.name)|\($0.function.arguments)" }
+        .joined(separator: ";")
+}
+
+/// The tool-result counterpart: id correlates the call, name is rendered by templates
+/// that label the result (upstream `Chat.Message.tool` carries it).
+nonisolated func mlxToolResultIdentity(id: String, name: String?) -> String {
+    "result|\(id)|\(name ?? "")"
+}
+
 /// Sendable taint in the inference body closure for WiredMemoryTicket.
 nonisolated func mLXToolCall(from tc: ToolCall) -> MLXLMCommon.ToolCall {
     MLXLMCommon.ToolCall(
@@ -1936,7 +1953,13 @@ extension EnginePool {
         let nonSystemMessages = messages.filter { $0.role != "system" }
         let toolNamesByID = toolResultNamesByID(in: nonSystemMessages)
 
-        var mlxMessages: [Chat.Message] = nonSystemMessages.map { msg in
+        // Each message comes with its tool-payload identity (nil for content-only
+        // messages), index-matched to `mlxMessages`, so the session pool's ledger keys
+        // name tool turns with the exact strings this conversion feeds upstream.
+        // `attachPerceptionMedia` below mutates in place (appends media to an existing
+        // message, never a message), so the pairing stays sound to the key mapping.
+        let mlxPairs: [(message: Chat.Message, toolPayload: String?)] = nonSystemMessages.map {
+            msg in
             let role: Chat.Message.Role =
                 switch msg.role {
                 case "assistant": .assistant
@@ -1949,21 +1972,35 @@ extension EnginePool {
             // upstream drops only an EMPTY text part for a tool-call assistant.
             if let tcs = msg.toolCalls, !tcs.isEmpty {
                 let mlxTCs = tcs.map { mLXToolCall(from: $0) }
-                return Chat.Message.assistant(contentToString(msg.content).0, toolCalls: mlxTCs)
+                return (
+                    Chat.Message.assistant(contentToString(msg.content).0, toolCalls: mlxTCs),
+                    mlxToolCallIdentity(tcs),
+                )
             }
 
             // Tool result. Id correlates the call; name tells the model WHICH tool
             // answered (upstream `Chat.Message.tool` carries it into the rendered
             // message, and an unlabelled result reads as noise on multi-call turns).
-            if msg.role == "tool", let tid = msg.toolCallID {
+            // A result without an id cannot be correlated: it reaches the ledger under a
+            // constant payload identity, never content-only equality (every HTTP face
+            // refuses an uncorrelated result upstream of here; the constant keeps the
+            // pool honest regardless of which face a future lane reaches it from).
+            if msg.role == "tool" {
                 let contentStr = contentToString(msg.content).0
-                return Chat.Message.tool(contentStr, id: tid, name: msg.name ?? toolNamesByID[tid])
+                if let tid = msg.toolCallID {
+                    let name = msg.name ?? toolNamesByID[tid]
+                    return (
+                        Chat.Message.tool(contentStr, id: tid, name: name),
+                        mlxToolResultIdentity(id: tid, name: name),
+                    )
+                }
+                return (Chat.Message(role: .tool, content: contentStr), "result|no-id")
             }
 
             // Default: content-based construction via general init
             switch msg.content {
             case .text(let text):
-                return Chat.Message(role: role, content: text)
+                return (Chat.Message(role: role, content: text), nil)
             case .parts(let parts):
                 var textParts: [String] = []
                 var images: [MLXLMCommon.UserInput.Image] = []
@@ -2002,17 +2039,22 @@ extension EnginePool {
                         }
                     }
                 }
-                return Chat.Message(
-                    role: role,
-                    content: textParts.joined(separator: " "),
-                    images: images,
-                    videos: videos,
-                    audios: audios,
+                return (
+                    Chat.Message(
+                        role: role,
+                        content: textParts.joined(separator: " "),
+                        images: images,
+                        videos: videos,
+                        audios: audios,
+                    ),
+                    nil,
                 )
             case nil:
-                return Chat.Message(role: role, content: "")
+                return (Chat.Message(role: role, content: ""), nil)
             }
         }
+        var mlxMessages: [Chat.Message] = mlxPairs.map(\.message)
+        let toolPayloads: [String?] = mlxPairs.map(\.toolPayload)
 
         // Delivery of perception media (image bytes/audio). Attach to the last user
         // message so VLMs receive actual pixels/audio. `hasMultimodalContent` already
@@ -2908,8 +2950,12 @@ extension EnginePool {
 
             /// This turn's message keys, computed once: they identify the conversation
             /// the KV cache will represent, for prefix matching at acquire and for the
-            /// snapshot identity if the session is later evicted to disk.
-            let poolPromptKeys: [MessageHistoryKey] = mlxMessages.map(MessageHistoryKey.from)
+            /// snapshot identity if the session is later evicted to disk. Tool payloads
+            /// ride in from the conversion pass (index-paired), because upstream's
+            /// `Tool` metadata is unreadable here.
+            let poolPromptKeys: [MessageHistoryKey] = zip(mlxMessages, toolPayloads).map {
+                MessageHistoryKey.from($0, toolPayload: $1)
+            }
 
             if let pool = poolRef {
                 let keys = poolPromptKeys
@@ -4827,8 +4873,7 @@ extension EnginePool {
                 let assistantKey = MessageHistoryKey(
                     role: "assistant",
                     contentHash: DurableHash.fingerprint(acc),
-                    hasMedia: false,
-                    hasToolTraffic: false
+                    hasMedia: false
                 )
                 if runsOnPooledSession {
                     await releasePoolSlotWithAssistant(

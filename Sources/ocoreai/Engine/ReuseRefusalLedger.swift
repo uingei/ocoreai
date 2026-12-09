@@ -142,8 +142,10 @@ enum CrossConversationPrefix {
     /// The premises mirror the rules that already refuse reuse, so the count does not
     /// advertise an opportunity the engine would refuse anyway:
     /// - instructions must match (a session renders the instructions it was created with);
-    /// - the overlapped region must carry no media and no tool traffic on either side (the
-    ///   persist path refuses to bank a prefix skip on either: `SessionPool.swift:771`).
+    /// - the overlapped region must carry no media on either side (the persist path
+    ///   refuses to bank a prefix skip on it: the `hasMedia` guard in `SessionPool.release`).
+    ///   Tool traffic counts since `MessageHistoryKey.toolHash` named it: a faithful key
+    ///   is a real prefix.
     static func best(
         feed: [MessageHistoryKey],
         instructionsHash: Int,
@@ -157,8 +159,8 @@ enum CrossConversationPrefix {
             guard overlap > bestOverlap else { continue }
             let resident = Array(candidate.messageHistory.prefix(overlap))
             let incoming = Array(feed.prefix(overlap))
-            if resident.contains(where: { $0.hasMedia || $0.hasToolTraffic })
-                || incoming.contains(where: { $0.hasMedia || $0.hasToolTraffic })
+            if resident.contains(where: { $0.hasMedia })
+                || incoming.contains(where: { $0.hasMedia })
             {
                 continue
             }

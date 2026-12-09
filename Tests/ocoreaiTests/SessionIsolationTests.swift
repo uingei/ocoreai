@@ -216,11 +216,13 @@ struct SessionIsolationTests {
             MessageHistoryKey.from(user("hello")).contentHash == DurableHash.fingerprint("hello"))
     }
 
-    @Test("media and tool turns are marked as unverifiable; plain text is not")
+    @Test(
+        "media turns are marked unverifiable; tool turns are named by payload, plain text carries neither"
+    )
     func keyMarksUnverifiableTurns() {
         let plain = MessageHistoryKey.from(user("hello"))
         #expect(plain.hasMedia == false)
-        #expect(plain.hasToolTraffic == false)
+        #expect(plain.toolHash == 0)
 
         let image = Chat.Message(
             role: .user, content: "look", images: [.url(URL(fileURLWithPath: "/tmp/x.png"))])
@@ -233,9 +235,67 @@ struct SessionIsolationTests {
             role: .user, content: "clip",
             audios: [.init(source: .url(URL(fileURLWithPath: "/tmp/x.caf")))])
         #expect(MessageHistoryKey.from(audio).hasMedia == true)
+    }
+
+    @Test("tool payload identity names what content cannot")
+    func toolPayloadKeysAreFaithful() {
+        func call(_ id: String, _ name: String, _ args: String) -> ocoreai.ToolCall {
+            ocoreai.ToolCall(id: id, function: ToolCallFunction(name: name, arguments: args))
+        }
+        // Two assistant tool-call messages with EMPTY content: identical under the
+        // content-only key (the 12-09 shape that forced the wholesale refusal), distinct
+        // once the payload is fingerprinted.
+        let a = Chat.Message.assistant("", toolCalls: [mLXToolCall(from: call("c1", "exec", "{}"))])
+        let b = Chat.Message.assistant("", toolCalls: [mLXToolCall(from: call("c2", "exec", "{}"))])
+        let ka = MessageHistoryKey.from(
+            a, toolPayload: mlxToolCallIdentity([call("c1", "exec", "{}")]))
+        let kb = MessageHistoryKey.from(
+            b, toolPayload: mlxToolCallIdentity([call("c2", "exec", "{}")]))
+        #expect(ka != kb, "different call ids are different messages")
+        let kc = MessageHistoryKey.from(
+            a, toolPayload: mlxToolCallIdentity([call("c1", "exec", "{\"x\":1}")]))
+        #expect(ka != kc, "the same id with different arguments is a different call")
+        // Verbatim echo reproduces the identity byte for byte (the reuse premise).
+        let echo = MessageHistoryKey.from(
+            a, toolPayload: mlxToolCallIdentity([call("c1", "exec", "{}")]))
+        #expect(ka == echo, "an echoed call is the same message")
+        // A result correlates by id and name; content alone must not decide it.
+        let r1 = MessageHistoryKey.from(
+            Chat.Message.tool("exit 0", id: "c1", name: "exec"),
+            toolPayload: mlxToolResultIdentity(id: "c1", name: "exec"))
+        let r2 = MessageHistoryKey.from(
+            Chat.Message.tool("exit 0", id: "c2", name: "exec"),
+            toolPayload: mlxToolResultIdentity(id: "c2", name: "exec"))
+        #expect(r1 != r2, "same result text answering different calls are different messages")
+    }
+
+    @Test("the pooling ledger names tool turns and refuses only media")
+    func ledgerDescribesToolTurns() {
+        let toolCall = MessageHistoryKey.from(
+            Chat.Message.assistant(
+                "",
+                toolCalls: [
+                    mLXToolCall(
+                        from: ocoreai.ToolCall(
+                            id: "c1", function: .init(name: "exec", arguments: "{}")))
+                ]),
+            toolPayload: mlxToolCallIdentity([
+                ocoreai.ToolCall(id: "c1", function: .init(name: "exec", arguments: "{}"))
+            ]))
+        let result = MessageHistoryKey.from(
+            Chat.Message.tool("exit 0", id: "c1", name: "exec"),
+            toolPayload: mlxToolResultIdentity(id: "c1", name: "exec"))
+        // The 12-09 conviction: a harness prompt ending in assistant+tool traffic was
+        // refused wholesale, so the session was discarded and the next turn re-prefilled
+        // the whole prefix. With the payload named, the same prompt pools.
         #expect(
-            MessageHistoryKey.from(Chat.Message(role: .tool, content: "exit 0")).hasToolTraffic
-                == true)
+            MLXSessionPool.ledgerCanDescribe([ukey("hi"), toolCall, result]),
+            "a tool-loop turn's KV is bankable once its payload is named")
+        let image = Chat.Message(
+            role: .user, content: "look", images: [.url(URL(fileURLWithPath: "/tmp/x.png"))])
+        #expect(
+            !MLXSessionPool.ledgerCanDescribe([MessageHistoryKey.from(image)]),
+            "media stays refused: the encoder's read of a cached prefix is not nameable")
     }
 
     // MARK: - Prefix arithmetic
@@ -410,7 +470,7 @@ struct SessionIsolationTests {
     /// (a field that silently defaults to 0 would silently disable the rewind at the first
     /// reload, invisible to every correctness probe), and the byte shape shipped before the
     /// plan was recorded must fail to decode, which is what routes it to the cold path.
-    @Test("the plan travels: v2 round-trips, a pre-plan sidecar does not decode")
+    @Test("the plan travels: the current version round-trips, a pre-plan sidecar does not decode")
     func manifestVersionRoundTrip() throws {
         let written = snapshot([ukey("u1"), akey("a1")])
         let data = try JSONEncoder().encode(written)
