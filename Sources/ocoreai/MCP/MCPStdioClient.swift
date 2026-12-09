@@ -616,8 +616,13 @@ actor MCPStdioClient {
     /// false Foundation has reaped the child, so the status is readable straight after
     /// (ExecSessions' probe note). Testable on its own: a child that traps SIGTERM away
     /// must still be dead when this returns.
+    ///
+    /// The gate wraps the whole declaration, not just the body: a `Process`-typed
+    /// parameter does not exist on iOS, so a body-only gate still fails the signature
+    /// line (iOS compile-only leg, convicted 12-09 by `de71ca5d` riding it red 5 days).
+    /// Same shape as `onChildExit` above.
+    #if os(macOS)
     static func terminateWithEscalation(_ proc: Process, graceSeconds: TimeInterval = 2) async {
-        #if os(macOS)
         guard proc.isRunning else { return }
         proc.terminate()
         let deadline = Date().addingTimeInterval(graceSeconds)
@@ -627,8 +632,8 @@ actor MCPStdioClient {
         if proc.isRunning {
             kill(proc.processIdentifier, SIGKILL)
         }
-        #endif
     }
+    #endif
 
     // MARK: - JSON helpers
 
