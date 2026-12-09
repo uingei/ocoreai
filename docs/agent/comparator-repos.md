@@ -449,6 +449,25 @@ Contains (11-09): **a write gate on its own self-modification surfaces**. The ac
   `autoloop-protected.txt` makes. Goalposts leave the default-approve path. Run as a product rule, not a
   loop veto.
 
+- `FreeHand`, `microsoft/FreeHand`, Python agent harness, registered 12-09 (arrived on disk 12-09, HEAD
+  `114545c`; api.github.com: 8 587 stars, pushed 2026-12-08; arXiv 2612.02442, Microsoft AgentOpt series).
+  First-screen read only — the object read is owed, and its five-benchmark/three-model-family win over Codex,
+  Claude Code, Gemini CLI, OpenCode, Pi and DeepSeek Harness is the tree's own claim, inference here.
+Contains: **the counter-thesis to our harness surface, priced with receipts** (as first-screen states it):
+  a ~200-word runtime description (`src/freehand/prompt.md`), **one** `bash` tool, and the model prunes its
+  own context — against "dozens of pre-designed tools" and "automatic compaction at a fixed threshold"
+  (`README.md:31-32`, `:141`, `:143`). Its own honesty clause: preset workflows "pay off when the model can
+  make them well: with weaker models, traditional harnesses still do better" (`README.md:20`) — the
+  checkpoint-quality split our own board measures, stated as a product line. Per-turn meter of context size,
+  tokens with the cached share, cost and elapsed time (`README.md:150`). Engineering shape: the runtime is
+  stdlib-only and must import on Python 3.9 because it is copied into benchmark containers (`AGENTS.md:32-34`);
+  MCP servers are "reached from bash; they are never turned into tools of the model" (`AGENTS.md:38-39`) —
+  the inverse of our `tools[]` wire contract, which carries schemas because the contract promises them.
+Borrow: axis, **no home here today**. Our `SystemPromptBuilder` + declared `tools[]` are exactly the
+  "detailed instructions + 20+ preset tools" shape this tree claims holds frontier models back; the day a
+  prompt-diet is proposed, its ablation design (`docs/benchmarks.md`, unread) is the instrument to read
+  first, and its claims stay inference until then. Re-read at the object.
+
 - `cline`. **the 27th tree: cloned here since the corpus began, never registered until 11-04** (the row that
   falsifies this file's last completeness claim. § *How to use* 2). TypeScript monorepo, 71 277 stars,
   82 commits in 14 d against **855 tags**, four publish legs (`cli-`/`desktop-`/`sdk-publish.yml`,
