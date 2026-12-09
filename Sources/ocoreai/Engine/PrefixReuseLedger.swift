@@ -43,9 +43,12 @@ struct PrefixReuseObservation: Encodable, Equatable, Sendable {
     /// Derived from the counters below, never set independently, so the wire cannot
     /// advertise a capability the counters do not show.
     let status: String
-    /// Completed turns where the session pool withheld messages the pooled session already
-    /// held. The only turns where reuse is even possible. Cold turns are excluded: they
-    /// report `cached=0` legitimately and must not be misread as a broken cache.
+    /// Completed turns that are evidence about reuse: the pool withheld messages the
+    /// pooled session already held, or upstream reported cached tokens on a turn the pool
+    /// withheld nothing from (the session's own cache reusing a rendered prefix — measured
+    /// 12-09, divergence=0 HITs reusing 767-905 tokens while this counter stayed at 0 and
+    /// the usage field carried the saving alone). Cold turns are excluded: they report
+    /// `cached=0` legitimately and must not be misread as a broken cache.
     let warmTurns: Int
     /// How many of those warm turns came back with cached tokens > 0.
     let turnsWithReuse: Int
@@ -97,11 +100,20 @@ struct PrefixReuseEntry: Equatable, Sendable {
 struct PrefixReuseLedger: Sendable {
     private(set) var entries: [String: PrefixReuseEntry] = [:]
 
+    /// Whether a completed turn is evidence about reuse: the pool withheld messages the
+    /// session already held, or upstream reported cached tokens anyway. The one home the
+    /// ledger record and the per-turn statement both consult, so a turn cannot be counted
+    /// as warm on one surface and stay silent on the other.
+    static func isWarm(withheld: Int, cached: Int) -> Bool {
+        withheld > 0 || cached > 0
+    }
+
     /// Record one completed generation.
     ///
     /// - Parameters:
-    ///   - warm: true when the pool withheld messages this session already held (reuse was
-    ///     possible); false for a cold turn, which is not evidence about reuse.
+    ///   - warm: ``isWarm(withheld:cached:)`` — the pool withheld messages this session
+    ///     already held, or upstream reported cached tokens; false for a turn with neither
+    ///     (a cold turn), which is not evidence about reuse.
     ///   - prefilled: upstream `GenerateCompletionInfo.promptTokenCount`.
     ///   - cached: upstream `GenerateCompletionInfo.cachedPromptTokenCount`.
     ///   - promptSeconds: upstream `promptTime`, stored as whole milliseconds.
@@ -156,6 +168,12 @@ enum PrefixReuseStatement: Equatable, Sendable {
 
     /// Decide from upstream's own numbers. Never from a cache kind, and never a guess.
     ///
+    /// A turn speaks when it is evidence about reuse (``PrefixReuseLedger/isWarm(withheld:cached:)``):
+    /// the pool withheld messages, or upstream kept rows anyway. The withheld=0/cached>0 form
+    /// is real — the session's own cache reuses a rendered prefix with nothing withheld from
+    /// the feed (measured 12-09, probe 27 §4: cached=905 on the wire, the ledger silent) —
+    /// and its line reads "withheld 0 message(s)", which is the honest account of it.
+    ///
     /// - Parameters:
     ///   - withheld: messages the pool withheld from this feed (`divergenceIndex`).
     ///   - prefilled: upstream `GenerateCompletionInfo.promptTokenCount`. What this turn paid.
@@ -168,7 +186,7 @@ enum PrefixReuseStatement: Equatable, Sendable {
         cached: Int,
         promptMs: Int
     ) -> PrefixReuseStatement {
-        guard withheld > 0 else { return .nothing }
+        guard PrefixReuseLedger.isWarm(withheld: withheld, cached: cached) else { return .nothing }
         if cached > 0 {
             return .reused(
                 message:

@@ -95,6 +95,66 @@ it waits honestly; every behavior change named here rides an existing flag or re
 - **The crash handler's signal path is not async-signal-safe — it can deadlock on exactly the crashes it exists for** (Security/). Convicted 12-04 by the full-repo review, site read at the object: the POSIX signal handler in `GlobalCrashHandler.swift` calls `writeCrash`, which builds Foundation strings, formats a date, walks `Thread.callStackSymbols` and writes a file atomically — none async-signal-safe. A SIGSEGV/SIGBUS landing inside malloc makes the handler allocate on the held lock: the process hangs, no crash log, no OS report, `abort()` never reached; and a SIGSEGV runs `writeCrash` twice (handler → `abort()` → the SIGABRT handler). The file's own comment claims "Thread-safe on macOS", conflating thread safety with signal safety. Registered at all three entries (GUI `Application.swift`, headless `HeadlessServer.swift`, ACP `ACPAgent.swift`). The corpus ships the counter-shape: Rapid-MLX's pure-C async-signal-safe handler (`apple-product-practice.md` practice 5). **Owner call, two options**: (a) minimal signal-safe handler — pre-opened fd + `write(2)` of a static string, zero allocation; (b) drop the POSIX signal handlers, keep `NSUncaughtExceptionHandler` (normal context) and let OS crash reports be the diagnosis. Either way the comment's claim goes. P7's "crash-handler reality check" row is this seat's delta home.
 **Resolved 12-06 — option (b), landed**: the POSIX signal handler is removed (the deadlock class is gone), `NSUncaughtExceptionHandler` stays (normal context — Foundation safe there), and signal crashes are the OS's to report (richer: backtrace + registers + binary images in DiagnosticReports). macOS now matches the iOS path, which never installed signal handlers — alignment to a proven shape, not a new design. Nothing in the tree read the custom signal log and no gate pinned the handler, so the removal is lossless; the header's "thread-safe" claim is replaced with the why-there-is-none rationale. Gate `GlobalCrashHandlerTests` (red-sampled: re-adding a `signal(` install reddens it) pins both halves — no `signal(`/`sigaction(` in code, and `NSSetUncaughtExceptionHandler` still present. Full verdict in `closed-items-log.md`.
 - **probe 27 (edited-history honesty) is 14 passed / 6 failed on the pinned LFM3 checkpoint; the red predates 12-09 and is the checkpoint's, not the engine's** (Engine/, scripts/probes/). Measured 12-09 in the same session that landed the tool-loop pooling fix: the fixed binary and a same-host worktree build of HEAD (pre-fix engine) produce **identical failure lists** (`rc=1`, arms: appended turn answers empty instead of MARLIN → the premise red; the SALMON rewrite cascade; `cached_tokens=905 > 821` — the probe's static premise "the edited resend never reuses more than the appended turn" broken by the token-level fork boundary over a degenerate empty answer; `prefixReuse.lastCached`/`historyDiverged` absent for the bypass section). What the run also proved green on the same pin: text-turn prefix reuse itself (767/821 cached on the premise turns) and probe 01 29/0/12. The red meets the probe's own purpose (a premise that does not hold must stop the edit test from certifying anything), so it is registered, not silenced; the fork is deciding which arms are checkpoint-shaped (report tier) and which name a real surface gap (the absent `lastCached`/`historyDiverged` reads in §5 deserve their own site read before that label moves). Owner call: none for the model-shaped arms; §5's absent-field read is engine work the wedge queue can take with probe 27 as its instrument.
+  **12-09 evening site-read verdict — the fork is decided: one absence was a real gap and is
+  fixed, the other is the empty ledger and is registered below, and the remaining reds stand as
+  the checkpoint's fact.** The re-run (release binary, LFM3 pinned, server log kept) reproduced
+  14/6 verbatim, and the log named the mechanism at the object. Shared root of the LFM3 shape:
+  every turn answers with EMPTY content — 16 tokens generated, `finish=length`, nothing on the
+  content channel (the checkpoint's template renders a thinking channel — the only one that
+  spends tokens without emitting content) — so `StandardReasoningResult.accumulatedText`
+  nullifies the empty accumulator, `stdAccumulated` stays nil, and every release lands through
+  `releasePoolSlot` without an assistant key. The pool ledger stays empty; an empty ledger makes
+  every later turn a divergence=0 HIT (`fed=N of N` in the StdTurn lines, session reused —
+  `upstreamCached` 767/821/905 proves it), and the session's own token-level cache carries the
+  reuse while the usage field reports it. **§4's absent `prefixReuse.lastCached` was a real
+  surface gap, fixed this round**: `accountPrefixReuse` gated both the ledger record and the
+  per-turn statement on `withheld > 0`, so reuse from any other route stayed silent — invariant
+  2 running the wrong way (the endpoint said `not_observed` about a model that measurably
+  reused). The predicate is now `PrefixReuseLedger.isWarm(withheld:cached:)` — withheld OR
+  upstream-reported cached — the one home the record and `PrefixReuseStatement.decide` both
+  consult. Re-run reads: §4 green (`cached=905, prefilled=86` — wire and usage agree digit for
+  digit), three honest `withheld 0 message(s)` reuse lines in the log (totals 822/906/991 = the
+  wire's own `prompt_tokens`), 15 passed / 5 failed. The test arm that pinned silence for
+  `(withheld: 0, cached: 400)` is convicted by this measurement — its "cache restored from
+  disk" example is not a producer of that pair (a restored pooled turn feeds the suffix and
+  withholds) — flipped with the reason at the arm. Red sample: both halves reverted → 4 arms
+  red, each naming its half (predicate body, speaks table, wiring scan ×2); restored → 14/14.
+  Gates: `PrefixReuseLedgerTests` (isWarm table, the measured-shape record arm, the wiring
+  scan) + probe 27 §4 live + probe 01 re-run **29/0/11 green** — its counting comment's "the
+  divergence=0 HIT form … owes no line" premise is corrected the same turn (the shape cannot
+  occur in probe 01's sessions: its turns answer with content, so the ledger describes the
+  session; the `warmTurns stayed at 5` arm held through the fix). **§5's two absences are the
+  empty ledger, not the refusal ledger**: with nothing booked the pool has no transcript to
+  diverge from, so the guided turn HITs (the knob-override line in the log) instead of being
+  refused — no refusal to record, no "building a clean session" line to write; the row below
+  registers that question with the two facts its fix owes. **§1/§2/§3 stand as measured
+  facts**: a 16-token budget cannot reach content on this checkpoint, and §3's message-level
+  premise ("never reuses more than the appended turn") is not what a token-level cache promises
+  — on a healthy ledger the fork boundary keeps it (718 ≤ 734, measured 10-21); the report-tier
+  label is named here and no arm moves this round.
+- **The pool ledger stays empty after a turn whose answer text is empty, so every later turn of
+  that conversation is a divergence=0 HIT — withholding and refusal accounting run on a ledger
+  that under-describes the session's own cache** (Engine/). Measured 12-09 evening (probe 27
+  re-run, LFM3, server log kept): the empty-content turn's release carries no assistant key
+  (`releasePoolSlot`, because `stdAccumulated` is nil from the nullified empty accumulator), the
+  session's KV still holds the turn's rows (KV residency priced 784 tokens at that release), and
+  the next turn acquires the empty ledger as reusable-against-anything — the `staleSamplingFields`
+  comment names the shape ("an empty transcript reuses against anything"). What it costs,
+  measured on that run: the pool withholds nothing (upstream's token cache compensates — the
+  reuse lands and the turns stay fast), the refusal ledger records nothing (probe 27 §5's
+  `historyDiverged` absence and the missing refusal line), and the opportunity count undercounts.
+  What it is NOT: a correctness defect today — the full re-feed answers correctly, which is why
+  this waited. The fix is not taken blind: booking an assistant key for an empty answer owes two
+  facts this tree has no seam for — (1) whether upstream's `ChatSession` transcript retains the
+  assistant message for a thinking-only turn (if it does not, a booked key is a false ledger and
+  withholding on it skips text the cache does not hold: the 11-01 defect class, measured — a warm
+  turn answering a fact its cache never held), and (2) what the wire carries for an empty answer
+  (`""` vs null) and what an echoing caller sends back — the booked key must match the echo or
+  the divergence moves. Mode: a reasoning-capable checkpoint at a budget boundary (thinking
+  spends the budget, content stays empty) — the wedge's own LFM3 shape; likelihood: deterministic
+  once a pooled-lane turn answers empty; cost: one release-site decision plus the two facts, then
+  the ledger, refusal and snapshot halves move together. Registered, not fixed: probe 27 §5's two
+  arms stay red until it lands, honestly.
 
 - **The worktree git call waits without a deadline** (SQLite/). `SessionWorkspace`'s private `git` helper ends in `proc.waitUntilExit()` — the last unbounded process wait outside the CLI design path (12-04 sweep: `ExecTools` deadline-kills before waiting, `ExecSessions` documents the avoidance, `HarnessConnect`'s wait IS the product). Mode: a hung `git worktree` operation parks the worktree-session task forever. Likelihood: low — local operations with `standardInput = nullDevice`. Cost of the fix: trivial (the `PostWriteSyntax`-shaped bounded poll + terminate). Speculative per § Working here: named here for the owner's buy-in, not fixed unasked.
 

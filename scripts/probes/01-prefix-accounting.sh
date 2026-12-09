@@ -173,9 +173,12 @@ fi
 probe_section "engine log — what the pool and upstream actually did"
 # The pool keys itself `modelId:conversationId` (SessionPool.poolKey), so the HIT line
 # carries the conversation id after the model id. Match the form that says messages were
-# WITHHELD: that is exactly a warm turn, i.e. a turn that owes an accounting line. The
-# divergence=0 HIT form is a session reuse that re-fed everything, and counting it would
-# demand a line the engine is right not to write.
+# WITHHELD: every warm turn in this probe's sessions is that form or a REWOUND, because
+# its turns all answer with content and the pool ledger therefore describes the session.
+# The engine's warm predicate is wider since 12-09 (`PrefixReuseLedger.isWarm`: withheld
+# OR upstream-reported reuse), but the divergence=0 HIT it would add cannot occur here —
+# that shape needs an empty ledger, and an empty ledger needs empty answers (probe 27 §4
+# is its instrument).
 HITS="$(grep -c "Session pool HIT.*$SESSION.*withholding them" "$PROBE_LOG" 2>/dev/null || true)"
 HITS="${HITS:-0}"
 # A rewound turn withholds the shared prefix from its feed exactly the way a HIT does
@@ -193,7 +196,9 @@ REUSED="$(printf '%s' "$REUSE_LINES" | grep -c . || true)"
 REUSED="${REUSED:-0}"
 # A collapsed tool turn re-enters once with a recovery steer (`b6da09d6`, 11-21): the second
 # pass is paid and accounted out loud exactly like a first (a cold-turn collapse re-enters
-# too, but owes no accounting line — `withheld=0` speaks `.nothing`), and the re-entry's
+# too; if the re-entry reuses the collapse's rows it speaks since 12-09 — `isWarm` counts
+# upstream-reported reuse — and the netting below books that line as the re-entry it is;
+# withheld=0 with cached=0 still speaks nothing), and the re-entry's
 # numbers — not the collapse's — ride the wire's final .done. An accounting line that lands
 # between a steer line and the next request's pool line belongs to the re-entry, not to a
 # new warm turn: §C nets it out, §B/§D compare the wire against the pass the response carried.

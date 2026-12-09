@@ -1842,7 +1842,7 @@ actor EnginePool {
     ) {
         prefixReuse.record(
             modelId: modelId,
-            warm: withheldMessages > 0,
+            warm: PrefixReuseLedger.isWarm(withheld: withheldMessages, cached: cached),
             prefilled: prefilled,
             cached: cached,
             promptSeconds: promptSeconds)

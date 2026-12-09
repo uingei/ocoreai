@@ -113,12 +113,18 @@ struct PrefixReuseLedgerTests {
     // MARK: - Per-turn statement (PrefixReuseStatement)
 
     @Test(
-        "a turn speaks only when the pool withheld something",
+        "a turn speaks when it is evidence about reuse — withheld or upstream-reported",
         arguments: [
             (withheld: 0, cached: 0, speaks: false),
-            // Cold turn where upstream still reused (e.g. a cache restored from disk):
-            // nothing was withheld, so there is no warm-turn promise to account for.
-            (withheld: 0, cached: 400, speaks: false),
+            // Convicted 12-09 (probe 27 §4 re-run, LFM3): this arm pinned silence for
+            // withheld=0/cached>0, and its example ("a cache restored from disk") is not a
+            // producer of that pair — a restored pooled turn feeds the suffix and withholds.
+            // The measured producer is the session's own cache reusing a rendered prefix on
+            // a turn the pool withheld nothing from (divergence=0 HITs reporting
+            // cached=767/821/905): the usage field carried the saving while the ledger and
+            // the log stayed silent — invariant 2 running the wrong way. Upstream reported
+            // the reuse, so the turn owes the line.
+            (withheld: 0, cached: 400, speaks: true),
             (withheld: 1, cached: 0, speaks: true),
             (withheld: 4, cached: 710, speaks: true),
         ])
@@ -153,6 +159,34 @@ struct PrefixReuseLedgerTests {
                 options: .regularExpression) != nil)
     }
 
+    @Test(
+        "isWarm is the one predicate: withheld, or upstream-reported reuse",
+        arguments: [
+            (withheld: 0, cached: 0, warm: false),
+            (withheld: 0, cached: 905, warm: true),
+            (withheld: 1, cached: 0, warm: true),
+            (withheld: 4, cached: 710, warm: true),
+        ])
+    func isWarmTable(withheld: Int, cached: Int, warm: Bool) {
+        #expect(PrefixReuseLedger.isWarm(withheld: withheld, cached: cached) == warm)
+    }
+
+    @Test("a session-cache reuse with no withholding publishes its measured numbers")
+    func sessionCacheReuseWithoutWithholdingRecords() {
+        // The convicted shape verbatim (probe 27 §4, LFM3, 12-09): the pool withheld
+        // nothing (divergence=0 HIT, full feed re-fed), upstream prefilled 86 fresh tokens
+        // and kept 905 rows. The wire's usage field reported both; the ledger stayed
+        // silent. `warm: true` is what the wiring now computes for this pair.
+        var ledger = PrefixReuseLedger()
+        ledger.record(modelId: "m", warm: true, prefilled: 86, cached: 905, promptSeconds: 0.85)
+        let observed = ledger.observation(modelId: "m")
+        #expect(observed.status == "reuse_observed")
+        #expect(observed.warmTurns == 1)
+        #expect(observed.turnsWithReuse == 1)
+        #expect(observed.lastCached == 905)
+        #expect(observed.lastPrefilled == 86)
+    }
+
     @Test("the reuse line names the saving and the total, in the form probe 01 parses")
     func reuseLineExactWording() {
         let statement = PrefixReuseStatement.decide(
@@ -173,5 +207,39 @@ struct PrefixReuseLedgerTests {
             message.range(
                 of: #"Prefix cache reused (\d+) of (\d+) prompt tokens for "#,
                 options: .regularExpression) != nil)
+    }
+
+    // MARK: - Wiring
+
+    @Test("the ledger's warm input is the one predicate, at the one call site")
+    func accountPrefixReuseRoutesWarmThroughIsWarm() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        var repoRoot = root
+        while repoRoot.path != "/",
+            !FileManager.default.fileExists(
+                atPath: repoRoot.appendingPathComponent("Package.swift").path)
+        {
+            repoRoot.deleteLastPathComponent()
+        }
+        #expect(repoRoot.path != "/", "repo root not found from \(#filePath)")
+
+        let source = try String(
+            contentsOf: repoRoot.appendingPathComponent(
+                "Sources/ocoreai/Engine/EnginePool.swift"),
+            encoding: .utf8)
+        // Floor: the scan read the file it claims to read, not a gutted neighbour.
+        #expect(source.contains("func accountPrefixReuse"), "wrong file or a gutted one")
+        let flat = source.components(separatedBy: .whitespacesAndNewlines).joined()
+        #expect(
+            flat.count > 50_000, "normalized source is \(flat.count) chars — the scan did not run")
+        #expect(
+            flat.components(
+                separatedBy:
+                    "warm:PrefixReuseLedger.isWarm(withheld:withheldMessages,cached:cached)"
+            ).count - 1 == 1,
+            "the record site must route warm through the one predicate, exactly once")
+        #expect(
+            !flat.contains("warm:withheldMessages>0"),
+            "the inline predicate is retired — a second spelling of warmth drifts")
     }
 }
