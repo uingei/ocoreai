@@ -506,6 +506,13 @@ struct CompletionsE2ETests {
 
     @Test("POST /v1/completions prompt but no model + no default → 400")
     func noModelNoDefault() async throws {
+        // The premise is that NO model resolves. While another suite's lease holds
+        // `OCOREAI_SCRIPTED_ENGINE`, `EnginePool.defaultModelId()` answers the scripted lane's
+        // id and this payload serves 200 (measured 12-10: stable when run alone, rotates when
+        // ToolSurfaceHonestyTests shares the process — the 11-27 ruling's shape, and its
+        // answer: the victim leases too).
+        let lease = await ProcessGlobalLease(envKeys: [ScriptedInference.environmentKey])
+        defer { lease.release() }
         let db1 = Self.uuidPath()
         let db2 = Self.uuidPath()
         defer { Self.cleanupDBs(db1, db2) }
@@ -525,6 +532,9 @@ struct CompletionsE2ETests {
 
     @Test("POST /v1/completions stream=true decodes through router validation")
     func streamFlagValidation() async throws {
+        // Same no-resolution premise as `noModelNoDefault`; same lease (11-27 precedent).
+        let lease = await ProcessGlobalLease(envKeys: [ScriptedInference.environmentKey])
+        defer { lease.release() }
         let db1 = Self.uuidPath()
         let db2 = Self.uuidPath()
         defer { Self.cleanupDBs(db1, db2) }

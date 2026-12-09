@@ -705,9 +705,10 @@ actor EnginePool {
     /// Prevents premature LRU eviction while inference tokens are still flowing.
     func markSessionActive(sessionId: String) async {
         guard let modelId = sessionRegistry[sessionId] else {
-            // Late markActive after a completed release is expected under
-            // concurrent summarization (SummarizerActor's delayed summary
-            // calls markActive after the underlying session already finished).
+            // Late markActive after a completed release stays tolerated: a detached
+            // task can still call markActive after the underlying session finished
+            // (until 12-10 this was SummarizerActor's delayed summary; the class of
+            // late caller outlives that one instance).
             /// demote to debug. A late-signal masquerades as a real "session
             /// dropped" bug when it is a normal late-signal from a background task.
             logger.debug(

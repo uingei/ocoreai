@@ -16,8 +16,7 @@
 //! (`tokensPerMsg = promptTokens / userMsgCount`), so a 34-character message was stored with
 //! `token_count: 705`, that turn's entire rendered prompt, including this server's own system
 //! prompt and chat template. And because every user message in the re-sent history was inserted
-//! again each turn, the session total that `SessionCompressor` compares against
-//! `tokenThreshold` to prune charged the same history once per turn.
+//! again each turn, the session total charged the same history once per turn.
 
 import Foundation
 import Testing

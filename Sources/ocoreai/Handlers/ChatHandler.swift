@@ -2011,12 +2011,11 @@ private func streamWithToolCalling(
 ///   the one row it owns.
 /// • **size and duplication**. The turn's whole prompt was divided over the user rows
 ///   (`tokensPerMsg = promptTokens / userMsgCount`), storing a 34-character message as 705
-///   tokens, and every user message in the re-sent history was inserted again each turn. The
-///   session total is what ``SessionCompressor`` compares against `tokenThreshold` to prune,
-///   so that gate was fed the same history once per turn. Rows now carry their own content
-///   tokens (real tokenizer when this model has one, the byte heuristic otherwise. The
-///   substitution is nameable via ``TokenizerManager/isRealTokenizerBackend``), and only the
-///   messages the turn actually adds are written (``SessionTranscript``).
+///   tokens, and every user message in the re-sent history was inserted again each turn,
+///   feeding the session total the same history once per turn. Rows now carry their own
+///   content tokens (real tokenizer when this model has one, the byte heuristic otherwise.
+///   The substitution is nameable via ``TokenizerManager/isRealTokenizerBackend``), and only
+///   the messages the turn actually adds are written (``SessionTranscript``).
 func persistConversation(
     request: ChatCompletionRequest,
     messages: [Message],
@@ -2044,8 +2043,8 @@ func persistConversation(
 
         for entry in additions {
             let text = entry.content
-            // The same per-row rule history compaction sums against `tokenThreshold`, so the
-            // number that sizes a row and the number that decides when to prune are one rule.
+            // The same per-row rule the session total sums against, so the number that
+            // sizes a row and the number behind `sessions.token_count` are one rule.
             let bytesFallback = TokenEstimate.contentTokens(text)
             let rowId = try await compressor.addMessage(
                 sessionId: sessionId,

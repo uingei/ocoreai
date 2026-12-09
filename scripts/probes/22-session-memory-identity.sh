@@ -9,9 +9,9 @@
 #     client an integer (`/sessions` is read-only), so memory, FTS and the GUI session list saw
 #     one snapshot per request instead of one conversation;
 #   • a 34-character user message was stored with `token_count: 705`, that turn's whole
-#     rendered prompt, divided over the user rows. While the session total that
-#     `SessionCompressor` compares against `tokenThreshold` (128k) to prune charged the same
-#     history once per turn.
+#     rendered prompt, divided over the user rows. While every user message in the re-sent
+#     history was also written again, the session total charged the same history once per
+#     turn.
 # Fixed the same day: `SessionCompressor.resolveSession` maps the client's key to the one row
 # it owns (keyed with the model id, as `SessionPool.poolKey` is), `SessionTranscript` writes
 # only the messages the turn adds, and rows carry their own content tokens through

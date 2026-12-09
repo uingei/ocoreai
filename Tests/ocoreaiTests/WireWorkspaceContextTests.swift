@@ -186,12 +186,13 @@ struct WireWorkspaceContextTests {
                 sites.append((url.lastPathComponent, idx + 1))
             }
         }
-        // SummarizerActor 1 (default false by construction), ChatHandler 1, AnthropicMessagesHandler
-        // 1, ResponsesHandler 1, DirectInferenceClient 2 (the GUI and the ACP turn over it). A new
-        // lane that builds a context changes this count and must answer the question at its seat.
+        // Re-pinned 12-10 at 5 (was 6; SummarizerActor left with the dormant compression
+        // stage): ChatHandler 1, AnthropicMessagesHandler 1, ResponsesHandler 1,
+        // DirectInferenceClient 2 (the GUI and the ACP turn over it). A new lane that
+        // builds a context changes this count and must answer the question at its seat.
         #expect(
-            sites.count == 6,
-            "construction sites pinned at 6, measured \(sites.count): \(sites.map { "\($0.file):\($0.line)" })"
+            sites.count == 5,
+            "construction sites pinned at 5, measured \(sites.count): \(sites.map { "\($0.file):\($0.line)" })"
         )
         for site in sites {
             #expect(

@@ -572,7 +572,6 @@ public final class OcoreaiEngine {
                 "Background prewarm scheduled for default model (first request won't pay the load cost)"
             )
         }
-        // Build LLM summarizer callback for session compression
         _sessionCompressor = SessionCompressor(
             store: store,
             fts: fts5Search,
@@ -605,25 +604,6 @@ public final class OcoreaiEngine {
             complexityAnalyzer: mbAnalyzer,
             thinkingBudget: mbBudget,
         )
-
-        // MARK: - Summarizer (LLM-driven session compression)
-
-        // SummarizerActor bridges SessionCompressor ↔ EnginePool without circular dependency.
-        // Installed lazily. Compression before install uses rule-based fallback.
-        guard let saPool = enginePool,
-            let saBuilder = _messageBuilder
-        else {
-            failStartup("Engine / builder not ready for SummarizerActor")
-            return
-        }
-        let summarizer = SummarizerActor(
-            enginePool: saPool,
-            messageBuilder: saBuilder,
-            config: .default,
-            log: logger,
-        )
-        await _sessionCompressor?.setSummarizer(summarizer.makeCallback())
-        logger.info("SessionCompressor: LLM summarizer injected via SummarizerActor")
 
         // The same instance every producer counts into (`MetricsRegistry.shared`); a private
         // instance here would export zeros for every series this container does not touch.

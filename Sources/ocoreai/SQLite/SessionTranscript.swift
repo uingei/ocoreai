@@ -5,9 +5,8 @@
 //! A chat client re-sends the whole history on every request, while `messages` rows are
 //! append-only. Inserting the whole transcript each turn charged a session for the same
 //! messages over and over (measured 10-21: three turns on one conversation key wrote one
-//! snapshot session per request), and that running total is what ``SessionCompressor``
-//! compares against `tokenThreshold` to decide when to prune, so the number that gates
-//! memory was counting history once per turn.
+//! snapshot session per request), so the number behind `sessions.token_count` was counting
+//! history once per turn.
 //!
 //! The rule comes from the conversation's own shape: both the stored rows and the incoming
 //! transcript start at the beginning of the conversation, so what a turn adds is whatever

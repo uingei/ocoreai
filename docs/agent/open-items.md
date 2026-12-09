@@ -1062,8 +1062,9 @@ pins that a leak red — no turn line, rc≠1-free — tiers `regression` and bl
   reality (this host's DB held 0 recallable rows, read 11-30), not a behavior change for anyone today.
   It gates both faces at both HTTP lanes, the GUI Fast Path (`DirectInferenceClient`) and the
   `/v1/messages/count_tokens` pre-flight (same flag there ⇒ the count stays the count of what the turn
-  actually pays). `SummarizerActor` stays false BY CONSTRUCTION: a background summary turn carries no
-  consent. Injecting is now logged (`ocoreai.message-builder.memory`), so a live serve answers "did this
+  actually pays). (The `SummarizerActor` face this entry also pinned — false BY CONSTRUCTION, a background
+  summary turn carries no consent — left 12-10 with the dormant compression stage.) Injecting is now
+  logged (`ocoreai.message-builder.memory`), so a live serve answers "did this
   prompt carry memory" by grep, not inference. Disclosed while open-by-choice: turning ON re-arms both
   faces; the P1-5 face stays non-stream-only (the stream lane never injected it, symmetry not added
   this round). Gates: `MemoryRecallConsentTests` — seeded 0.9-confidence row, consent absent (omitted
