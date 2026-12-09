@@ -601,6 +601,7 @@ final class ModelManager {
 
         // 1. Unload from memory (best-effort. Continue even if not loaded)
         _ = await pool.unloadModel(modelId)
+        await pool.clearUnsupportedLoad(modelId: modelId)
 
         // 2. Remove cached files from disk
         let identity = ModelIdentity.parse(modelId)

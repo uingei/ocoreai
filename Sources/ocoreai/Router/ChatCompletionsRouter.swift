@@ -192,6 +192,11 @@ func buildRouter(
         let loadedState: [String: String] = Dictionary(
             uniqueKeysWithValues: loaded.map { (normalize($0["id"] ?? ""), $0["state"] ?? "ready") }
         )
+        // Ids this process watched the factory refuse by model_type. Weights on disk
+        // is not "ready" once the load has answered; say what was measured.
+        let unsupported: Set<String> = Set(
+            await enginePool.unsupportedLoadReasons().keys.map { normalize($0) }
+        )
 
         // 3) 并集:磁盘就绪优先;loaded 独有(磁盘扫描未覆盖)保留原 id
         var seen = Set<String>()
@@ -202,7 +207,7 @@ func buildRouter(
             var object = ModelObject(
                 id: id,
                 created: ModelRowClock.created(weightsDir: r.weightsDir),
-                state: loadedState[id] ?? "ready",
+                state: loadedState[id] ?? (unsupported.contains(id) ? "unsupported" : "ready"),
                 vlm: r.isVlm,
                 weightsDir: r.weightsDir.path
             )
@@ -1019,7 +1024,10 @@ func buildRouter(
             let loadedState = await enginePool.listModels().first {
                 ModelStore.normalizeModelId($0["id"] ?? "") == id
             }?["state"]
-            object.state = loadedState ?? "ready"
+            let refusedHere = await enginePool.unsupportedLoadReasons().keys.contains {
+                ModelStore.normalizeModelId($0) == id
+            }
+            object.state = loadedState ?? (refusedHere ? "unsupported" : "ready")
             let resolved = await enginePool.effectiveContextWindow(modelId: id)
             object.maxModelLen = resolved.tokens
             object.maxModelLenBasis = resolved.tokens == nil ? nil : resolved.source.wireWord

@@ -504,6 +504,10 @@ actor MLXModelLoader {
             return try await loadContainer(from: directory, repoId: modelId)
         } catch {
             logger.error("Local load failed for \(modelId): \(error.localizedDescription)")
+            // An architecture refusal is final and must keep its type: stringed into
+            // `localLoadFailed` it reaches the wire as the catch-all 503 again (measured
+            // 12-09 on a local-path request for a refused checkpoint).
+            if permanentModelTypeRefusal(error) != nil { throw error }
             throw MLXLoadError.localLoadFailed(
                 path: path.rawValue, error: error.localizedDescription)
         }
@@ -513,6 +517,10 @@ actor MLXModelLoader {
         do {
             return try await loadLocal(Path(url.path), modelId: modelId)
         } catch {
+            // A refused architecture does not become loadable over the network: the hub
+            // carries the same model_type, and the fallback would spend a full download
+            // to receive the identical refusal.
+            if permanentModelTypeRefusal(error) != nil { throw error }
             logger.warning(
                 "Local path failed for \(modelId), trying hub: \(error.localizedDescription)")
         }

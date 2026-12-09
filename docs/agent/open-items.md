@@ -64,6 +64,14 @@ it waits honestly; every behavior change named here rides an existing flag or re
   the harm was measured (probe 64).
 - MTP drafter-mixing witness + MTP decomposition: both wait on one weights fetch (`Qwen3.8-27B-MTP-4bit`),
   which rides the first-run checkpoint act. No decision pending.
+  **12-09 artifact read supporting the fetch's shape**: a standalone `*-MTP` repo is a
+  drafter-only artifact — the on-disk `Qwen3.6-35B-A3B-MTP-4bit` safetensors index is 46 tensors
+  (`fc`/`norm`/`pre_fc_norm_*` + one `layers.*` stack, zero embed/lm_head/target layers) and
+  upstream registers its type only as a standalone drafter (`Qwen35MTP.swift:421
+  "qwen3_5_mtp": .standalone`), so `MTPDrafterModelFactory` can load exactly this shape while a
+  target load must never. Requested as a chat target it now answers 400 `model_unsupported` and
+  the `/v1/models` row flips `unsupported` (probe 66; CHANGELOG 12-09) — the fetch waits on the
+  checkpoint act, not on any engine gap.
   **12-09 code read, lane dormant here** (0 of 2 090 `Qwen3.6-35B-A3B-4bit` weights are `mtp.*`; the
   fetch above is what wakes it): a terminal stall breaks the loop after pairing the tool message and
   yields `.done` with the pre-stall text — the model never reads the terminal wording, so an

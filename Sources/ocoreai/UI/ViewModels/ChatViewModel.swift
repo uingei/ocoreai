@@ -287,6 +287,10 @@ final class ChatState {
                 return (StringKey.modelNotReadyTitle.localized(for: locale), true)
             case .modelLoading:
                 return (StringKey.modelLoadingTitle.localized(for: locale), true)
+            case .modelUnsupported:
+                // Final, not a wait: the exit is the Models page (pick another, delete this),
+                // never Retry — the same refusal repeats identically.
+                return (StringKey.modelUnsupportedTitle.localized(for: locale), true)
             default:
                 break
             }

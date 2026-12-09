@@ -2531,6 +2531,16 @@ enum AppError: Error, CustomStringConvertible, LocalizedError, HTTPResponseError
     /// mirror) instead of concluding the model does not exist.
     case modelUnavailable(modelId: String, reason: String)
 
+    /// Bad Request. The weights are on disk under the requested id, but this engine
+    /// has no runtime for the checkpoint's architecture — the upstream factory refused
+    /// it by `model_type` (measured 12-09: an MTP drafter-only checkpoint requested as
+    /// a chat target, `Unsupported model type: qwen3_5_mtp`). 4xx because no retry can
+    /// succeed: the same refusal repeats identically, which is exactly what the old
+    /// catch-all 503 "Engine unavailable" caused (live 12-09: openclaw retried 8 times
+    /// before giving up). Same permanent-client-error rationale as the structural 404 in
+    /// `structurallyUnresolvableModelId`; the reason carries the upstream's own words.
+    case modelUnsupported(modelId: String, reason: String)
+
     /// Internal Error. Engine pool exhausted (max sessions reached)
     case poolExhausted(Int)
 
@@ -2693,6 +2703,10 @@ enum AppError: Error, CustomStringConvertible, LocalizedError, HTTPResponseError
                 + "Enumerate models via GET /v1/models and endpoints via GET /v1/capabilities."
         case .modelUnavailable(let name, let reason):
             "Model \(name) is not available right now: \(reason)"
+        case .modelUnsupported(let name, let reason):
+            "Model \(name) cannot be served by this engine: \(reason). "
+                + "The weights are on disk but this build has no runtime for that architecture; "
+                + "choose an id that GET /v1/models reports as ready."
         case .poolExhausted(let max): "Engine pool exhausted (max: \(max))"
         case .queueClosed: "Request queue closed"
         case .coldStoreNotFound(let id): "Cold store entry \(id) not found"
@@ -2752,7 +2766,8 @@ enum AppError: Error, CustomStringConvertible, LocalizedError, HTTPResponseError
     var status: HTTPResponse.Status {
         switch self {
         case .invalidRequest, .invalidParameter, .toolCallRetryExhausted,
-            .contextWindowExhausted, .contentPolicyViolation, .promptInjectionDetected:
+            .contextWindowExhausted, .contentPolicyViolation, .promptInjectionDetected,
+            .modelUnsupported:
             .badRequest
         case .modelNotFound, .coldStoreNotFound, .routeNotFound:
             .notFound
@@ -2852,6 +2867,8 @@ enum AppError: Error, CustomStringConvertible, LocalizedError, HTTPResponseError
             namedParam = param
         } else if case .modelNotFound = self {
             namedParam = "model"
+        } else if case .modelUnsupported = self {
+            namedParam = "model"
         } else {
             namedParam = nil
         }
@@ -2938,6 +2955,13 @@ enum AppError: Error, CustomStringConvertible, LocalizedError, HTTPResponseError
         // reads `model` from the envelope head.
         if case .modelNotFound = self {
             detail["error_code"] = "model_not_found"
+        }
+        // The refusal's own words ride along: `reason` is the upstream factory's sentence
+        // ("Unsupported model type: qwen3_5_mtp"), the fact a harness needs to stop retrying
+        // this id without re-deriving why from a log line.
+        if case .modelUnsupported(_, let reason) = self {
+            detail["error_code"] = "model_unsupported"
+            detail["reason"] = reason
         }
         // The trie miss answers from here now, not from a literal in the middleware: the body is
         // one home, and `details` keeps the exact miss a client can repair against. It stays a

@@ -52,6 +52,23 @@ func structurallyUnresolvableModelId(_ modelId: String) -> Bool {
     return true
 }
 
+/// The upstream model factory's permanent architecture refusals, in the framework's
+/// own words, or nil for any error that might succeed on another attempt. A refused
+/// `model_type` repeats identically, so the caller memoizes it, fails later attempts
+/// fast, and answers 400 `model_unsupported` instead of the catch-all 503 that made
+/// clients retry forever (same permanent-client-error rationale as
+/// ``structurallyUnresolvableModelId``; measured 12-09 with an MTP drafter-only
+/// checkpoint requested as a chat target).
+func permanentModelTypeRefusal(_ error: Error) -> String? {
+    guard let factoryError = error as? ModelFactoryError else { return nil }
+    switch factoryError {
+    case .unsupportedModelType, .unsupportedProcessorType:
+        return factoryError.localizedDescription
+    default:
+        return nil
+    }
+}
+
 /// The on-disk weights directory for a local model id. An absolute or `~/`
 /// path to an existing directory. A filesystem path is NOT a hub repo id: a
 /// hub config fetch 404s on it, and the macOS-27 FM load route calls
@@ -229,6 +246,15 @@ actor EnginePool {
 
     /// Loaded model instances keyed by model ID
     var loadedModels: [String: LoadedModel] = [:]
+
+    /// Permanent architecture refusals this process has observed (model id →
+    /// the upstream factory's own words, e.g. "Unsupported model type: qwen3_5_mtp").
+    /// The only basis on which `/v1/models` may say `state: "unsupported"`, and what
+    /// makes a second load attempt for the same id fail fast instead of repeating a
+    /// refusal that can never succeed (live 12-09: the refusal rode a catch-all 503
+    /// and openclaw retried the identical load 8 times). Cleared at unload, so a
+    /// re-installed checkpoint gets a fresh attempt.
+    var unsupportedLoads: [String: String] = [:]
 
     /// Measured prefix-reuse accounting, per model (PrefixReuseLedger.swift).
     /// Recorded from upstream's own `cachedPromptTokenCount` on completed turns and
@@ -583,6 +609,12 @@ actor EnginePool {
         // Fast path: already loaded and ready.
         if loadedModels[modelId] != nil { return }
 
+        // A refusal this process already observed is final: answer it directly
+        // instead of repeating the load that produced it.
+        if let reason = unsupportedLoads[modelId] {
+            throw AppError.modelUnsupported(modelId: modelId, reason: reason)
+        }
+
         // Another caller is loading this model. Wait for it to finish. Waits
         // `config.loadWaitSeconds`, then answers 503 with the measurement attached: the wait
         // window is a policy, and 120 s is what it has always been (the fetch it waits out is
@@ -606,6 +638,10 @@ actor EnginePool {
             await MetricsRegistry.shared.recordModelLoad()
         } catch {
             await MetricsRegistry.shared.recordModelLoadFailure()
+            if let reason = permanentModelTypeRefusal(error) {
+                unsupportedLoads[modelId] = reason
+                throw AppError.modelUnsupported(modelId: modelId, reason: reason)
+            }
             throw error
         }
     }
@@ -783,6 +819,11 @@ actor EnginePool {
         } catch is CancellationError {
             logger.info("Prewarm cancelled: \((modelId))")
         } catch {
+            // Record the final refusal even on this request-less route, so
+            // `/v1/models` says `unsupported` before anyone pays a wire attempt.
+            if let reason = permanentModelTypeRefusal(error) {
+                unsupportedLoads[modelId] = reason
+            }
             logger.warning(
                 "Prewarm failed for \((modelId)): \((error)) — first request will pay the full load"
             )
@@ -1402,6 +1443,19 @@ actor EnginePool {
     /// Snapshot model list without holding actor projection on live LoadedModel entries.
     /// Returns an independent copy. Safe to call from @MainActor without risking
     /// EXC_BAD_ACCESS from concurrent LRU eviction / updateSamplingConfig.
+    /// The permanent refusals observed so far (id → the upstream's own words).
+    /// `/v1/models` renders these rows as `state: "unsupported"`; nothing else may
+    /// claim or deny this from config or naming.
+    func unsupportedLoadReasons() -> [String: String] {
+        unsupportedLoads
+    }
+
+    /// Drops a memoized refusal so a re-installed checkpoint is attempted anew.
+    /// Called by the delete route; a process restart clears the memo regardless.
+    func clearUnsupportedLoad(modelId: String) {
+        unsupportedLoads[modelId] = nil
+    }
+
     func listModels() async -> [[String: String]] {
         var result: [[String: String]] = []
         // Grab stable model IDs first. Keys are isolated to this actor, but a Dictionary's key

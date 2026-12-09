@@ -652,7 +652,17 @@ Fails when: a numeric JSON-RPC id is refused or echoed as a string, `tools/list`
     Fails when: the installed `codex-cli` cannot complete a turn against the live face — a refused
     handshake, a status storm, or a turn that never reaches a completion — quoted verbatim from
     codex's output.
-
+- `66-model-unsupported.sh` — does a checkpoint this engine can NEVER load say so, once, in a shape
+    that stops retries? Measured 12-09 with openclaw on this host: an MTP drafter-only checkpoint
+    listed `ready` (weights on disk), the first turn refused at the upstream factory
+    ("Unsupported model type: qwen3_5_mtp"), the catch-alls dressed it as `503 overloaded_error`,
+    and the harness repeated the identical load 8 times. Arms, weight-free and self-contained (a
+    fake hub-encoded dir under `OCOREAI_MODELS_DIR` with an impossible `model_type`): the row lists
+    `ready` before any attempt (premise), the turn answers 400 `model_unsupported` naming the
+    refused type and `param:"model"`, the row flips to `unsupported` on list AND retrieve, and the
+    second turn pays zero extra load attempts (the pool's memo). Fails when: the refusal wears a
+    retry code again, loses the factory's sentence, leaves the row advertising `ready`, or the
+    memo lets a second load through.
 - `_lib.sh` — shared harness
 Fails when: —
 

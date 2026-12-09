@@ -588,6 +588,10 @@ public enum StringKey: String, CaseIterable, Sendable {
     /// `model_loading`, which is a wait it measured, not a failure. Says only what the refusal
     /// proves. Never "downloading", which a map/warm wait would not be.
     case modelLoadingTitle = "Chat.ModelLoadingTitle"
+    /// The load was refused for good: the weights are there, this build has no runtime
+    /// for that architecture. A wait copy ("still loading") would promise a flip that
+    /// never comes; the exit is choosing or deleting the model, so it offers Models.
+    case modelUnsupportedTitle = "Chat.ModelUnsupportedTitle"
     // Composer front door: drop / paste / non-image attachments,
     case attachUnsupportedType = "Chat.AttachUnsupportedType"
     case attachTooLarge = "Chat.AttachTooLarge"
@@ -1132,6 +1136,8 @@ enum L10nTables {
             "This will delete all messages in this chat. You can undo with ⌘Z.",
         .generationFailed: "Generation failed",
         .modelLoadingTitle: "Model is still loading",
+        .modelUnsupportedTitle:
+            "This model's architecture is not supported by this engine — choose or remove another model",
         .contextCompactedBadge: "%d earlier message(s) compacted to fit the context window",
         .skillRegistryUnavailable: "Skill registry not available",
         .sessionCompressorUnavailable: "Session compressor not available",
@@ -1485,6 +1491,7 @@ enum L10nTables {
         .clearConversationMessage: "此操作将删除当前对话的所有消息。可使用 ⌘Z 撤销。",
         .generationFailed: "生成失败",
         .modelLoadingTitle: "模型仍在加载中",
+        .modelUnsupportedTitle: "此引擎不支持该模型的架构 — 请选择或移除其他模型",
         .contextCompactedBadge: "已压缩 %d 条早期消息以适配上下文窗口",
         .skillRegistryUnavailable: "技能注册表不可用",
         .sessionCompressorUnavailable: "会话压缩器不可用",
