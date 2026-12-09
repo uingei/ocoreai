@@ -137,7 +137,10 @@ re-inserting the convicted write reddened §2 with the named path, no turn line,
 tiered it `regression` (its 7th fixture; `--selftest` 7/7); the clean run then went 7 passed / 1 failed /
 3 measured — the turn executed and reported the row's fact honestly (`HTTP 200 finish=length tool_calls_echoed=0`,
 no deliverable — a third non-convergence sub-shape: 900 tokens spent, empty content), tier `model-not-converged`.
-Honest residual: the agent holds a shell over the box and the server's own DB (`~/.ocoreai/ocoreai.db`) carries
+Honest residual: the agent holds a shell over the box and the server's own DB (the store at
+`SQLiteStore.resolveDefaultPath`: `OCOREAI_DATA_DIR` else Application Support — read from the live
+`serve` log line 12-09; an earlier draft of this row said `~/.ocoreai/ocoreai.db`, which is a 0-byte
+orphan no code path opens) carries
 the note bytes — the verdict's claim is "the artefact carried the agent to the server's search surface", not a
 cryptographic route proof; the closed channel is the one the harness itself built (the answer sitting next to
 the task's output file). The reading instrument for any future small-checkpoint PASS is the turn's own server-side

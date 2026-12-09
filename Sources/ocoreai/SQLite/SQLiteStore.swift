@@ -201,7 +201,10 @@ actor SQLiteStore {
         return (baseDir as NSString).appendingPathComponent("ocoreai.sqlite")
     }
 
-    /// Create store at the given path (defaults to ~/.ocoreai/data/ocoreai.sqlite).
+    /// Create store at the given path. The default is `resolveDefaultPath`'s ladder
+    /// (`OCOREAI_DATA_DIR` → Application Support → Caches → temp), measured 12-09 from a
+    /// live `serve` log line, not `~/.ocoreai` (that directory holds `config.yaml` and
+    /// `models/` only; its 0-byte `ocoreai.db` is an October orphan no code path opens).
     init(path: String = SQLiteStore.defaultPath) {
         dbPath = path
     }
