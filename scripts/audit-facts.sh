@@ -22,8 +22,14 @@ echo "--- platform gates ---"
 echo "os(iOS) src files: $(grep -rl 'os(iOS)' Sources/ | wc -l | tr -d ' ') | os(iOS) test files: $(grep -rl 'os(iOS)' Tests/ 2>/dev/null | wc -l | tr -d ' ')"
 grep -n "os(iOS)" Sources/ocoreai/App.swift 2>/dev/null || echo "app entry: no os(iOS) branch"
 echo "--- hygiene ---"
-for pat in 'TODO' 'catch {}' 'try!' 'fatalError'; do
-  echo "$pat: $(grep -rc "$pat" Sources/ | awk -F: '{s+=$2} END{print s+0}')"
+# TODO lives in comments by nature, so it counts raw. try!/fatalError/catch {} are CODE uses: a
+# doc line that merely names the pattern is not one. The old raw count booked such comments as
+# violations — measured 12-09: zero real uses of either printed as try!:6 / fatalError:7, because
+# every hit was a `/// 零 as!/try!` header. A ruler that cannot tell zero from six is not a ruler.
+echo "TODO: $(grep -rc TODO Sources/ | awk -F: '{s+=$2} END{print s+0}')"
+for pat in 'catch {}' 'try!' 'fatalError'; do
+  n=$(grep -rn "$pat" Sources/ | grep -cvE ':[0-9]+: *(//|/\*|\*)' || true)
+  echo "$pat: ${n:-0}"
 done
 echo "--- god functions ---"
 grep -n "func runInferenceBody" Sources/ocoreai/Engine/EngineInference.swift; wc -l Sources/ocoreai/Engine/EngineInference.swift
