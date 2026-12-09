@@ -51,6 +51,13 @@ it waits honestly; every behavior change named here rides an existing flag or re
   exits — silent truncated JSON violates invariant 2; refuse-by-name is the house shape.
 - Notarisation + first run: ruled yes to both — notarise the next release, and move the default first-run
   checkpoint toward the eval baseline so the 794 s cold stop is not the first screen.
+  **12-09 artifact read — the checkpoint half is on main only; no stranger has ever installed it.** The
+  move landed `d7b14d97` (12-05); `git merge-base --is-ancestor d7b14d97 v0.1.19` says no, and the DMG a
+  stranger installs today (the README's `curl | sh`, run verbatim into a scratch prefix this session,
+  rc=0) ships `gemma-4-e2b-it-4bit` as `defaultEntry` — 3.3 GB on disk, the 794 s first screen. The
+  instrument is one line (`git show <latest tag>:Sources/.../ConfigStruct.swift | grep modelId`); a
+  ruled fix a stranger cannot install is not shipped. The tag half waits on the owner's publish
+  authorisation (the v0.1.19 round records it as an authorised lane).
 - Load waiter: `Retry-After` on the loading 503, and a pool-owned load task so the prewarm row gets its Stop. Ruled yes.
 - Compat faces injecting our workspace context: **ruled pure** — the engine faces serve only what the caller
   sends; our context reaches a turn only by explicit opt-in (the shape already in flight). The field agrees and
