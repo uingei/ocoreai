@@ -135,6 +135,11 @@ struct ExecSessionsSpawnTests {
     @Test("fast command completes inside yield window (exit 0, completed report)")
     func spawnCompletes() async throws {
         let m = ExecSessionManager.shared
+        // Nil-cwd spawn reads the process-global cwd anchor (SessionWorkspace +
+        // OCOREAI_WORKSPACE); measured 12-10 a foreign suite's window deleted its dir
+        // between the read and the launch. The victim leases too (11-27 ruling).
+        let lease = await ProcessGlobalLease(envKeys: [WorkspaceContext.workspaceEnvironmentKey])
+        defer { lease.release() }
         let res = try await m.spawn(command: "echo exec-shell-ok-431", yieldMs: 5000)
         #expect(res.completed)
         #expect(res.report.contains("exec-shell-ok-431"))
@@ -146,6 +151,11 @@ struct ExecSessionsSpawnTests {
     @Test("non-zero exit (7) surfaces in the completed report")
     func spawnExit7() async throws {
         let m = ExecSessionManager.shared
+        // Nil-cwd spawn reads the process-global cwd anchor (SessionWorkspace +
+        // OCOREAI_WORKSPACE); measured 12-10 a foreign suite's window deleted its dir
+        // between the read and the launch. The victim leases too (11-27 ruling).
+        let lease = await ProcessGlobalLease(envKeys: [WorkspaceContext.workspaceEnvironmentKey])
+        defer { lease.release() }
         let res = try await m.spawn(
             command: "echo out-line; echo err-line >&2; exit 7", yieldMs: 5000)
         #expect(res.completed)
@@ -178,6 +188,11 @@ struct ExecSessionsSpawnTests {
         // 7–11 are still the assertion (weak "count>0" assertions stay
         // rejected per test-quality ironclad rules).
         let m = ExecSessionManager.shared
+        // Nil-cwd spawn reads the process-global cwd anchor (SessionWorkspace +
+        // OCOREAI_WORKSPACE); measured 12-10 a foreign suite's window deleted its dir
+        // between the read and the launch. The victim leases too (11-27 ruling).
+        let lease = await ProcessGlobalLease(envKeys: [WorkspaceContext.workspaceEnvironmentKey])
+        defer { lease.release() }
         let t0 = Date()
         for i in 0 ..< 5 {
             let status = 7 + i
@@ -197,6 +212,11 @@ struct ExecSessionsSpawnTests {
     @Test("live child outlives yield window → not completed, exit placeholder -1")
     func spawnStillAlive() async throws {
         let m = ExecSessionManager.shared
+        // Nil-cwd spawn reads the process-global cwd anchor (SessionWorkspace +
+        // OCOREAI_WORKSPACE); measured 12-10 a foreign suite's window deleted its dir
+        // between the read and the launch. The victim leases too (11-27 ruling).
+        let lease = await ProcessGlobalLease(envKeys: [WorkspaceContext.workspaceEnvironmentKey])
+        defer { lease.release() }
         let t0 = Date()
         let res = try await m.spawn(command: "sleep 30", yieldMs: 400)
         #expect(!res.completed)
@@ -221,6 +241,11 @@ struct ExecSessionsSpawnTests {
     @Test("empty command → zsh no-op exit 0 (NOT a crash)")
     func spawnEmptyCommand() async throws {
         let m = ExecSessionManager.shared
+        // Nil-cwd spawn reads the process-global cwd anchor (SessionWorkspace +
+        // OCOREAI_WORKSPACE); measured 12-10 a foreign suite's window deleted its dir
+        // between the read and the launch. The victim leases too (11-27 ruling).
+        let lease = await ProcessGlobalLease(envKeys: [WorkspaceContext.workspaceEnvironmentKey])
+        defer { lease.release() }
         let res = try await m.spawn(command: "", yieldMs: 3000)
         #expect(res.completed)
         #expect(res.report.contains("exit code: 0"))
@@ -235,6 +260,11 @@ struct ExecSessionsInteractiveTests {
     @Test("write_stdin round-trip — `cat` echoes stdin bytes to stdout")
     func stdinRoundTrip() async throws {
         let m = ExecSessionManager.shared
+        // Nil-cwd spawn reads the process-global cwd anchor (SessionWorkspace +
+        // OCOREAI_WORKSPACE); measured 12-10 a foreign suite's window deleted its dir
+        // between the read and the launch. The victim leases too (11-27 ruling).
+        let lease = await ProcessGlobalLease(envKeys: [WorkspaceContext.workspaceEnvironmentKey])
+        defer { lease.release() }
         let spawn = try await m.spawn(command: "cat", yieldMs: 3000)
         #expect(!spawn.completed, "cat must stay alive waiting on stdin")
         #expect(spawn.report.contains("exit code: -1"))
@@ -283,6 +313,11 @@ struct ExecSessionsKillTests {
     @Test("kill live child → SIGTERM + termination note + exact signal status")
     func killLive() async throws {
         let m = ExecSessionManager.shared
+        // Nil-cwd spawn reads the process-global cwd anchor (SessionWorkspace +
+        // OCOREAI_WORKSPACE); measured 12-10 a foreign suite's window deleted its dir
+        // between the read and the launch. The victim leases too (11-27 ruling).
+        let lease = await ProcessGlobalLease(envKeys: [WorkspaceContext.workspaceEnvironmentKey])
+        defer { lease.release() }
         let spawn = try await m.spawn(command: "sleep 30", yieldMs: 300)
         #expect(!spawn.completed)
         let id = spawn.sessionId
@@ -304,6 +339,11 @@ struct ExecSessionsKillTests {
     @Test("kill already-finished session → idempotent note, no throw")
     func killFinished() async throws {
         let m = ExecSessionManager.shared
+        // Nil-cwd spawn reads the process-global cwd anchor (SessionWorkspace +
+        // OCOREAI_WORKSPACE); measured 12-10 a foreign suite's window deleted its dir
+        // between the read and the launch. The victim leases too (11-27 ruling).
+        let lease = await ProcessGlobalLease(envKeys: [WorkspaceContext.workspaceEnvironmentKey])
+        defer { lease.release() }
         let spawn = try await m.spawn(command: "echo done-431", yieldMs: 5000)
         #expect(spawn.completed)
         let note = try await m.kill(sessionId: spawn.sessionId)
@@ -318,6 +358,11 @@ struct ExecSessionsKillTests {
     @Test("a later spawn does not erase a finished session — every consumer still reaches it")
     func finishedSessionSurvivesNextSpawn() async throws {
         let m = ExecSessionManager.shared
+        // Nil-cwd spawn reads the process-global cwd anchor (SessionWorkspace +
+        // OCOREAI_WORKSPACE); measured 12-10 a foreign suite's window deleted its dir
+        // between the read and the launch. The victim leases too (11-27 ruling).
+        let lease = await ProcessGlobalLease(envKeys: [WorkspaceContext.workspaceEnvironmentKey])
+        defer { lease.release() }
         let first = try await m.spawn(command: "echo retained-one", yieldMs: 5_000)
         #expect(first.completed)
         let second = try await m.spawn(command: "echo retained-two", yieldMs: 5_000)
