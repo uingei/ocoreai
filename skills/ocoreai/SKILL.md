@@ -29,7 +29,7 @@ swift build -c release && swift run ocoreai serve      # or: .build/release/ocor
 ```
 
 `serve` is headless engine + HTTP bridge, default `127.0.0.1:8080`; SIGTERM or stdin-EOF shuts it down
-gracefully. `Sources/ocoreai/Core/CLIMode.swift:35-49` is the authority for the environment list
+gracefully. `Sources/ocoreai/Core/CLIMode.swift` (`usageText`) is the authority for the environment list
 (`OCOREAI_HOST`, `OCOREAI_PORT`, `OCOREAI_ENABLE_HTTP`, `OCOREAI_API_KEYS`, `OCOREAI_DATA_DIR`,
 `OCOREAI_MODELS_DIR`). Two facts that change how you configure a client:
 
@@ -37,7 +37,7 @@ gracefully. `Sources/ocoreai/Core/CLIMode.swift:35-49` is the authority for the 
   `OCOREAI_API_KEYS` fails at startup (`Sources/ocoreai/Middleware/ServerAuthGate.swift:107`).
 - **Auth is per route, and the server publishes the answer.** `GET /v1/capabilities` → `endpoints[]`
   carries an `auth` column per route (`public` vs key vs admin); the public set is
-  `AuthRoutePolicy.publicPaths` (`Sources/ocoreai/Middleware/AuthMiddleware.swift:165`) and
+  `AuthRoutePolicy.publicPaths` (`Sources/ocoreai/Middleware/AuthMiddleware.swift`) and
   `PATCH`/`DELETE` additionally want an admin key. Read the column instead of hard-coding the list.
 
   ```bash
@@ -108,9 +108,9 @@ Deep table, capability rows and error envelopes: `skills/ocoreai/references/wire
 - `prompt_tokens_details` appears **only** when prefix reuse was measured; absent is honest, zero is a
   claim (`AnthropicCacheUsageTests`).
 - Session continuity is a field, not a header: send `"session_id"`
-  (`Sources/ocoreai/Models/OpenAIModels.swift:186`) and the turn appends to that durable session;
+  (`Sources/ocoreai/Models/OpenAIModels.swift`, `sessionID`) and the turn appends to that durable session;
   `POST /v1/steer {"session_id":"…","text":"…"}` injects mid-turn
-  (`Sources/ocoreai/Router/ChatCompletionsRouter.swift:549`).
+  (`Sources/ocoreai/Router/ChatCompletionsRouter.swift`, the steer route).
 
 ## 4b. With a checkpoint resident (the measured lane)
 

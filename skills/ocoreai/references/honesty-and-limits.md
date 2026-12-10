@@ -10,7 +10,7 @@ where the server refuses to over-state its own *gaps*.
 |---|---|---|---|
 | `engineBackend` | `GET /v1/capabilities` | `mlx` \| `coreai` \| `scripted` | the backend that answered; `scripted` = replay fixture, nothing measured |
 | `tokenizerBackend` / `tokenizer_backend` | `/v1/capabilities`, both count-token routes | `real` \| `heuristic` | the counter that produced the number |
-| `reasoningEffort` | `/v1/models` rows | `honored` \| `template_ignores` \| `not_observed` | load-time render of the checkpoint's own template (`EnginePool.swift:237`) |
+| `reasoningEffort` | `/v1/models` rows | `honored` \| `template_ignores` \| `not_observed` | load-time render of the checkpoint's own template (`EnginePool.swift` `reasoningEfforts`) |
 | `toolCallDelivery` | `/v1/models` rows | `parsed` \| `prose_only` \| `not_observed` | `ToolCallDeliveryLedger.swift:78-80` |
 | `videoInput` | `/v1/models` rows | `delivered` \| `not_observed` | per checkpoint: `VideoDeliveryLedger.swift:68-69` |
 | `screenStatus` | `/v1/perception`, `/v1/multimodal/status` | `ready` \| `blocked` + the framework's own words \| `unknown` before the first attempt | an actual capture attempt (`ScreenDeliveryHonestyTests`, probes 04/26) |

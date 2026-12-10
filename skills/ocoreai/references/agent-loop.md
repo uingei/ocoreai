@@ -14,11 +14,11 @@ named at the rule, because "documented" is not a guarantee in this repo.
 4. The loop ends on `finish_reason:"stop"` (or `length` when `max_tokens` cut it — a cut turn is not an
    answer).
 
-`session_id` is the continuity field (`Sources/ocoreai/Models/OpenAIModels.swift:186`). Sessions are
+`session_id` is the continuity field (`Sources/ocoreai/Models/OpenAIModels.swift`, `sessionID`). Sessions are
 durable (SQLite + FTS5): `GET /sessions`, `GET /sessions/:id/memory`, `GET /sessions/search?q=…`
 (400 naming the missing parameter if you forget `q`), `DELETE /sessions/:id`.
 `POST /v1/steer {"session_id":"…","text":"…"}` reaches a turn that is still generating
-(`Sources/ocoreai/Router/ChatCompletionsRouter.swift:549`); when a steer contradicts what the model
+(`Sources/ocoreai/Router/ChatCompletionsRouter.swift`, the steer route); when a steer contradicts what the model
 already committed to, the session rewinds rather than pretending (`SessionRewindOnDivergenceTests`).
 
 ## Read the checkpoint before you drive it
@@ -28,7 +28,7 @@ already committed to, the session rewinds rather than pretending (`SessionRewind
 | field | values | what to do with it |
 |---|---|---|
 | `toolCallDelivery` | `parsed` \| `prose_only` \| `not_observed` | `prose_only` ⇒ this checkpoint writes tool calls as *text*: expect no `tool_calls` array and parse or don't use tools. `not_observed` ⇒ no turn like this has run yet. `ToolCallDeliveryLedger.swift:78-80` |
-| `reasoningEffort` | `honored` \| `template_ignores` \| `not_observed` | `template_ignores` ⇒ a `reasoning_effort` word you send is dropped by the checkpoint's own template; asking anyway is refused with the remedy (`EnginePool.swift:237`, probe 38) |
+| `reasoningEffort` | `honored` \| `template_ignores` \| `not_observed` | `template_ignores` ⇒ a `reasoning_effort` word you send is dropped by the checkpoint's own template; asking anyway is refused with the remedy (`EnginePool.swift` `reasoningEfforts`, probe 38) |
 | `videoInput` | `delivered` \| `not_observed` | per checkpoint, not global: `delivered` means a turn here actually carried frames (`VideoDeliveryLedger.swift:68-69`) |
 | `vlm`, `max_model_len` | bool, int | the ceiling you must fit prompts under |
 
@@ -51,7 +51,7 @@ already committed to, the session rewinds rather than pretending (`SessionRewind
 - `OK` from a file tool means the bytes were written, not that they are valid — the verdict travels in the
   same result (`OK-but-invalid`). Read it; re-read the file when it matters.
 - A model echoing a tool name is not a dispatch. Delivery evidence lives in the ledgers and in the
-  `screenStatus` / `videoInput` fields (`Sources/ocoreai/Engine/EngineInference.swift:4902`).
+  `screenStatus` / `videoInput` fields.
 - Tool registry ≠ per-turn surface: the server advertises the registry (`GET /v1/tools`) and a caller may
   send a narrower `tools[]`; whether 40 declarations is right for a 4-bit checkpoint is an open, priced
   question (`docs/agent/open-items.md`), not a settled fact.
