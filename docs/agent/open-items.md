@@ -1175,6 +1175,10 @@ pins that a leak red — no turn line, rc≠1-free — tiers `regression` and bl
   toggle-refused screen leg left the verdict `unknown`, which §3b reads as quoting a state the refusal just
   disproved (04de56b7's rule has no toggle exception) — and the fix landed the same day: the toggle refusal
   moves the screen verdict like the TCC refusal does. The loopback legs pass the loopback gate unchanged.
+  The ceiling half of (c) is ruled **not-applicable, named here so "all three closes" reads exactly**: Rapid-MLX's
+  4 MiB cap meters an *inbound* observation body (`cua.py:426`), while our capture legs accept only the
+  channel-selector JSON — the bytes travel outbound and are bounded by this box's capture resolution, so a
+  named 413 would meter a payload the face does not receive. The transfer fails on request shape, not on effort.
 - **No byte cap reaches the two largest docs in the repo now** (scripts/eval/, scripts/probes/),
   the per-guide cap retired 11-16 with the contract script (`git show` has its four-glob set), so `scripts/eval/README.md` and `scripts/probes/README.md` are uncapped and
   dwarf the peer norm for a dev-tooling README (~9–26 KB across the 14 peers that have one; one 385 KB outlier, measured 11-05).
