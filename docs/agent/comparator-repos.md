@@ -451,8 +451,17 @@ Contains (11-09): **a write gate on its own self-modification surfaces**. The ac
 
 - `FreeHand`, `microsoft/FreeHand`, Python agent harness, registered 12-09 (arrived on disk 12-09, HEAD
   `114545c`; api.github.com: 8 587 stars, pushed 2026-12-08; arXiv 2612.02442, Microsoft AgentOpt series).
-  First-screen read only — the object read is owed, and its five-benchmark/three-model-family win over Codex,
-  Claude Code, Gemini CLI, OpenCode, Pi and DeepSeek Harness is the tree's own claim, inference here.
+  **Object read 12-10 at disk HEAD `ee2e106`** — all three first-screen claims verify at the object: the runtime
+  description is 202 words (`wc -w src/freehand/prompt.md`), the tool surface is exactly one `bash`
+  (`runtime/agent.py:298-321`, `TOOLS` a module constant; MCP never joins it — their `AGENTS.md:38-39` quoted
+  below holds in code), and context self-pruning is a mechanism, not a slogan: `transcript.json` **is** the
+  context, the harness writes it after every turn (`agent.py:998`), SHA-detects the model's edits and adopts
+  them keeping the mid-turn tail (`load_transcript_if_edited`, `agent.py:1007-1046`, per-edit token estimate
+  journaled), makes an edit "last good" only once the API accepted it (`agent.py:1003-1005`), and on a provider
+  rejecting edited history (tool-pairing validation, `rejects_transcript_edit`, `agent.py:560-577`) restores
+  last_good quoting the API's own error verbatim (`agent.py:1732-1742`). The five-benchmark/three-model-family
+  win over Codex, Claude Code, Gemini CLI, OpenCode, Pi and DeepSeek Harness stays the tree's reported claim
+  (README.md:159-179; Harbor runner, `docs/benchmarks.md`) — not re-run here.
 Contains: **the counter-thesis to our harness surface, priced with receipts** (as first-screen states it):
   a ~200-word runtime description (`src/freehand/prompt.md`), **one** `bash` tool, and the model prunes its
   own context — against "dozens of pre-designed tools" and "automatic compaction at a fixed threshold"
@@ -463,10 +472,27 @@ Contains: **the counter-thesis to our harness surface, priced with receipts** (a
   stdlib-only and must import on Python 3.9 because it is copied into benchmark containers (`AGENTS.md:32-34`);
   MCP servers are "reached from bash; they are never turned into tools of the model" (`AGENTS.md:38-39`) —
   the inverse of our `tools[]` wire contract, which carries schemas because the contract promises them.
-Borrow: axis, **no home here today**. Our `SystemPromptBuilder` + declared `tools[]` are exactly the
-  "detailed instructions + 20+ preset tools" shape this tree claims holds frontier models back; the day a
-  prompt-diet is proposed, its ablation design (`docs/benchmarks.md`, unread) is the instrument to read
-  first, and its claims stay inference until then. Re-read at the object.
+  Compaction is where the design splits, and the split is the datum: `runtime/compaction.py` is **adapted
+  from pi-mono with attribution** (`compaction.py:3-5`) and ships **disabled** (`DEFAULTS enabled: False`) —
+  yet an overflowing turn still force-compacts at the window's edge as a last resort, the reason stated in
+  the code: "a turn that overflows is lost anyway, and a model that keeps its own context short never gets
+  there" (`compact_context(force=True)`, `agent.py:1394-1409`; overflow detection is provider-error
+  pattern-matching, `compaction.py:251-261`). Policy-triggered only when the person opts in; failure-triggered
+  always. Per-turn telemetry (turn, context size, tokens, cost, elapsed) is ON by default (`agent.py:214`,
+  `:1848-1852`); a turn ends on a reply without a tool call (`agent.py:1683-1686`).
+Borrow: **the counter-thesis is frontier-conditional, and the tree's own numbers say so** — on lower-tier
+  models the order reverses (Terminal-Bench 4: Codex 34.9% vs FreeHand 29.2%, Claude Code 41.6% vs 34.9%,
+  DeepSeek Harness 28.9% vs 23.8%; README.md:181-184: "Freehand is built for frontier models; with a smaller
+  model, that model's first-party harness may serve you better"). Our `SystemPromptBuilder` + declared
+  `tools[]` (≈20 distinct names measured 12-10, plus the curated/dynamic surface) are exactly the shape this
+  tree claims holds *frontier* models back — but our wedge regime, local open models (LFM3-1.7B, Qwen3.6-35B),
+  is the region where their data puts structured harnesses ahead: positioning verification, not an absorption
+  target. Pointer correction: `docs/benchmarks.md` (24 lines) carries Harbor run mechanics only — the ablation
+  design lives in the paper (README.md:186), so a future prompt-diet proposal reads the paper, not that file.
+  Recorded axes, no home today (§ Adoption freezes new surfaces): policy-vs-failure compaction triggers for a
+  future `ConversationCompaction` decision; per-turn cost telemetry as an agent-facing prompt surface; and pi
+  confirmed teacher-of-teachers — FreeHand adapted its compaction with attribution, the field running the
+  lifecycle this tree runs.
 
 - `cline`. **the 27th tree: cloned here since the corpus began, never registered until 11-04** (the row that
   falsifies this file's last completeness claim. § *How to use* 2). TypeScript monorepo, 71 277 stars,
