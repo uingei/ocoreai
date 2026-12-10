@@ -46,21 +46,38 @@ echo "--- env count contract ---"
 echo "env.example keys: $(grep -cE '^[A-Z_]+=' .env.example 2>/dev/null) | OCOREAI_ prefix only (undercount if multi-prefix): $(grep -rhoE 'OCOREAI_[A-Z_]+' Sources/ | sort -u | wc -l | tr -d ' ')"
 grep -n "environment variables\|contract" Tests/ocoreaiTests/EnvKeysDocumentationTests.swift 2>/dev/null | head -3
 echo "--- comparator cadence (the numbers § Adoption and Goal Rung 1 quote) ---"
-# One request per tree: at per_page=1 the total is the last Link page. Unauthenticated is
-# 60 req/h, so this costs 10 of them (8 trees + our own releases/tags). Run it when a number
-# is quoted, not on a timer.
+# One request per tree: at per_page=1 the total is the last Link page. This costs 10 reads
+# (8 trees + our own releases/tags); a gh/env token lifts the ceiling off the 60 req/h
+# anonymous pool. Run it when a number is quoted, not on a timer.
 # A tree that could not be asked prints the reason and never a number, and a partial scan says
 # it is partial: a floor read off a shrunk set is the vacuous-pass shape all over again.
 python3 - <<'CADPY'
-import json, re, urllib.error, urllib.request
+import json, os, re, subprocess, urllib.error, urllib.request
 TREES = ["openai/codex", "anomalyco/opencode", "earendil-works/pi",
          "openclaw/openclaw", "ollama/ollama", "aaif-goose/goose",
          "NousResearch/hermes-agent", "deepseek-ai/deepseek-harness"]
+
+# Token ladder: GITHUB_TOKEN/GH_TOKEN env, else the gh keyring. Without one every read shares
+# the 60 req/h anonymous pool, which 12-11 measured exhausted — the adoption line then reads
+# cannot-ask-HTTP403 and the ledger stops accruing. No token present stays unauthenticated and
+# prints its reason honestly; a token never changes what a failed read may write.
+def _auth():
+    tok = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or ""
+    if not tok:
+        try:
+            tok = subprocess.run(["gh", "auth", "token"], capture_output=True,
+                                 text=True, timeout=10).stdout.strip()
+        except Exception:
+            tok = ""
+    return {"Authorization": "Bearer " + tok} if tok else {}
+
+AUTH = _auth()
 
 def ask(repo):
     url = "https://api.github.com/repos/%s/releases?per_page=1" % repo
     hdr = {"Accept": "application/vnd.github+json",
            "User-Agent": "ocoreai-audit-facts"}
+    hdr.update(AUTH)
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=20) as r:
             body, link = json.load(r), r.headers.get("Link", "")
@@ -94,6 +111,7 @@ else:
 # would fold the rehearsal lane's unpromoted drafts into a cadence number no stranger can rank.
 def fetch(url):
     hdr = {"Accept": "application/vnd.github+json", "User-Agent": "ocoreai-audit-facts"}
+    hdr.update(AUTH)
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=20) as r:
             return json.load(r)
