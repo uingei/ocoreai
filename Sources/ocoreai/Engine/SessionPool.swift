@@ -1611,6 +1611,36 @@ actor MLXSessionPool {
         !promptMessages.contains(where: { $0.hasMedia })
     }
 
+    /// The assistant key a completed turn books into the pool ledger, or `nil` to book
+    /// nothing. The one home of the release site's "what does this turn owe the ledger?"
+    /// question, pure so every turn shape is an exact-value test. One rule: book exactly
+    /// what upstream recorded as this turn's final assistant message — upstream
+    /// `AssistantGeneration.shouldRecord` in `ChatSession`, whose tool-call term lives on
+    /// the tool-payload route, not here.
+    /// - A turn upstream recorded books a content fingerprint: the answer's own, or the
+    ///   empty-content fingerprint for a thinking-only turn, which upstream appends as an
+    ///   empty assistant message to keep the transcript's alternation. Left unbooked, the
+    ///   ledger stays behind the transcript and every later turn diverges at it.
+    /// - Anything else books nothing: a lane that never fed this pool (guided / MTP / the
+    ///   reasoning lane), and a turn upstream rolled back (consumer cancel, stop-sequence
+    ///   break, rejected tool call) recorded no assistant message even though the wire
+    ///   delivered its tokens. The ledger may claim less than the transcript holds — the
+    ///   next turn's divergence rewinds and self-heals — but never more: a listed message
+    ///   the cache does not hold makes the next pooled turn skip a prefill for text it
+    ///   never cached, dropping that message from the session's transcript (the 11-01
+    ///   defect class).
+    nonisolated static func ledgerAssistantKey(
+        answeredText: String?,
+        runsOnPooledSession: Bool,
+        recordedByUpstream: Bool
+    ) -> MessageHistoryKey? {
+        guard runsOnPooledSession, recordedByUpstream else { return nil }
+        return MessageHistoryKey(
+            role: "assistant",
+            contentHash: DurableHash.fingerprint(answeredText ?? ""),
+            hasMedia: false)
+    }
+
     /// Rewind boundary for a diverged conversation, or nil when it must be discarded.
     ///
     /// The pair to ``canReusePooledSession``, and it answers a different question. That rule

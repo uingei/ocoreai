@@ -272,14 +272,18 @@ struct SessionRewindOnDivergenceTests {
         )
         // …and the ledger must be written by the same answer, or the loss returns one turn
         // later: an entry that lists messages its cache never held makes the next pooled
-        // turn skip a prefill for text that was never cached.
+        // turn skip a prefill for text that was never cached. The gate's home moved (12-10):
+        // the completion path takes its assistant key from `MLXSessionPool.ledgerAssistantKey`
+        // alone — the pure decision whose `runsOnPooledSession: false → nil` arm
+        // `SessionIsolationTests` pins by exact value — so the site scan follows the key's
+        // origin instead of the old `if runsOnPooledSession {` literal at the release.
         let ledgerGated =
             inferenceSource.components(
-                separatedBy: "if runsOnPooledSession {"
+                separatedBy: "MLXSessionPool.ledgerAssistantKey("
             ).count - 1
         #expect(
             ledgerGated == 1,
-            "history may be extended only on the lane whose KV landed in the session; found \(ledgerGated) gated site(s)"
+            "history may be extended only by the gated booking decision; found \(ledgerGated) origin(s) of the assistant key"
         )
 
         // The reserve is what makes the fork pay, and it is pinned because its absence is

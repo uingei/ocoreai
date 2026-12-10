@@ -2182,6 +2182,11 @@ extension EnginePool {
             /// Collected assistant text from Standard reasoning/ChatSession path.
             /// Used to build MessageHistoryKey for pool message history before final release.
             var stdAccumulated: String?
+            /// Whether upstream's ChatSession recorded this turn's final assistant message —
+            /// the release site's only premise for booking a ledger key. Mirrors upstream
+            /// `shouldRecord` (its tool-call term lives on the tool-payload route): content
+            /// or produced reasoning, with no rejection and no consumer termination.
+            var stdAssistantTurnRecorded = false
             /// Upstream's input-token count for this turn, kept until release so the
             /// video claim published on `/v1/models` can carry the prompt size it was
             /// earned with (nil when upstream reported no `.info`).
@@ -4498,6 +4503,15 @@ extension EnginePool {
                     // At most one degenerate-recovery steer per request (invariant 2).
                     var degenerateSteerUsed = false
                     for stdRejectedAttempt in 1 ... maxStdRejectedAttempts {
+                        // Set when this pass ends by consumer-side break, rejection, or
+                        // upstream cancel — `shouldRecord`'s negative terms. Upstream keeps
+                        // no assistant message for such a pass; nothing may be booked.
+                        var passRolledBack = false
+                        // The event mirror of upstream's `producedReasoning`: a `.reasoning`
+                        // chunk arrived. The info's count is not it — it is the iterator's,
+                        // nil whenever the processor does not track reasoning, however much
+                        // thinking streamed (upstream `SynchronousGenerationLoopResult`).
+                        var stdReasoningSeen = false
                         do {
                             guard let chatSession else {
                                 logger.error(
@@ -4531,6 +4545,10 @@ extension EnginePool {
                                         }
                                     }
                                     if !interruptSubmitted {
+                                        // The rollback half of #798: the stream is broken, so
+                                        // upstream marks the turn consumer-terminated and
+                                        // records nothing.
+                                        passRolledBack = true
                                         let cancelTokPerSec =
                                             (actualTokenCount ?? 0) > 0
                                             ? Double(actualTokenCount ?? 0)
@@ -4591,6 +4609,10 @@ extension EnginePool {
                                         metrics: metrics,
                                     )
                                     if shouldBreakS3 {
+                                        // Breaking the stream mid-generation is a consumer
+                                        // termination: upstream records no assistant message
+                                        // for the delivered prefix.
+                                        passRolledBack = true
                                         localStdAccumulated = newText3
                                         lastStopReason = .stopSequence
                                         break streamDetailsLoop
@@ -4602,6 +4624,7 @@ extension EnginePool {
                                     // nowhere. It is a separate channel, never content: `localStdAccumulated`
                                     // becomes the pooled assistant message (L4824), so the thought is scanned
                                     // for the caller's stop sequences without being written into it.
+                                    stdReasoningSeen = true
                                     if actualTokenCount == nil {
                                         metrics.firstTokenMs = metrics.overallMs
                                     }
@@ -4618,6 +4641,7 @@ extension EnginePool {
                                         metrics: metrics,
                                     )
                                     if shouldBreakR2 {
+                                        passRolledBack = true
                                         lastStopReason = .stopSequence
                                         break streamDetailsLoop
                                     }
@@ -4666,6 +4690,10 @@ extension EnginePool {
                                             // reason stands. See the same arm in the std `.info` site above.
                                             lastStopReason
                                         }
+                                    // The raw stop reason decides the ledger, not the wire
+                                    // mapping above: `.interrupted` is recorded upstream
+                                    // (retain, #798) while a raw `.cancelled` records nothing.
+                                    passRolledBack = completionInfo.stopReason == .cancelled
                                     // MTP speculative decoding metrics. Present when ChatSession
                                     // uses SpeculativeTokenIterator internally. Nil on standard path.
                                     localStdProposedDraftTokens = completionInfo.proposedDraftTokens
@@ -4684,6 +4712,9 @@ extension EnginePool {
                                     // log rawTextPreview (upstream: may contain sensitive
                                     // argument values). reason/toolName/detail are the safe
                                     // diagnostic fields.
+                                    // A rejected call on a completing pass keeps upstream's
+                                    // `shouldRecord` false: the turn's message is not recorded.
+                                    passRolledBack = true
                                     self.logger.warning(
                                         "Standard ChatSession path: rejected tool call — reason=\(rejection.reason.rawValue) tool=\((rejection.toolName.map { String($0) } ?? "nil")) detail=\((rejection.detail.map { String($0) } ?? "nil"))"
                                     )
@@ -4815,6 +4846,13 @@ extension EnginePool {
                             if !localStdAccumulated.isEmpty {
                                 stdAccumulated = localStdAccumulated
                             }
+                            // `shouldRecord`'s positive terms read from this side: content,
+                            // or produced reasoning (the thinking-only turn upstream records
+                            // as an empty assistant message). With the pass unrolled, that
+                            // is the whole condition; the release site books that message.
+                            stdAssistantTurnRecorded =
+                                !passRolledBack
+                                && (stdAccumulated != nil || stdReasoningSeen)
                             // Generation completed without rejection. Exit the bounded
                             // recovery loop; the rejected path re-enters from catch below.
                             break
@@ -4869,34 +4907,25 @@ extension EnginePool {
             // FM path accumulates in fmAccumulated, MTP in mtpAccumulated. Both are local
             // to their respective blocks and released before this point via early-release.
             // At this scope, localStdAccumulated holds the assistant response text.
-            if let acc = stdAccumulated {
-                let assistantKey = MessageHistoryKey(
-                    role: "assistant",
-                    contentHash: DurableHash.fingerprint(acc),
-                    hasMedia: false
-                )
-                if runsOnPooledSession {
-                    await releasePoolSlotWithAssistant(
-                        assistantKey, promptTokens: stdPromptTokenCount)
-                } else {
-                    // The turn answered, but its KV never entered the pooled session, so the
-                    // ledger must not say it did: an entry listing messages its cache does not
-                    // hold makes the *next* pooled turn skip a prefill for text that was never
-                    // cached, which is this round's defect deferred one turn. `release` only
-                    // extends history when both keys arrive, so releasing without the
-                    // assistant key claims nothing. The guided-gen and MTP lanes already end
-                    // the same way.
-                    await releasePoolSlot()
-                }
-                // The answer came out, so this turn completed: whatever lane it ran on,
-                // whatever the pool decided, every frame it carried went into the model.
-                // The else branch (no assistant text at all) deliberately records nothing,
-                // "delivered" on the discovery surface means a turn that both took frames
-                // and answered, and a turn with no answer is the honest direction to
-                // under-claim, not a fact to publish.
-                recordVideoDelivery(promptTokens: stdPromptTokenCount)
+            // The booking decision is one pure home, exact-value tested there
+            // (`MLXSessionPool.ledgerAssistantKey`): book what upstream recorded, nothing
+            // more. A turn that ran off the pool or that upstream rolled back books nothing.
+            // `release` still decides whether the ledger can describe the feed.
+            let ledgerKey = MLXSessionPool.ledgerAssistantKey(
+                answeredText: stdAccumulated,
+                runsOnPooledSession: runsOnPooledSession,
+                recordedByUpstream: stdAssistantTurnRecorded)
+            if let ledgerKey {
+                await releasePoolSlotWithAssistant(
+                    ledgerKey, promptTokens: stdPromptTokenCount)
             } else {
                 await releasePoolSlot()
+            }
+            // Video delivery is claimed only for a turn that answered with text: "delivered"
+            // means the turn both took frames and answered, and an empty (thinking-only) turn
+            // is the honest direction to under-claim, not a fact to publish.
+            if stdAccumulated != nil {
+                recordVideoDelivery(promptTokens: stdPromptTokenCount)
             }
         }
 

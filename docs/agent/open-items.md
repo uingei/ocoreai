@@ -155,6 +155,37 @@ it waits honestly; every behavior change named here rides an existing flag or re
   once a pooled-lane turn answers empty; cost: one release-site decision plus the two facts, then
   the ledger, refusal and snapshot halves move together. Registered, not fixed: probe 27 §5's two
   arms stay red until it lands, honestly.
+  **12-10 landed — the booking decision is one pure home, and both owed facts read at the object.**
+  `MLXSessionPool.ledgerAssistantKey(answeredText:runsOnPooledSession:recordedByUpstream:)`
+  (SessionPool.swift) is the release site's only assistant-key origin: a turn that ran off the
+  pooled session books nothing (`runsOnPooledSession: false → nil`, pinned by value), and a turn
+  upstream rolled back books nothing — consumer-cancel, stop-sequence break, rejected tool call,
+  raw `.cancelled` are upstream `shouldRecord`'s negative terms (ChatSession.swift at pin
+  d8d2de27f), mirrored per-attempt at the release. Fact (1) read at the object: upstream DOES
+  retain the thinking-only turn — `producedReasoning` is a positive `shouldRecord` term and
+  `record()` appends it verbatim ("A turn that produced only reasoning appends an empty assistant
+  message. That is deliberate", ChatSession.swift:313-315 at pin), so the booked empty-content
+  key matches the transcript. Fact (2)'s tree-side half is pinned: `emptyAssistantKeyMatchesEcho`
+  holds `MessageHistoryKey.from(assistant(""))` byte-identical to the booked key; the wire-shape
+  half (`""` vs null) stays the caller's, decoded through the boundary that owns it. The positive
+  reasoning term is the `.reasoning` event, not the processor's count: the count is the iterator's
+  and nil when the processor does not track reasoning (upstream `SynchronousGenerationLoopResult`;
+  the tools-lane miss is measured above, "Thinking is uncounted"). **LIVE probe 27 (LFM3 pinned,
+  release binary): 18 passed / 2 failed / 6 measured** (was 15/5) — the three flipped arms are
+  this fix's surface: the ledger describes the session, so the §3 accounting premise holds again
+  on a healthy ledger (750 ≤ 797, the fork boundary's 10-21 behavior, no longer broken over a
+  degenerate empty answer), and §5's two arms flip — `building a clean session` in the log
+  (`cached history 4 exceeds common prefix 2`) and `historyDiverged=1` on the wire. The server
+  log names the mechanism at the object: the pooled edit diverges at message 1/2 (the caller's
+  echo of the codeword vs the booked empty key — probe-shaped; a real caller echoes `""` and
+  continues direct), the pool offers the REWIND instead of the old empty-ledger HIT-against-
+  anything. The two reds stand verbatim as the checkpoint's fact, registered above: LFM3 answers
+  empty inside the probe's budget (§1 MARLIN premise, §2 SALMON cascade — both "the answer was: "
+  empty). Gates: `ledgerAssistantBookingDecision` (six turn shapes, exact values) +
+  `emptyAssistantKeyMatchesEcho` + the two re-anchored structural scans (`VideoDeliveryPathTests`
+  release anchor now `await`-based — the old variable-name coupling reddened on this change's
+  assistantKey→ledgerKey rename; `SessionRewindOnDivergenceTests` ledgerGated follows the key's
+  origin), red-sampled synthetically (call removed→0, doubled→2, hand-built key reverted→0).
 
 - **The worktree git call waits without a deadline** (SQLite/). `SessionWorkspace`'s private `git` helper ends in `proc.waitUntilExit()` — the last unbounded process wait outside the CLI design path (12-04 sweep: `ExecTools` deadline-kills before waiting, `ExecSessions` documents the avoidance, `HarnessConnect`'s wait IS the product). Mode: a hung `git worktree` operation parks the worktree-session task forever. Likelihood: low — local operations with `standardInput = nullDevice`. Cost of the fix: trivial (the `PostWriteSyntax`-shaped bounded poll + terminate). Speculative per § Working here: named here for the owner's buy-in, not fixed unasked.
 

@@ -153,9 +153,11 @@ struct VideoDeliveryPathTests {
         // The premise is a call site, not a line: a literal written across a wrap reads "the
         // seam moved" when all that moved is a newline (measured 11-01, when the formatter
         // wrapped this call and the gate reported a moved completion path). Floored at one
-        // match. The `func` takes the key as `_ historyKey`, so only a call can match.
-        let releaseCalls = inference.matches(
-            of: #/releasePoolSlotWithAssistant\(\s*assistantKey\b/#)
+        // match. The anchor is `await`, not the argument name: the declaration can never
+        // carry it, and a renamed local must not redden a gate whose subject is placement.
+        // `[(]` and not `\(`: an escaped paren in the literal's final position before the
+        // `/#` terminator stops matching (measured 12-10, three probes, same file).
+        let releaseCalls = inference.matches(of: #/await releasePoolSlotWithAssistant[(]/#)
         #expect(
             releaseCalls.count == 1,
             "expected exactly one completion-path release with the assistant message, found \(releaseCalls.count)"

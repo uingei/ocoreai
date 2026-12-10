@@ -298,6 +298,61 @@ struct SessionIsolationTests {
             "media stays refused: the encoder's read of a cached prefix is not nameable")
     }
 
+    @Test("the pool ledger booking decision — every turn shape, exact values")
+    func ledgerAssistantBookingDecision() {
+        // A turn upstream recorded books its content fingerprint.
+        #expect(
+            MLXSessionPool.ledgerAssistantKey(
+                answeredText: "the answer", runsOnPooledSession: true,
+                recordedByUpstream: true)
+                == MessageHistoryKey(
+                    role: "assistant",
+                    contentHash: DurableHash.fingerprint("the answer"), hasMedia: false))
+        // A thinking-only turn upstream recorded books the empty-content key.
+        #expect(
+            MLXSessionPool.ledgerAssistantKey(
+                answeredText: nil, runsOnPooledSession: true, recordedByUpstream: true)
+                == MessageHistoryKey(
+                    role: "assistant", contentHash: DurableHash.fingerprint(""), hasMedia: false))
+        // A delivered answer upstream rolled back (consumer cancel, stop-sequence break,
+        // rejected tool call) books nothing: a key for a message the cache does not hold
+        // makes the next pooled turn skip a prefill for text it never cached and drop the
+        // message from the session's transcript.
+        #expect(
+            MLXSessionPool.ledgerAssistantKey(
+                answeredText: "the answer", runsOnPooledSession: true,
+                recordedByUpstream: false)
+                == nil)
+        // A turn that recorded nothing (degenerate, or cancelled) books nothing.
+        #expect(
+            MLXSessionPool.ledgerAssistantKey(
+                answeredText: nil, runsOnPooledSession: true, recordedByUpstream: false)
+                == nil)
+        // A turn that ran off the pooled session (guided / MTP / reasoning) books nothing,
+        // recorded or not: its KV never entered the pool.
+        #expect(
+            MLXSessionPool.ledgerAssistantKey(
+                answeredText: "the answer", runsOnPooledSession: false,
+                recordedByUpstream: true)
+                == nil)
+        #expect(
+            MLXSessionPool.ledgerAssistantKey(
+                answeredText: nil, runsOnPooledSession: false, recordedByUpstream: true)
+                == nil)
+    }
+
+    @Test("the booked empty key is the key a caller's echo reproduces")
+    func emptyAssistantKeyMatchesEcho() {
+        // The thinking-only turn books fingerprint(""). A caller echoing that turn sends an
+        // assistant message with empty content; its key must be identical, or the next turn's
+        // divergence moves and the booking buys nothing.
+        let booked = MLXSessionPool.ledgerAssistantKey(
+            answeredText: nil, runsOnPooledSession: true, recordedByUpstream: true)
+        let echoed = MessageHistoryKey.from(assistant(""))
+        #expect(booked == echoed)
+        #expect(echoed.toolHash == 0, "a plain empty turn carries no tool payload")
+    }
+
     // MARK: - Prefix arithmetic
 
     private func ukey(_ text: String) -> MessageHistoryKey { MessageHistoryKey.from(user(text)) }
