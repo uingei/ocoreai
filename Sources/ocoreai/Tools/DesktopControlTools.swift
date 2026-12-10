@@ -307,7 +307,7 @@ enum MoveMouseClient {
     static func toolEntry() -> ToolEntry {
         ToolEntry.typed(
             name: toolName, toolset: "computer", argsType: Args.self,
-            description: "Move the mouse pointer to (x, ocoreai screen points). "
+            description: "Move the mouse pointer to (x, y). "
                 + "Absolute macOS screen coordinates, top-left origin. "
                 + "Requires Accessibility permission for ocoreai; the result reports the permission state.",
             schema: ToolSchema(parameters: [
