@@ -488,9 +488,12 @@ struct AnthropicSharedAssemblySourceTests {
         let s = try source("Sources/ocoreai/Engine/EngineInference.swift")
         #expect(s.contains("case \"tool\": .tool"), "the template path needs the tool role")
         #expect(
-            s.contains(
-                "Chat.Message.tool(contentStr, id: tid, name: msg.name ?? toolNamesByID[tid])"),
+            s.contains("Chat.Message.tool(contentStr, id: tid, name: name)"),
             "results pair with calls by id, and carry the name the model called")
+        #expect(
+            s.contains("let name = msg.name ?? toolNamesByID[tid]"),
+            "the name is the caller's when it has one, the registered call's otherwise — one home both the message and the ledger identity read"
+        )
         #expect(
             s.contains("Chat.Message.assistant(contentToString(msg.content).0, toolCalls: mlxTCs)"),
             "calls reach the template as structured calls, with the caller's content riding beside them"
