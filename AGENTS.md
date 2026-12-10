@@ -141,9 +141,10 @@ status: `docs/agent/open-items.md`.
 Text *injected into the model's context at runtime* is **Agent-facing**: a change alters model
 behaviour, so it owes a behaviour verdict (`scripts/eval/README.md`). Text read by people or future
 agents is **Human-facing** (`docs/agent/docs-map.md`). The three runtime-injected surfaces, where a
-word is a behaviour change: `Skills/SystemPromptBuilder.swift` (structure gated, behaviour not),
-`ToolEntry.swift` + `Tool*.swift` (`description`/schema are function-calling contracts — test with
-a live model), `Parsers/*` (marker literals are contracts; pair against upstream first).
+word is a behaviour change: `Sources/ocoreai/Skills/SystemPromptBuilder.swift` (structure gated,
+behaviour not), `Sources/ocoreai/Tools/ToolEntry.swift` + `Sources/ocoreai/Tools/Tool*.swift`
+(`description`/schema are function-calling contracts — test with a live model),
+`Sources/ocoreai/Parsers/*` (marker literals are contracts; pair against upstream first).
 
 ## Routing table. Working in X → read this first
 Read-on-demand topics: `docs/agent/instruction-channel.md`, `systemone-decisions.md`,
