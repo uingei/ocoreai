@@ -662,6 +662,7 @@ public enum StringKey: String, CaseIterable, Sendable {
     case approvalNotificationBody = "Approval.NotificationBody"
 
     // Quick-load recommended models,
+    case quickModelLFM3 = "QuickModel.LFM3"
     case quickModelQwen35 = "QuickModel.Qwen35"
     case quickModelQwen38 = "QuickModel.Qwen38"
     case quickModelQwen36 = "QuickModel.Qwen36"
@@ -1254,6 +1255,7 @@ enum L10nTables {
         .approvalNotificationBody: "%1$@: %2$@\nClick to return to the conversation and decide.",
 
         // Quick-load recommended models
+        .quickModelLFM3: "LFM3 1.7B 4-bit · the default · ~945 MB",
         .quickModelQwen35: "Qwen3.5 0.8B 4-bit · light and fast · ~652 MB",
         .quickModelQwen38: "Qwen3.8 27B 4-bit · strong reasoning · ~16.1 GB",
         .quickModelQwen36: "Qwen3.6 35B MoE 4-bit · strong reasoning · ~20.4 GB",
@@ -1800,6 +1802,7 @@ enum L10nTables {
         .approvalNotificationBody: "%1$@：%2$@\n点击返回对话裁决。",
 
         // Quick-load recommended models
+        .quickModelLFM3: "LFM3 1.7B 4-bit · 默认模型 · ~945 MB",
         .quickModelQwen35: "Qwen3.5 0.8B 4-bit · 轻量快速 · ~652 MB",
         .quickModelQwen38: "Qwen3.8 27B 4-bit · 强推理 · ~16.1 GB",
         .quickModelQwen36: "Qwen3.6 35B MoE 4-bit · 强推理 · ~20.4 GB",

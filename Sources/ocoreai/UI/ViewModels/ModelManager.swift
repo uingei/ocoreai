@@ -131,9 +131,20 @@ final class ModelManager {
         let hub: HubSource
     }
 
-    /// Returns recommended models. Ordered from lightest to heaviest.
+    /// Returns recommended models. The first-run default leads (a stranger who
+    /// reaches the Models page must be able to quick-load the very model the
+    /// first-run flow names — it led here only until 12-11, when the default
+    /// moved to LFM3 and this list did not follow), then the Qwen family, then
+    /// Gemma; the set spans lightest (0.8B) to heaviest (35B MoE).
     static var recommendedModels: [RecommendedQuickModel] {
         [
+            // The first-run default (LiquidAI/LFM3-1.7B-MLX-4bit, ruling 12-03 / d7b14d97) —
+            // resolves on ModelScope, verified Code 200 at the 12-05 move.
+            RecommendedQuickModel(
+                id: "LiquidAI/LFM3-1.7B-MLX-4bit",
+                descriptionKey: .quickModelLFM3,
+                hub: .modelScope
+            ),
             // Qwen 系列 → ModelScope 为主
             RecommendedQuickModel(
                 id: "mlx-community/Qwen3.5-0.8B-4bit",

@@ -125,13 +125,14 @@ it waits honestly; every behavior change named here rides an existing flag or re
   editor), and a wiring scan counting the gate at all four boundaries (the send site is the one boundary no
   window-free test can drive). Red sample measured: the resend gate and the send-site call removed → 3 named
   reds (the boundary arm, scan view=0, scan vm=3), restored → green; the 192 adjacent tests / 39 suites green
-  (locale-table completeness and the no-off-table-GUI-copy arm included). **Residual, registered not fixed**:
-  `recommendedModels` (`ModelManager.swift`) still lists the pre-12-05 lineup — Qwen3.5-0.8B / Qwen3.8-27B /
-  Qwen3.6-35B / gemma-4-e2b / gemma-4-26b — without the default the first-run now names
-  (`LiquidAI/LFM3-1.7B-MLX-4bit`, `d7b14d97`). The refusal's Download button does not depend on it (it
-  downloads the named model), so this is a curation gap on the Models page's quick-load list, not a dead end:
-  the fix is the default added in the list's stated weight order plus a `descriptionKey` in both tables.
-  Product-curation content, unfunded this round.
+  (locale-table completeness and the no-off-table-GUI-copy arm included). **Residual closed same day (12-11)**:
+  the `recommendedModels` curation gap — LFM3-1.7B, the default the first-run names (`d7b14d97`), now leads the
+  quick-load list (hub `.modelScope`, verified Code 200 at the 12-05 move) and `quickModelLFM3` is delivered in
+  both tables. The anti-drift gate is `LocaleResolutionTests.firstRunDefaultIsQuickLoadable`, keyed on
+  `ModelConfigEntry.defaultEntry.modelId` itself, so a future default move reddens it until the list follows;
+  red-sampled by drifting the default out — only that gate reddens, because the count/description arms stay
+  green on a stale list, which is exactly the class they miss. The refusal's Download button never depended on
+  it (it downloads the named model); this was a Models-page curation gap, not a dead end.
 
 - **The crash handler's signal path is not async-signal-safe — it can deadlock on exactly the crashes it exists for** (Security/). Convicted 12-04 by the full-repo review, site read at the object: the POSIX signal handler in `GlobalCrashHandler.swift` calls `writeCrash`, which builds Foundation strings, formats a date, walks `Thread.callStackSymbols` and writes a file atomically — none async-signal-safe. A SIGSEGV/SIGBUS landing inside malloc makes the handler allocate on the held lock: the process hangs, no crash log, no OS report, `abort()` never reached; and a SIGSEGV runs `writeCrash` twice (handler → `abort()` → the SIGABRT handler). The file's own comment claims "Thread-safe on macOS", conflating thread safety with signal safety. Registered at all three entries (GUI `Application.swift`, headless `HeadlessServer.swift`, ACP `ACPAgent.swift`). The corpus ships the counter-shape: Rapid-MLX's pure-C async-signal-safe handler (`apple-product-practice.md` practice 5). **Owner call, two options**: (a) minimal signal-safe handler — pre-opened fd + `write(2)` of a static string, zero allocation; (b) drop the POSIX signal handlers, keep `NSUncaughtExceptionHandler` (normal context) and let OS crash reports be the diagnosis. Either way the comment's claim goes. P7's "crash-handler reality check" row is this seat's delta home.
 **Resolved 12-06 — option (b), landed**: the POSIX signal handler is removed (the deadlock class is gone), `NSUncaughtExceptionHandler` stays (normal context — Foundation safe there), and signal crashes are the OS's to report (richer: backtrace + registers + binary images in DiagnosticReports). macOS now matches the iOS path, which never installed signal handlers — alignment to a proven shape, not a new design. Nothing in the tree read the custom signal log and no gate pinned the handler, so the removal is lossless; the header's "thread-safe" claim is replaced with the why-there-is-none rationale. Gate `GlobalCrashHandlerTests` (red-sampled: re-adding a `signal(` install reddens it) pins both halves — no `signal(`/`sigaction(` in code, and `NSSetUncaughtExceptionHandler` still present. Full verdict in `closed-items-log.md`.

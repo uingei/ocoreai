@@ -144,7 +144,10 @@ struct LocaleTableCompletenessTests {
     @MainActor
     func quickLoadCardsResolveTheirKeys() {
         let models = ModelManager.recommendedModels
-        #expect(models.count == 5, "recommended list changed shape: \(models.count)")
+        // 6 since 12-11: the first-run default (LFM3-1.7B) joined the quick-load set — it
+        // had been missing since the 12-05 default move, so a stranger on the Models page
+        // could not quick-load the very model the first-run flow names.
+        #expect(models.count == 6, "recommended list changed shape: \(models.count)")
         for rec in models {
             let en = rec.descriptionKey.localized(for: .en)
             let zh = rec.descriptionKey.localized(for: .zhHans)
@@ -158,6 +161,25 @@ struct LocaleTableCompletenessTests {
                 "\(rec.id): zh description lost its size")
             #expect(en != zh, "\(rec.id): zh is a copy of en")
         }
+    }
+
+    /// The first-run default must be quick-loadable. This is the gate for the bug just
+    /// fixed: the default moved to LFM3-1.7B on 12-05 (`d7b14d97`) and the curated list
+    /// never followed, so a stranger who reached the Models page could not quick-load the
+    /// very model the first-run flow names. The count/description arms above would NOT
+    /// catch a repeat — a future default move that leaves the list stale still has six
+    /// cards with resolving descriptions. This assertion keys on the default itself, so
+    /// the next `defaultEntry` move reddens it until `recommendedModels` follows.
+    @Test("the first-run default is in the quick-load list")
+    @MainActor
+    func firstRunDefaultIsQuickLoadable() {
+        let defaultId = ModelStore.normalizeModelId(ModelConfigEntry.defaultEntry.modelId)
+        let listed = ModelManager.recommendedModels.map { ModelStore.normalizeModelId($0.id) }
+        let defaultModel = ModelConfigEntry.defaultEntry.modelId
+        #expect(
+            listed.contains(defaultId),
+            "the first-run default (\(defaultModel)) is not in recommendedModels — a default move must update the quick-load list"
+        )
     }
 
     /// `ocoreaiText`/`ocoreaiMono`/`ocoreaiDisplay` map a raw size onto a TextStep so Dynamic Type
