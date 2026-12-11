@@ -133,6 +133,26 @@ it waits honestly; every behavior change named here rides an existing flag or re
   red-sampled by drifting the default out — only that gate reddens, because the count/description arms stay
   green on a stale list, which is exactly the class they miss. The refusal's Download button never depended on
   it (it downloads the named model); this was a Models-page curation gap, not a dead end.
+- **The GUI's model list offers non-chat artifacts as chat models, and its chat path lacks the embedder gate
+  all four wire faces have** (UI/, Engine/). Read 12-11 auditing the configured-vs-offered seam.
+  `ModelStore.discoverReady` admits any directory with a non-zero `.safetensors` (`isReadyModelDir` /
+  `hasValidSafetensors`) with no model_type check, so a cached **MTP drafter**
+  (`mlx-community/Qwen3.6-35B-A3B-MTP-4bit`, `model_type: qwen3_5_mtp`, verified present) and an
+  **embedder** (`mlx-community/LFM2.5-Embedding-350M-4bit`, in `EmbeddingService.embedderModelIds`) both flow
+  `discoverReady → mergeLocalModels → localModels` into the chat picker / Models page as plainly selectable
+  models. The wire faces refuse both at chat time — `EmbeddingService.generationRefusal` in ChatHandler /
+  CompletionsHandler / ResponsesHandler / AnthropicMessagesHandler, and `permanentModelTypeRefusal` → 400
+  `model_unsupported` for the drafter — but the GUI chat path (`DirectInferenceClient` → `ChatViewModel.chat`
+  → `EnginePool.acquire`) has **zero** `generationRefusal` references, so an embedder selected in the GUI
+  reaches the non-generating container the 10-06 live observation hung on (90 s no-return). Likelihood is low
+  and that is why this is registered, not fixed: reaching it takes downloading a non-chat model (neither is
+  recommended or default, so a stranger never has it cached) and then selecting it for chat. The fix has two
+  rungs and a design choice between them: gate the GUI chat path (reuse `embedderModelIds`, but normalize
+  first — `discoverReady` ids carry `mscope:`/`hf:` prefixes while `embedderModelIds` holds bare ids, so a raw
+  `contains` would not fire) with GUI-appropriate copy, or keep non-chat models out of the chat picker (the
+  Models page may still list them as artifacts). Drafters additionally need model_type knowledge the GUI does
+  not have today. `ReadyModel` already reads config.json (`contextLength` / `hasVisionProcessor`), so a
+  capability read is within the existing pattern.
 
 - **The crash handler's signal path is not async-signal-safe — it can deadlock on exactly the crashes it exists for** (Security/). Convicted 12-04 by the full-repo review, site read at the object: the POSIX signal handler in `GlobalCrashHandler.swift` calls `writeCrash`, which builds Foundation strings, formats a date, walks `Thread.callStackSymbols` and writes a file atomically — none async-signal-safe. A SIGSEGV/SIGBUS landing inside malloc makes the handler allocate on the held lock: the process hangs, no crash log, no OS report, `abort()` never reached; and a SIGSEGV runs `writeCrash` twice (handler → `abort()` → the SIGABRT handler). The file's own comment claims "Thread-safe on macOS", conflating thread safety with signal safety. Registered at all three entries (GUI `Application.swift`, headless `HeadlessServer.swift`, ACP `ACPAgent.swift`). The corpus ships the counter-shape: Rapid-MLX's pure-C async-signal-safe handler (`apple-product-practice.md` practice 5). **Owner call, two options**: (a) minimal signal-safe handler — pre-opened fd + `write(2)` of a static string, zero allocation; (b) drop the POSIX signal handlers, keep `NSUncaughtExceptionHandler` (normal context) and let OS crash reports be the diagnosis. Either way the comment's claim goes. P7's "crash-handler reality check" row is this seat's delta home.
 **Resolved 12-06 — option (b), landed**: the POSIX signal handler is removed (the deadlock class is gone), `NSUncaughtExceptionHandler` stays (normal context — Foundation safe there), and signal crashes are the OS's to report (richer: backtrace + registers + binary images in DiagnosticReports). macOS now matches the iOS path, which never installed signal handlers — alignment to a proven shape, not a new design. Nothing in the tree read the custom signal log and no gate pinned the handler, so the removal is lossless; the header's "thread-safe" claim is replaced with the why-there-is-none rationale. Gate `GlobalCrashHandlerTests` (red-sampled: re-adding a `signal(` install reddens it) pins both halves — no `signal(`/`sigaction(` in code, and `NSSetUncaughtExceptionHandler` still present. Full verdict in `closed-items-log.md`.
