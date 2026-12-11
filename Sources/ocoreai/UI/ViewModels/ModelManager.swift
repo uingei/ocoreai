@@ -573,6 +573,28 @@ final class ModelManager {
         localModels.map { $0.id }
     }
 
+    /// Whether a turn for `modelId` can start without beginning a download: the model is
+    /// resident or on disk (the picker's own list — loaded ∪ disk-ready), or the engine is
+    /// not up yet, in which case the turn's own path answers the engine's absence honestly
+    /// and the gate must not preempt it.
+    ///
+    /// A hub id with no weights on disk is NOT ready: starting it would begin an unconfirmed
+    /// download. P12 makes a stranger's download a confirmed act — the first-run flow's
+    /// button or the Models page's load — and the GUI's turn boundaries refuse this state
+    /// instead of transferring gigabytes behind a chat spinner.
+    func isReadyWithoutDownload(_ modelId: String) -> Bool {
+        guard _enginePool != nil else { return true }
+        return Self.isLocallyReady(modelId, localModels: localModels)
+    }
+
+    /// Pure half of ``isReadyWithoutDownload(_:)``: canonical (prefix-stripped) membership in
+    /// the picker's list. `nonisolated`, so a unit test decides the fact with no EnginePool,
+    /// no disk and no window — the same extraction shape `mergeLocalModels` uses.
+    nonisolated static func isLocallyReady(_ modelId: String, localModels: [ModelID]) -> Bool {
+        let canonical = ModelStore.normalizeModelId(modelId)
+        return localModels.contains { ModelStore.normalizeModelId($0.id) == canonical }
+    }
+
     // MARK: - Convenience
 
     /// Unload a model from memory without removing cached files.

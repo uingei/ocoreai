@@ -306,8 +306,41 @@ final class ChatState {
         let face = Self.failureFace(for: error)
         errorMessage = face.message
         modelNotReady = face.offersModels
+        // A new failure face replaces the download refusal: the banner shows one act, and
+        // a stale Download target beside an engine error would offer a transfer the error
+        // never asked for (the same stale-flag class `resetForTesting` names).
+        refusedDownloadModelId = nil
         responseText = ""
         currentCancellation = nil
+    }
+
+    /// The banner a refused turn leaves: the model the turn named is not on this Mac, and
+    /// the turn will not begin an unconfirmed download to get it (P12: a stranger's
+    /// download is a confirmed act). The banner's Download act IS that confirmation, and
+    /// it runs through the same tracked-load seam the first-run flow uses, so the progress
+    /// face and Stop stay on the Models page where they already live.
+    func presentModelNotDownloaded(modelId: String, locale: OCALocale = .userSelected()) {
+        errorMessage = String(
+            format: StringKey.modelNotDownloadedTitle.localized(for: locale), modelId)
+        refusedDownloadModelId = modelId
+        // One banner, one act: the Download step replaces the "Go to Models" step.
+        modelNotReady = false
+    }
+
+    /// Test seam for the readiness fact (the FirstRunDriver pattern): production reads
+    /// ModelManager; tests inject, so every boundary arm runs with no engine, no disk.
+    var isModelReadyForTurn: (String) -> Bool = { ModelManager.shared.isReadyWithoutDownload($0) }
+
+    /// The gate every GUI turn boundary runs before it starts a turn: refuse a model that
+    /// is neither resident nor on disk, because starting it would begin an unconfirmed
+    /// download. Returns true when the turn was refused — the caller stops there: nothing
+    /// is persisted, nothing is truncated, and a boundary that owns a composer leaves the
+    /// input untouched (the send site gates before it clears the field).
+    @discardableResult
+    func refuseTurnIfModelNotDownloaded(_ modelId: String) -> Bool {
+        guard !isModelReadyForTurn(modelId) else { return false }
+        presentModelNotDownloaded(modelId: modelId)
+        return true
     }
 
     var responseTextDisplay: String {
@@ -323,6 +356,11 @@ final class ChatState {
     /// route to the bar that already reads `OcoreaiDownloadProgress`). The banner then gains the
     /// "Go to Models" step instead of only Retry/Dismiss.
     var modelNotReady: Bool = false
+    /// The model a refused turn named (P12: the turn would have begun an unconfirmed
+    /// download). Non-nil only beside the refusal banner, which renders its Download act
+    /// from it; every event that replaces the banner clears it, so a stale target never
+    /// rides a later error (the class `resetForTesting`'s `modelNotReady` comment names).
+    var refusedDownloadModelId: String?
     var loading: Bool = false
     /// Live streaming throughput. Estimated tokens/second. Updated per chunk.
     var currentTokPerSec: Double?
@@ -563,6 +601,8 @@ final class ChatState {
         }
         let userMsg = messages[idx]
         let modelID = rerunModelId()
+        // The gate runs before the truncation below: a refused turn drops nothing.
+        if refuseTurnIfModelNotDownloaded(modelID) { return }
         Task { @MainActor [weak self] in
             guard let self else { return }
             let images = await self.truncateTranscript(from: idx, includingMessage: false)
@@ -606,6 +646,7 @@ final class ChatState {
         ) {
         case .failure(.emptyText):
             errorMessage = StringKey.editNothingToSend.l
+            refusedDownloadModelId = nil
             return
         case .failure(.notFound), .failure(.notUser):
             cancelEdit()
@@ -613,6 +654,10 @@ final class ChatState {
         case .success(let resolved):
             plan = resolved
         }
+        // The gate runs before the truncation and the editor close: a refused turn
+        // drops nothing, and the user's correction stays in the open editor.
+        let modelID = rerunModelId()
+        if refuseTurnIfModelNotDownloaded(modelID) { return }
         errorMessage = nil
 
         cancelInference()
@@ -620,7 +665,6 @@ final class ChatState {
             (0 ..< messages.count).contains(plan.index)
             ? messages[plan.index].imageURLs : []
         cancelEdit()
-        let modelID = rerunModelId()
         _ = await truncateTranscript(from: plan.index, includingMessage: true)
         await chat(
             plan.newText, model: modelID,
@@ -1078,6 +1122,9 @@ final class ChatState {
         currentReasoningText = ""
         loading = true
         errorMessage = nil
+        // A turn that starts is not the refusal that preceded it: the Download act
+        // leaves with the banner it belonged to.
+        refusedDownloadModelId = nil
         // reset idempotency barrier so cancelInference can fire clean this turn
         _cancelledByUI = false
 
@@ -1495,6 +1542,7 @@ final class ChatState {
             let model = activeModelId
                 ?? OcoreaiEngine.shared.activeEnginePool?.config.defaultModelId
         else { return }
+        if refuseTurnIfModelNotDownloaded(model) { return }
         errorMessage = nil
         Task { await chat(lastInput, model: model) }
     }
@@ -1602,6 +1650,9 @@ final class ChatState {
         // Travels with the banner: the overlay only reads it beside `errorMessage`, so a stale
         // `true` here is a Models step offered on a turn that never refused anything.
         modelNotReady = false
+        // Same class for the download refusal's target: a stale id here is a Download act
+        // offered on a turn that never refused anything.
+        refusedDownloadModelId = nil
         loading = false
         _cancelledByUI = false
         // Persistence state

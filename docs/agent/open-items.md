@@ -92,6 +92,38 @@ it waits honestly; every behavior change named here rides an existing flag or re
   polish no outside reader prices (§ Adoption freeze). English wins as a habit of new code, and a comment a wedge
   round already rewrites lands in English as a side effect; nothing is translated on its own account.
 
+- **The GUI's turn boundaries began unconfirmed downloads — a P12 escape on the first-screen bypass path**
+  (UI/, Models/). Found and landed 12-11, the site read through to the object: the first screen's `.needsModel`
+  step offers two acts — `confirmDownload()` (P12's confirmed act: tracked progress + Stop via `ModelManager`)
+  and "Choose another model" (`bypass()`). Bypass routes to the normal UI, where the chat picker is empty on a
+  clean machine (`refreshLocalModels` = loaded ∪ disk-ready), the send path falls back to
+  `config.defaultModelId` (`ChatView.sendVoiceMessage`), and `ensureModelLoaded` then begins the hub download
+  **inside the chat's own task** (the inline `loadModel` the 12-09 wire re-measure named: "a multi-minute fetch
+  … answers the TRIGGERING caller with a hang"). A multi-gigabyte transfer ran behind the chat spinner — no
+  confirmation, no progress on the chat surface, no Stop that reads as a download: the "silent gigabyte … in a
+  disguise" P12 forbids, reopened through the very button that declined it. **Landed 12-11 — the gate sits at
+  all four GUI turn boundaries**: send (before the composer is touched, so the typed text survives the refusal),
+  retry, and resend-from-message / commit-edit (before their truncations, so a refused turn drops nothing).
+  `ChatState.refuseTurnIfModelNotDownloaded` refuses a model that is neither resident nor on disk
+  (`ModelManager.isReadyWithoutDownload` — the picker's own list, prefix-stripped; an absent engine falls
+  through to the turn's own honest engine error, the world `ChatStateSendPathTests` test 1 pins). The refusal's
+  face is the confirmation: the banner names the model (byte-exact in both tables) and its Download act runs
+  `ModelManager.load` — the same tracked-load seam the first-run flow uses, so progress + Stop + Range-resume
+  stay on the Models page, one home. The wire/ACP faces keep serving explicit naming (the caller's request is
+  the confirmation there; the pool-owned-load-task ruling bounds the wire's answer separately). Gates:
+  `ChatModelDownloadGateTests` 8/8 — the pure canonical-membership fact, the engine-absent fall-through, the
+  byte-exact banner per table, the composition, three boundary arms (refusal state + intact transcript / open
+  editor), and a wiring scan counting the gate at all four boundaries (the send site is the one boundary no
+  window-free test can drive). Red sample measured: the resend gate and the send-site call removed → 3 named
+  reds (the boundary arm, scan view=0, scan vm=3), restored → green; the 192 adjacent tests / 39 suites green
+  (locale-table completeness and the no-off-table-GUI-copy arm included). **Residual, registered not fixed**:
+  `recommendedModels` (`ModelManager.swift`) still lists the pre-12-05 lineup — Qwen3.5-0.8B / Qwen3.8-27B /
+  Qwen3.6-35B / gemma-4-e2b / gemma-4-26b — without the default the first-run now names
+  (`LiquidAI/LFM3-1.7B-MLX-4bit`, `d7b14d97`). The refusal's Download button does not depend on it (it
+  downloads the named model), so this is a curation gap on the Models page's quick-load list, not a dead end:
+  the fix is the default added in the list's stated weight order plus a `descriptionKey` in both tables.
+  Product-curation content, unfunded this round.
+
 - **The crash handler's signal path is not async-signal-safe — it can deadlock on exactly the crashes it exists for** (Security/). Convicted 12-04 by the full-repo review, site read at the object: the POSIX signal handler in `GlobalCrashHandler.swift` calls `writeCrash`, which builds Foundation strings, formats a date, walks `Thread.callStackSymbols` and writes a file atomically — none async-signal-safe. A SIGSEGV/SIGBUS landing inside malloc makes the handler allocate on the held lock: the process hangs, no crash log, no OS report, `abort()` never reached; and a SIGSEGV runs `writeCrash` twice (handler → `abort()` → the SIGABRT handler). The file's own comment claims "Thread-safe on macOS", conflating thread safety with signal safety. Registered at all three entries (GUI `Application.swift`, headless `HeadlessServer.swift`, ACP `ACPAgent.swift`). The corpus ships the counter-shape: Rapid-MLX's pure-C async-signal-safe handler (`apple-product-practice.md` practice 5). **Owner call, two options**: (a) minimal signal-safe handler — pre-opened fd + `write(2)` of a static string, zero allocation; (b) drop the POSIX signal handlers, keep `NSUncaughtExceptionHandler` (normal context) and let OS crash reports be the diagnosis. Either way the comment's claim goes. P7's "crash-handler reality check" row is this seat's delta home.
 **Resolved 12-06 — option (b), landed**: the POSIX signal handler is removed (the deadlock class is gone), `NSUncaughtExceptionHandler` stays (normal context — Foundation safe there), and signal crashes are the OS's to report (richer: backtrace + registers + binary images in DiagnosticReports). macOS now matches the iOS path, which never installed signal handlers — alignment to a proven shape, not a new design. Nothing in the tree read the custom signal log and no gate pinned the handler, so the removal is lossless; the header's "thread-safe" claim is replaced with the why-there-is-none rationale. Gate `GlobalCrashHandlerTests` (red-sampled: re-adding a `signal(` install reddens it) pins both halves — no `signal(`/`sigaction(` in code, and `NSSetUncaughtExceptionHandler` still present. Full verdict in `closed-items-log.md`.
 - **probe 27 (edited-history honesty) is 14 passed / 6 failed on the pinned LFM3 checkpoint; the red predates 12-09 and is the checkpoint's, not the engine's** (Engine/, scripts/probes/). Measured 12-09 in the same session that landed the tool-loop pooling fix: the fixed binary and a same-host worktree build of HEAD (pre-fix engine) produce **identical failure lists** (`rc=1`, arms: appended turn answers empty instead of MARLIN → the premise red; the SALMON rewrite cascade; `cached_tokens=905 > 821` — the probe's static premise "the edited resend never reuses more than the appended turn" broken by the token-level fork boundary over a degenerate empty answer; `prefixReuse.lastCached`/`historyDiverged` absent for the bypass section). What the run also proved green on the same pin: text-turn prefix reuse itself (767/821 cached on the premise turns) and probe 01 29/0/12. The red meets the probe's own purpose (a premise that does not hold must stop the edit test from certifying anything), so it is registered, not silenced; the fork is deciding which arms are checkpoint-shaped (report tier) and which name a real surface gap (the absent `lastCached`/`historyDiverged` reads in §5 deserve their own site read before that label moves). Owner call: none for the model-shaped arms; §5's absent-field read is engine work the wedge queue can take with probe 27 as its instrument.

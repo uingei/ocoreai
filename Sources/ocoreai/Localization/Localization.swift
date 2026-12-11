@@ -296,6 +296,8 @@ public enum StringKey: String, CaseIterable, Sendable {
     case noModelsLoaded = "Models.NoModelsLoaded"
     case modelNotReadyTitle = "Models.NotReadyTitle"
     case modelNotReadyAction = "Models.NotReadyAction"
+    case modelNotDownloadedTitle = "Models.NotDownloadedTitle"
+    case modelDownloadAction = "Models.DownloadAction"
     case loadingSessions = "Sessions.Loading"
     case loadingConfig = "Config.Loading"
     case modelLoadError = "Models.LoadError"
@@ -921,6 +923,8 @@ enum L10nTables {
         .noModelsLoaded: "No models loaded",
         .modelNotReadyTitle: "No model selected — download one to start chatting.",
         .modelNotReadyAction: "Go to Models",
+        .modelNotDownloadedTitle: "Model %@ is not downloaded — download it to start chatting.",
+        .modelDownloadAction: "Download",
         .loadingSessions: "Loading Sessions",
         .loadingConfig: "Loading Settings",
         .paramPlaceholder: "Value",
@@ -1457,6 +1461,8 @@ enum L10nTables {
         .noModelsLoaded: "未加载模型",
         .modelNotReadyTitle: "尚未选择模型 — 下载一个模型即可开始对话。",
         .modelNotReadyAction: "前往模型页",
+        .modelNotDownloadedTitle: "模型 %@ 尚未下载 — 下载后即可开始对话。",
+        .modelDownloadAction: "下载",
         .modelLoadError: "加载失败",
         .modelDeleteError: "删除失败",
         .modelDeleteButton: "删除",

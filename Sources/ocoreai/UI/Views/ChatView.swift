@@ -998,13 +998,17 @@ struct ChatView: View {
             }
             return
         }
-        chatState.inputText = ""
-        let currentAttachments = chatState.pendingAttachments
-        chatState.pendingAttachments.removeAll()
         let modelID =
             currentModel.isEmpty
             ? OcoreaiEngine.shared.activeEnginePool?.config.defaultModelId ?? ""
             : currentModel
+        // A turn must not begin an unconfirmed download (P12): a model that is neither
+        // resident nor on disk is refused here, before the composer is touched, so the
+        // typed text survives the refusal and the banner offers the confirmed act.
+        if chatState.refuseTurnIfModelNotDownloaded(modelID) { return }
+        chatState.inputText = ""
+        let currentAttachments = chatState.pendingAttachments
+        chatState.pendingAttachments.removeAll()
 
         // Use regular Task (not detached) so cancellation propagates
         // and MainActor context is captured for updating chatState
@@ -1501,7 +1505,23 @@ struct InferenceErrorOverlay: View {
                     .font(.ocoreaiText(12))
                     .foregroundStyle(theme.redDot)
                     .lineLimit(3)
-                if chatState.modelNotReady {
+                if let refused = chatState.refusedDownloadModelId {
+                    // The refused turn's act: download the named model through the same
+                    // tracked-load seam the first-run flow uses (progress + Stop live on
+                    // the Models page, one home), then route there. The tap IS the
+                    // confirmation P12 asks for.
+                    Button {
+                        chatState.errorMessage = nil
+                        chatState.refusedDownloadModelId = nil
+                        AppState.shared.selectedTab = .models
+                        Task { await ModelManager.shared.load(refused) }
+                    } label: {
+                        Text(StringKey.modelDownloadAction.l)
+                            .font(.ocoreaiText(12, weight: .medium))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(StringKey.modelDownloadAction.l)
+                } else if chatState.modelNotReady {
                     // First-launch dead-end prevention: a missing model is not a
                     // retry-able transient. Route the user to download it.
                     Button {
@@ -1527,6 +1547,7 @@ struct InferenceErrorOverlay: View {
                 .accessibilityLabel(StringKey.retryAction.l)
                 Button {
                     chatState.errorMessage = nil
+                    chatState.refusedDownloadModelId = nil
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(theme.textSecondary)
