@@ -617,7 +617,7 @@ pairing_ledger() { # pairing_ledger [diary-file] [anchor-sha] → exit 0 全点�
   [ -n "$mirror" ] || { echo "!!  裁决台账：无 clone/checkout 可读（\$OCOREAI_REFERENCES_DIR 或 .build/checkouts）—— 未跑成,不是无漏"; return 1; }
   [ -f "$diary" ] || { echo "!!  裁决台账：diary '$diary' 读不到 —— 未跑成,不是无漏"; return 1; }
   python3 -I - "$mirror" "$diary" "$anchor" <<'PY'
-import json,re,subprocess,sys
+import json,os,re,subprocess,sys
 mirror,diary,anchor=sys.argv[1:4]
 def git(*a,cwd=None): return subprocess.run(a,capture_output=True,text=True,cwd=cwd).stdout
 def gitc(*a,cwd=None): return subprocess.run(a,capture_output=True,text=True,cwd=cwd).returncode
@@ -633,6 +633,10 @@ log=git("git","log","--format=%H","--reverse","--","Package.swift").split()
 bumps=[(c,rev_of(c),rev_of(c+"^")) for c in log if rev_of(c) and rev_of(c)!=rev_of(c+"^")]
 if len(bumps)<10: print(f"!!  裁决台账：只找到 {len(bumps)} 个 bump(预期 ≥10)——前提破了,不是无漏"); sys.exit(1)
 text=open(diary,encoding="utf-8").read()
+# The diary was split 12-11: rounds older than the live window live in CHANGELOG-archive.md.
+# The ledger wants every historical bump record wherever it sits, so read the sibling archive too.
+_arch=os.path.join(os.path.dirname(diary) or ".","CHANGELOG-archive.md")
+if os.path.exists(_arch) and os.path.abspath(_arch)!=os.path.abspath(diary): text+="\n"+open(_arch,encoding="utf-8").read()
 started=False; rows=[]; miss_total=0; scan_total=0; anchor_base=None; pre_total=0
 for c,new,old in bumps:
     if c.startswith(anchor): started=True; anchor_base=old
