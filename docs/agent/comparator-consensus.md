@@ -491,6 +491,41 @@ yet a task.
    substitute), and the field spread (8/14, 8/8 editing, arrivals 03-14 → 10-13) is comparator-side inference
    for what clients exist (§ Upstream 5).
 
+## What CI actually gates. Counted on the harness camp (measured 12-12)
+
+An earlier pass quoted gate names from three trees and leaned on them for "CI's weight is supply chain plus release
+shape". Re-counted on the harness camp (14 trees' workflow inventories, three workflow bodies read in full, four
+AGENTS/CONTRIBUTING bodies), the ranking inverts:
+
+- **Intake automation is the strongest consensus, 11/14.** `claude-code`'s 15 workflows are almost all automated
+  triage (dedupe, lifecycle, lock, stale); `pi/.github/workflows/pr-gate.yml` gates WHO (`APPROVED_CONTRIBUTORS`
+  file, explicit trusted-bot set); OpenHands gates `issue-readiness-check` and duplicate-check;
+  `cline/CONTRIBUTING.md` requires an issue before any contribution with a named small-fix exemption; goose's
+  `AGENTS.md` binds every PR to a Ready-board issue and its verification plan. Root § Adoption's intake sentence
+  has eleven-tree precedent, automated at gates, not habit.
+- **Behaviour eval runs as a PR gate, path-scoped.** `gemini-cli/.github/workflows/eval-pr.yml`: `pull_request_target`
+  with trigger paths confined to the behaviour surface (`packages/core/src/prompts/**`, `tools/**`, `agents/**`,
+  `evals/**`), detection checked out from trusted main so fork code never runs in the detector, `cancel-in-progress`
+  annotated "(saves tokens)". This is the shipped shape of root § Documentation-map's rule that the three
+  runtime-injected surfaces owe a behaviour verdict — ours is prose with no gate. New gates are frozen (root
+  § Adoption), so the precedent is recorded, not built.
+- **Runner-seconds are reviewed data.** `qwen-code/.github/workflows/.ci-budget`: per-workflow job count, declared
+  timeout-minutes sum, jobs without a fixed timeout; raising a budget edits the file in the diff; its own `ci.yml`
+  enforces. The root's "priced in runner-seconds" sentence has never been counted here.
+- **Rulesets budget themselves, gated on both sides.** `hermes-agent/AGENTS.md`: `python scripts/check` caps the
+  root hub at 12k chars and every root-to-area chain at 30k. Ours: 32 KiB in code
+  (`WorkspaceContext.swift` `maxDocBytes`) with `InstructionBudgetSingleSourceTests` pinning code and the AGENTS.md
+  sentence to one number. Same invariant, different rung: their gate weighs the prose, ours keeps prose and constant
+  agreeing.
+- **hermes-agent is the closest shape on this box**: one agent core across CLI, TUI, Electron desktop, web dashboard,
+  ACP editors and a messaging gateway, extended "through plugins and skills, not by growing the core"; its sacred
+  per-conversation prompt cache is the product-facing twin of our KV/prefix accounting.
+- **The minimal camp's complexity moved, it did not vanish**: `mini-swe-agent` proves itself by benchmark
+  task-success (SWE-bench/ProgramBench; CI is pytest/pylint/docs), `pi/AGENTS.md:41-42` forbids unasked hot-path
+  work, requires a GC test per WeakMap cache, "no dev or test modes, no unrequested options"; FreeHand's minimal
+  runtime is a frontier-tier bet it concedes in print (`README.md:36`: weaker models, traditional harnesses win).
+  ocoreai's tier takes the camp's verification philosophy and the full camp's runtime weight.
+
 ## The ledger: false positives that would have become claims
 
 Every one of these was read before it was written down, and each is a count that was wrong until someone opened
@@ -608,6 +643,14 @@ the file. The reason the row-by-row cites above are the artefact and the counts 
   token in a polyglot corpus has no decidable boundary, so the axis now asks the question a reader can check:
   does the tree name the protocol or import its package. Every broken version printed the same 8/14,
   `OC_EVIDENCE=1` is the only thing on this box that could see the difference.
+
+- **Four shell prevalence scanners passed every tree; only the fifth agreed with a spot check.** Measured 12-12 on
+  the harness-camp count above: `$(ls "$dir"/GLOB...)` under zsh aborts the substitution on NOMATCH; the same under
+  bash `nullglob` with all globs vanishing hands `ls` no arguments and `ls` lists the CWD — every tree suddenly
+  "had" every file; bash arrays hold literal filenames without testing them (62/62 again); macOS bash 3.2 has no
+  `${w,,}` and emits garbage from `${f[0]:-}` on empty arrays. The fifth instrument (python `glob`/`os.path`,
+  floor-checked against hand-picked negatives — aider must not own `.swift-format`) is the one whose numbers are
+  quoted above. A prevalence count whose per-row values were never sampled is not a count.
 
 ## Pointers
 
