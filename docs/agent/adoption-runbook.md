@@ -141,6 +141,18 @@ read `GET /v1/capabilities`, invariant 2 cuts both ways):
   `model_alias` / vllm `--served-model-name`; no alias mechanism until a consumer needs one), and the
   `--local` embedded runner resolves the provider `apiKey` as an auth-store reference, so the first turn
   needs `openclaw models auth paste-api-key --provider ocoreai` (any value; the wire is loopback).
+- **The re-run recipe landed 12-12 (re-measured on the day's release binary)**: boot
+  `OCOREAI_ENABLE_HTTP=1 OCOREAI_HOST=127.0.0.1 OCOREAI_PORT=8100 OCOREAI_APPROVAL_POLICY=auto \
+  .build/release/ocoreai serve < /dev/null` — with the GUI app running, add `OCOREAI_ALLOW_MULTI_INSTANCE=1`
+  (the GUI holds the single-instance lock; the probes' sanctioned co-existence path), then
+  `~/.openclaw/bin/openclaw agent --local --model ocoreai/LiquidAI/LFM3-1.7B-MLX-4bit --session-key <fresh>
+  --json -m <task>`. Pass absolute paths in the task: openclaw's `read`/`exec` resolve relative paths against
+  its own process workspace, not the launching cwd. Verify the deliverable's file bytes and the server log's
+  own `StdTurn`/`Prefix cache reused` lines, never the exit code. The 12-12 round: a three-file sum task,
+  `answer.txt` = `595` digit-for-digit against the fixture's pre-computed sum; four `StdTurn` turns all eos,
+  divergence 0/2/6/8 climbing with the tool messages, reuse 16270/16544 → 16794/16847, last-turn
+  firstToken 8926 → 178 ms.
+
 ## The first screen. Twenty lines decide
 
 - **Badge the artefact, not the language**: opencode `README.md:12-14` (Discord members, npm version,
