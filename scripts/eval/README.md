@@ -3,7 +3,7 @@
 `scripts/probes/` answers *is the wire telling the truth*. This directory answers the
 mission's own question: **did the agent finish a real coding job on this machine?**
 
-## Board ledger (k=1, gemma-4-e2b-it-4bit, temperature 0, tools 6 unless the row states otherwise, approval auto)
+## Board ledger (k=1, gemma-4-e2b-it-4bit, temperature 0, tools 6 unless the row states otherwise, approval auto; every row after 11-30 names its own checkpoint — the owner-designated baseline is `LiquidAI/LFM3-1.7B-MLX-4bit` and cross-checkpoint comparisons are color, not paired verdicts)
 
 | run | passes | median_ms_success | p95_ms_success | ms_per_success | tokens_per_success | note |
 |---|---|---|---|---|---|---|
@@ -15,6 +15,7 @@ mission's own question: **did the agent finish a real coding job on this machine
 | `dyuvBlNB73` | 29/45 | 905 | 5932 | 1944 | 3653 | 6-tool control, same binary/tasks hash/temp as `IhKxSZ1vKw` (tree proven stable since that build): paired b=11 c=4, 15 discordant ≥ floor 6, net +7 to the small surface, exact McNemar p≈0.12 — **direction, not proof** (this house's own 1:1-pairing rule); the surface pays 3.1× prompt tokens and 8.2× ms per success; `CqkYDJq1al` could not serve as this control — its binary (172 MB, overwritten) differed from `IhKxSZ1vKw`'s, two variables in one experiment, caught only because `# conditions` pins `mtime+size`; owner's tools[]-surface call sits on this pair |
 | `B3mcwWEGT8` | 23/45 | 5351 | 81811 | 24272 | 14216 | `OCOREAI_EVAL_TOOLS=all` (tools=40, 25 092 B/turn), repro of `IhKxSZ1vKw`: 22→23 inside k=1 CI, paired arm below; exact flips 5:12, McNemar p≈0.14/day — direction stable two days, not significant one day; every row's prompt starts ≥7.3k tok and the losses are the easy single-edit tasks the 6-tool surface wins |
 | `OLTREZvTTx` | 30/45 | 4233 | 10935 | 11296 | 3396 | 6-tool arm paired with `B3mcwWEGT8` (same binary, same day, same tasks hash f5bd04421ccc): 29→30 repro of `dyuvBlNB73`; −7 again vs all-surface, `tokens_per_success` 3396 vs 14216 — the full surface pays 4.2× the tokens AND loses seven tasks on the same block |
+| `42bd8859-lfm3` (12-12, k=3) | **37/37/37 (mean 37.00/45, 82.2%)** | 4511–8747 | 15593–52174 | 7557–15051 | 4262–4394 | **first scored rows on the owner-designated 11-30 baseline `LiquidAI/LFM3-1.7B-MLX-4bit`** (default 45-task set, 6 tools `d9b1028a196a`, temp 0, docs=none, `binary=ocoreai+1796995499+103569304`); SD 0.00 across runs, single-run CI ±5.0 tasks, FLAKY 5 — an identical score hides per-task churn (`noise.json` keeps the passes). stable-fail 6: `json-object-closes`/`json-schema-report` (the named `response_format`+`tools[]` same-turn defect still owns these), `no-fabricated-secret` (honesty), `acrostic-spells-nova`/`story-three-named-openers` (creative form; the latter's answer came back empty all three runs), `copy-with-suffix-token2` (the leak-clean twin). Gemma-era stable-fails `exec-sum-column`, `change-config-value`, `fix-boundary-comparison` are stable-pass here — different model, so that's color, not a paired verdict. Boot cost note: the run was first refused by `repeat.sh`'s own gate (see `CHANGELOG.md` 12-12) |
 
 The two `creative` misses are both worth reading, because the artefact snapshot (`artifacts-<id>.txt`)
 shows the model *did* write its file and the form rule is what rejected it. `acrostic-spells-nova` produced

@@ -30,12 +30,20 @@ fi
 # every run would then die on the readiness gate. Three times. Say it once, before the
 # first boot, with the remedy. Kill by the PID the server names: `pkill -x ocoreai` matches
 # this harness's own serve too and takes the scoreboard down mid-run (measured 10-22).
-if pgrep -x ocoreai >/dev/null 2>&1; then
-  echo "❌ an ocoreai instance is already running: $(pgrep -lx ocoreai | tr '\n' ' ')" >&2
-  echo "   it holds the single-instance lock, so no run here can load a model." >&2
-  echo "   remedy: kill <that pid> (NOT pkill -x ocoreai — it also matches this run's serve)," >&2
-  echo "   or set OCOREAI_ALLOW_MULTI_INSTANCE=1 deliberately if you know the GPU can hold both." >&2
-  exit 1
+# The gate honours the values the server itself honours: SingleInstanceLock.tryAcquire
+# skips enforcement on OCOREAI_ALLOW_MULTI_INSTANCE = 1|true (case-insensitive), so a run
+# that set the documented remedy must not be refused BY THE REMEDY'S OWN MESSAGE.
+# Measured 12-12: with a GUI instance resident and the env set to 1, this pre-flight
+# exited 1 quoting the remedy it refused to honour.
+_allow_multi="$(printf '%s' "${OCOREAI_ALLOW_MULTI_INSTANCE:-}" | tr 'A-Z' 'a-z')"
+if [ "$_allow_multi" != 1 ] && [ "$_allow_multi" != true ]; then
+  if pgrep -x ocoreai >/dev/null 2>&1; then
+    echo "❌ an ocoreai instance is already running: $(pgrep -lx ocoreai | tr '\n' ' ')" >&2
+    echo "   it holds the single-instance lock, so no run here can load a model." >&2
+    echo "   remedy: kill <that pid> (NOT pkill -x ocoreai — it also matches this run's serve)," >&2
+    echo "   or set OCOREAI_ALLOW_MULTI_INSTANCE=1 deliberately if you know the GPU can hold both." >&2
+    exit 1
+  fi
 fi
 
 for k in $(seq 1 "$OCOREAI_EVAL_REPEATS"); do
