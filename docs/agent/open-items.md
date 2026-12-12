@@ -443,6 +443,13 @@ it waits honestly; every behavior change named here rides an existing flag or re
   the loop runs, the caller's schema only on the final turn. Engine surgery, and it would DIVERGE from sglang
   while matching the OpenAI spec's final-message semantics. Owner call: stay disclosed or build the final-turn
   constraint.
+  **12-12 re-measured on the designated baseline (LFM3, today's release binary), four arms by curl**: schema
+  WITHOUT tools 3/3 clean and truthful; WITH tools the turn answers immediately — no tool call can pass the
+  winning answer grammar — so it fabricates: `"chars": "??"`, `"first": "The user says: "`. The log confirms
+  the guided loop engaged (`Routing through GuidedGenerationLoop`); nothing is corrupted (`json.loads` accepts
+  every arm), so this row's mechanism is the whole story. Board cost now **2/45 stable** (the two `json-*`
+  tasks of the 12-12 repeat row). Disclosure↔behaviour still agrees (probe 54). The ruling stands: the fix
+  waits its consumer.
 - **A stall stops MTP hard, the std lane only by consent** (Tools/, Engine/). The ladder and
   `LoopStallTerminationTests` landed; upstream `mlx-swift-lm`'s `restart:` loop (ChatSession.swift:1164) still has no
   cap, and a std-lane hard stop throws out of `toolDispatch` (:1632) reaching the wire as an error, not a

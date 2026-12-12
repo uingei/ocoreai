@@ -652,6 +652,13 @@ the file. The reason the row-by-row cites above are the artefact and the counts 
   floor-checked against hand-picked negatives — aider must not own `.swift-format`) is the one whose numbers are
   quoted above. A prevalence count whose per-row values were never sampled is not a count.
 
+- **A "malformed JSON" verdict made by eye at a terminal echo.** Measured 12-12: the repro arm's
+  `{"first": "The user says: "\t,"lines":4}` read as grammar×tools corruption and a root-cause round was announced
+  against it. `json.loads` parses it — the quote closed the string, the tab is inter-token whitespace. The real
+  object was the already-ruled disclosed gap (open-items § A `response_format` turn cannot ground itself): grammar
+  intact, the winning answer-grammar blocks the tool call, the model fabricates the value it could not read.
+  Raw output is data: run the verifier before naming the defect, and grep open-items before announcing a hunt.
+
 ## Pointers
 
 - Per-tree axes and what to borrow: `comparator-repos.md` (28 rows, one per tree on this box).
