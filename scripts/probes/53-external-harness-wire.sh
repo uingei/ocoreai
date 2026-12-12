@@ -71,26 +71,41 @@ probe_ok "harness: $HARNESS ($("$HARNESS" --version 2>/dev/null | head -1))"
 probe_boot
 
 # Which checkpoint answers is a condition of the verdict (same rule as probe 40): pin with
-# OCOREAI_PROBE_MODEL or take the first ready CHAT model. Embeddings are skipped because the
-# list order would otherwise hand this claim to a model that cannot answer at all.
+# OCOREAI_PROBE_MODEL or take a ready CHAT model. Embeddings are skipped because the list
+# order would otherwise hand this claim to a model that cannot answer at all. A pre-attempt
+# `ready` is disk truth (probe 66 A1), so a never-attempted MTP drafter row passes it and then
+# answers 400 (measured 12-12: ready[0] was Qwen3.6-35B-A3B-MTP-4bit, the harness exited 1
+# without one turn). A candidate is trusted only once probed: the arm is the first model that
+# answers a 1-token /v1/messages turn.
 PIN="${OCOREAI_PROBE_MODEL:-}"
-MODEL="$(curl -sS -m 20 "$PROBE_BASE/v1/models" 2>/dev/null | python3 -c '
+READY="$(curl -sS -m 20 "$PROBE_BASE/v1/models" 2>/dev/null | python3 -c '
 import json, sys
-pin = sys.argv[1]
 try:
     data = json.load(sys.stdin).get("data", [])
 except Exception:
     data = []
-ready = [m.get("id", "") for m in data
-         if str(m.get("state", "ready")) == "ready" and "embedding" not in m.get("id", "").lower()]
-print((pin if pin in ready else "") if pin else (ready[0] if ready else ""))
-' "$PIN" 2>/dev/null || true)"
+for m in data:
+    mid = m.get("id", "")
+    if str(m.get("state", "ready")) == "ready" and "embedding" not in mid.lower():
+        print(mid)
+' 2>/dev/null || true)"
+MODEL=""
+while IFS= read -r arm; do
+  [ -n "$arm" ] || continue
+  if [ -n "$PIN" ] && [ "$arm" != "$PIN" ]; then continue; fi
+  ping="$(curl -sS -m 120 -o /dev/null -w '%{http_code}' -X POST "$PROBE_BASE/v1/messages" \
+    -H 'content-type: application/json' -H 'x-api-key: probe-local-key' \
+    -H 'anthropic-version: 2023-06-01' \
+    -d "{\"model\":\"$arm\",\"max_tokens\":1,\"messages\":[{\"role\":\"user\",\"content\":\"ping\"}]}" \
+    2>/dev/null || echo 000)"
+  [ "$ping" = 200 ] && MODEL="$arm" && break
+done <<< "$READY"
 if [ -n "$PIN" ] && [ "$MODEL" != "$PIN" ]; then
-  probe_fail "OCOREAI_PROBE_MODEL=$PIN is not a ready chat checkpoint on this server" \
-    " the subject was named and is absent — this probe does not fall back, the verdict is about" \
-    " the checkpoint it names"
+  probe_fail "OCOREAI_PROBE_MODEL=$PIN is not a ready chat checkpoint this engine answers" \
+    " the subject was named and is absent or refused — this probe does not fall back, the verdict" \
+    " is about the checkpoint it names"
 fi
-[ -n "$MODEL" ] || probe_fail "no ready chat checkpoint on $PROBE_BASE" \
+[ -n "$MODEL" ] || probe_fail "no ready chat checkpoint on $PROBE_BASE answered a turn" \
   " a task-success claim is a claim about a model; with none resident nothing was measured"
 
 printf '%s\n' "$VALUE" > "$SCRATCH/note.txt"
@@ -113,7 +128,10 @@ probe_note "§2 harness: exit $RC on $MODEL, num_turns=$TURNS, stderr $(wc -c < 
 
 # Wire truth from the engine's own words. The exit code proves the harness is happy, only the
 # server log proves who served it. One line would be a single request; a loop is two or more.
-SERVED="$(grep -c "Assembled prompt" "$PROBE_LOG" 2>/dev/null || echo 0)"
+# `grep -c` prints its 0 and exits 1 when nothing matches: `|| echo 0` appended a second line and
+# broke the integer compare below (measured 12-12: `[: 0\n0: integer expression expected`).
+SERVED="$(grep -c "Assembled prompt" "$PROBE_LOG" 2>/dev/null || true)"
+SERVED="${SERVED:-0}"
 probe_note "§2 wire truth: $SERVED 'Assembled prompt' line(s) in the server log:"
 grep "Assembled prompt" "$PROBE_LOG" 2>/dev/null | tail -2 | sed 's/^/        /'
 
