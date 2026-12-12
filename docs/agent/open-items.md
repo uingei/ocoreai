@@ -679,8 +679,14 @@ it waits honestly; every behavior change named here rides an existing flag or re
   funded the same day: its query dedup iterated a per-instance-salted `Set`, so scores drifted in the last
   bits between identical calls (the committed equality assertion read 3/5 red); dedup now runs in
   first-occurrence order. What the flag still does not do: inject the deferred tools' `compactListing` into
-  any prompt (that text is an agent-facing behaviour verdict the board arm owns), and the default stays off
-  until that arm prices it. Three trees reached for it independently: hermes
+  any prompt (that text is an agent-facing behaviour verdict the board arm owns). **Default flipped ON
+  12-12** with three prices in hand: 40-resident −18.8 pp (p<0.0001, gemma), core+`tool_search` vs the
+  6-tool arm paired **p=0.79** (LFM3 k=3, same binary `1796995499`, roots `/tmp/board-lfm3-1212-base6b`
+  vs `-tools7`; cost color: tokens/success 4857 vs 4262 run-1 — the `tool_search` rent), and reachable
+  ⊇ core with a route to the rest; owner delegated the call 12-12. The base re-run read 39/35/34 against
+  the morning's 37/37/37 at byte-identical conditions: window SD, not drift (`stability is a property of
+  n`, again). Still open here: the `compactListing` injection arm, the per-turn shortlist (whose score,
+  who pays a wrong pick), and the composer half. Three trees reached for it independently: hermes
   ships 142 skills in `optional-skills/` that "are not copied to `~/.hermes/skills/` during setup" and are
   installed by a `hermes skills install` verb
   (`../references/hermes-agent/optional-skills/DESCRIPTION.md`; row: `comparator-repos.md`),
@@ -695,8 +701,9 @@ it waits honestly; every behavior change named here rides an existing flag or re
   pure half of the mechanism landed 11-24 dark: `ToolSurfaceReachability` (tokenizer, BM25 rank with a
   name-ascending tie-break, `residentSurface` = core ∪ discovered, `compactListing`) with
   `ToolSurfaceReachabilityTests` (8, exact ranks) — landed with zero call sites, so it changed no turn;
-  the `tool_search` entry, its opt-in flag and the per-session discovered set joined them 11-25 (status
-  above), and the default stays off until a board arm prices it against the two resident arms. The wiring decision was
+  the `tool_search` entry, its opt-in flag and the per-session discovered set joined them 11-25; the
+  board arm priced it against the two resident arms 12-12 (p=0.79 vs the 6; see the flip record above)
+  and the default is ON. The wiring decision was
   measured, not picked: 11-24 against a live scripted-lane serve, a call for a name the request never
   declared still comes back on the wire (the lane hands calls to the caller, so declaration is the
   contract there), and on a native lane a real model cannot emit what its template never carried. So a

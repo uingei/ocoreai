@@ -4,8 +4,8 @@
 /// handed, and off means byte-identical to the old full-registry behavior.
 ///
 /// The policy is the eval-measured arm, never re-invented here: the names and the paired
-/// verdict live in `scripts/eval/README.md` § repeat recipe (6 tools vs all 40, McNemar
-/// p<0.0001). Flipping the default is an owner ruling, not this file's call.
+/// verdicts live in `scripts/eval/README.md` § repeat recipe (6 vs all 40: p<0.0001; core+
+/// `tool_search` vs 6: p=0.79, which funded the 12-12 default flip of the reachable arm).
 ///
 /// The third arm is the reachable one (``ToolSurfaceReachability``): the core, `tool_search`,
 /// and what this conversation has discovered. It wins over curation when both are on, and it

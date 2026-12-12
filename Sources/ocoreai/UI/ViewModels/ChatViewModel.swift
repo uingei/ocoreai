@@ -1183,10 +1183,12 @@ final class ChatState {
             // The conversation's own key, minted once so the discovered-set lookup and the
             // request's sessionId are the same string (the engine's convKey, § SteerQueue).
             let sessionKey = inferenceSessionId ?? "chat-\(UUID().uuidString.prefix(8))"
-            // Opt-in curation (`settings.toolSurface.curation.enabled`) and the reachable arm
-            // (`settings.toolSurface.reachable.enabled`), both default off = the P0-3 semantics
-            // above unchanged; the arm choice is `apply`'s, tested. Reachable ON reads this
-            // conversation's discovered set so a `tool_search` hit declares itself next turn.
+            // The reachable arm (`settings.toolSurface.reachable.enabled`) is default ON since
+            // 12-12 (paired board p=0.79 against the 6-tool arm; the full-40 surface the flag
+            // replaces measured −18.8 pp, p<0.0001); explicit false keeps the P0-3 semantics
+            // byte-identical. Plain curation stays opt-in. The arm choice is `apply`'s, tested.
+            // Reachable ON reads this conversation's discovered set so a `tool_search` hit
+            // declares itself next turn.
             let reachable = SettingsStore.shared.toolSurfaceReachableEnabled
             let toolSurface = ToolSurfaceCuration.apply(
                 fullSurface,

@@ -184,12 +184,15 @@ final class SettingsStore {
         set { defaults.set(newValue, forKey: Key.toolSurfaceCurationEnabled.rawValue) }
     }
 
-    /// reachable tool surface opt-in（**默认 false** = 今天的 surface 逐字节不变）。ON 的语义：
-    /// boot 注册 `tool_search`（off-path 不注册，同 `updatePlanEnabled` 路线），每轮把 deferred
-    /// 工具请出声明面、把本会话 discovered 的名字请回来（`ToolSurfaceCuration.apply(reachable:)`）。
-    /// 翻默认属 owner 裁决，先等 board 臂定价（open-items § tool-surface）。
+    /// reachable tool surface（**默认 true**，12-12 翻转）。翻转的三件定价：40 常驻 −18.8 pp
+    /// （p<0.0001，gemma）、core+`tool_search` 与 6 臂配对 p=0.79（LFM3，k=3，同 binary）、
+    /// reachable ⊇ core 且多一条到达路；经 owner 12-12 授权由 maintainer 裁。显式 false 的
+    /// 路径逐字节等于今天（boot 不注册 `tool_search`，同 `updatePlanEnabled` 路线）。ON 的语义：
+    /// 每轮把 deferred 工具请出声明面、把本会话 discovered 的名字请回来
+    /// （`ToolSurfaceCuration.apply(reachable:)`）；compactListing 注入等另一半仍未关，见
+    /// open-items § tool-surface。
     var toolSurfaceReachableEnabled: Bool {
-        get { defaults.bool(forKey: Key.toolSurfaceReachableEnabled.rawValue) }
+        get { (defaults.object(forKey: Key.toolSurfaceReachableEnabled.rawValue) as? Bool) ?? true }
         set { defaults.set(newValue, forKey: Key.toolSurfaceReachableEnabled.rawValue) }
     }
 
@@ -691,8 +694,8 @@ final class SettingsStore {
         // tools[] 收窄（ToolSurfaceCuration opt-in，默认 false）
         case toolSurfaceCurationEnabled = "settings.toolSurface.curation.enabled"
 
-        // reachable tool surface（tool_search 注册 + 每会话 discovered 集，默认 false；
-        // 注册在 boot 生效，臂选择在每轮生效；翻默认等 board 臂，见 open-items § tool-surface）
+        // reachable tool surface（tool_search 注册 + 每会话 discovered 集；12-12 起默认 ON，
+        // 定价见 accessor 注释与 open-items § tool-surface；注册在 boot 生效，臂选择在每轮生效）
         case toolSurfaceReachableEnabled = "settings.toolSurface.reachable.enabled"
 
         // mid-turn steer（flag-staged，默认 false）

@@ -31,19 +31,24 @@ struct ToolSearchWiringTests {
 
     // MARK: - the knob
 
-    @Test("the knob is settings.toolSurface.reachable.enabled, default OFF")
+    @Test("the knob is settings.toolSurface.reachable.enabled, default ON (12-12 flip, priced)")
     @MainActor
-    func knobDefaultsOff() throws {
+    func knobDefaultsOn() throws {
         #expect(
             SettingsStore.Key.toolSurfaceReachableEnabled.rawValue
                 == "settings.toolSurface.reachable.enabled")
         let suite = try #require(
             UserDefaults(suiteName: "test.ocoreai.\(UUID().uuidString)"),
-            "the fresh suite must exist for the default-OFF assertion")
+            "the fresh suite must exist for the default-ON assertion")
         let store = SettingsStore(defaults: suite)
-        #expect(store.toolSurfaceReachableEnabled == false, "OFF means today")
-        store.toolSurfaceReachableEnabled = true
-        #expect(SettingsStore(defaults: suite).toolSurfaceReachableEnabled == true, "it persists")
+        // Absent means ON since the 12-12 flip (paired p=0.79 vs the 6-tool arm; the full-40
+        // surface the default replaces measured -18.8 pp, p<0.0001) - and an explicit false
+        // must still land, because the byte-identical off path is the escape hatch.
+        #expect(store.toolSurfaceReachableEnabled == true, "absent means reachable (priced 12-12)")
+        store.toolSurfaceReachableEnabled = false
+        #expect(
+            SettingsStore(defaults: suite).toolSurfaceReachableEnabled == false,
+            "explicit OFF persists (the off path stays reachable)")
     }
 
     // MARK: - registration is boot-gated
