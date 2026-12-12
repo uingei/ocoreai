@@ -66,6 +66,32 @@ Borrow: consumed, that quartet is rung 2 of `docs/agent/long-horizon-goal.md`, a
   already moved our 11-30 `metrics` ruling; the product was read only now. Standing ruling: not a concurrency
   baseline — product practice is what is borrowed.
 
+- `lmstudio-bionic`. **No clone — closed app**, and it is the incumbent of our identity slot: owner ruled
+  12-12 it is 同类产品, and the object convicted my first two reads (a `*` glob skips the dot-dir holding the
+  engine `bin/`; runtime extensions live in the home dir, not the bundle). Read 12-12 from on-disk artefacts on
+  this host: `/Applications/Bionic.app` v1.2.6+2 — `Resources/app/package.json` states `name:"lm-studio"`,
+  author `team@lmstudio.ai` (Electron shell, 1.9 GB, engines under `.webpack-bionic/bin` + the 1.4 GB
+  hidden bin); agent side closed and **not read** (app.asar unopened — unread stays unread).
+Contains: the **multi-backend host shape**, measured in `~/.lmstudio/extensions/backends`: `llama.cpp` ×3
+  versions side-by-side (2.84–2.86.1, dylibs incl. `libllm_engine`), `mlx-lm` 1.16.0, `omlx` 0.8.0 and `splash`
+  1.8.0 as ~190 KB manifest shims whose engines ship as bundled Python runtimes (`splash-server` via
+  `_amphibian/app-splash-mac26-arm64@19/bin/python`, `supported_model_formats: []` — it serves only its own
+  artifacts, e.g. `models/incoai/Qwen3.6-35B-A3B-Splash`), plus ASR/TTS extensions and a 3.3 GB `vendor` runtime
+  store. It **consumes the `omlx` row above** as a backend — the wedge this runbook plans for us, shipped for
+  someone else.
+Borrow: the pricing question it owns — "why not just Bionic?" answered by our measured rows (coding-loop board
+  37/45 k=3 on our loop×engine, `scripts/eval/README.md` § Board ledger; external-harness wire consumption
+  green, probe 64; GUI-first faces with ACP/wire/CLI). No code path exists to borrow (closed); the axis is
+  product positioning + the host-knob taxonomy (per-backend version pin, manifest-shim pattern for
+  python-hosted engines).
+
+- `mlx-swift-examples`. Apple's example tree for mlx-swift (apps from MNISTTrainer to LLMBasic, plus
+`Configuration/`, `Data/`, `Libraries/`). Named by the coverage gate 12-12 (on disk, no row since the clone
+  arrived). The pin is `mlx-swift-lm`, not this tree; its axis is the **ladder of official examples** — what
+  Apple itself considers the minimal correct shape for train/infer/VLM apps.
+Borrow: reference for app-shape sanity checks only; nothing consumed. Row registered to close the gate's red
+  (a named clone with no row is a hole in the instrument, not just in prose).
+
 - `hermes-agent`. Agent-loop reference (#2 in the category: 257 756 stars, 5 714 commits in 14 d, 234 tags)
 Contains: loop shape, tool-result handling. Second axis (10-28): the ops machine behind the number, 57 workflow
   files (itemised in `adoption-runbook.md`) and `SOUL.md` (the voice a user hears is not the discipline a
