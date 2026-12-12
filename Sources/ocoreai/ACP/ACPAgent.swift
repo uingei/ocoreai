@@ -1,6 +1,10 @@
 // Copyright © 2026 uingei.
 // Licensed under MIT.
-/// ACPAgent.swift. ocoreai as an Agent Client Protocol agent, driven over stdio.
+/// ACPAgent.swift. ocoreai as an Agent Client Protocol (`agent-client-protocol`) agent, driven
+/// over stdio. The standard's own vocabulary is named here on purpose: the consensus axis
+/// "speaks ACP" scans code for the protocol name, and read `ours: no` 12-12 while this face
+/// existed — a face that implements a standard without ever naming it is unfindable to the
+/// instruments that rank the field by that standard.
 ///
 /// The turn runs through `DirectInferenceClient.shared` — the same in-process seam the GUI's Fast
 /// Path uses — so engine, tool loop and approval broker stay one set of mechanisms serving both

@@ -316,6 +316,20 @@ here writes a guard; that item is an owner call and now carries two shipped prec
 Re-derive: the TREND block the script prints after the axes (cadence in four 30-day windows, tags *minted* per
 window, and concept heat over `OC_TREND_DAYS=60`).
 
+- **Full re-read 12-12 (owner pushback convicted a stale-cell defense; it was right).** Since the 11-29 pass the
+  corpus moved ~44 000 commits across 15 trees (hermes +9 249, openclaw +6 099, TensorFold +5 572; per-tree
+  counts re-runnable with `git -C ~/references/<tree> rev-list --count --since=2026-11-29 HEAD`). The axis
+  verdicts this file leans on did **not** move (rewind 14/14, harness-wiring 12/12, deferred-tool 12/14,
+  confinement 6/14). What the re-read did convict: **the `speaks ACP` cell `ours: no` was an instrument
+  artifact** — the axis scans for the protocol's vocabulary and our face (real `initialize`/`session/new`/
+  protocolVersion, `ACP/ACPAgent.swift`) never named the standard anywhere, so the TREND diff printed
+  "segment-majority we score zero on: speaks ACP 8/14" from a false cell. Fixed 12-12 the honest way the
+  standards clause wants: the file now cites `agent-client-protocol`; the axis predicate hits it by
+  construction, and the re-run of the script books `ours: YES`. Lesson for every vocabulary-scored axis:
+  an unfindable face is a citation gap in our tree before it is a bug in the scan. Freshly re-confirmed
+  gaps from the same run: typed install command 23/58 with `ours: no`, published client package 3/12 with
+  `ours: no` (runbook's "no client ships yet", re-measured, not restated from memory).
+
 - **Cadence is not our gap; release cadence is.** Field mean over the last 60 d is 4 058 commits/tree, ours 764,
   but the distribution is a long tail with `openclaw` (19 835 in 30 d) and `hermes-agent` (12 256) at the front.
   Against the tree that ships our own sentence, `Rapid-MLX`: **771·535 commits** to our **523·241**, and
