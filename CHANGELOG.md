@@ -7,7 +7,9 @@ questions: what improved, what same-session output proves it, and which gate goe
 note and `README.md`; this file holds the live window — the most recent month, under `[Unreleased]` — while older `## <dates>` periods live in `CHANGELOG-archive.md` (same format, greppable by date or symbol), and dates on a
 heading are when the work landed (measured from git).
 
-## [Unreleased], 2026-11-12 → 2026-12-11
+## [Unreleased], 2026-11-12 → 2026-12-12
+
+**12-12 docs(root):记账随提交走——独立记账提交废止**。改了什么:12-12 的月度开发审计(自 `~/.claude/projects` 会话日志与 git log 实测)显示 30 天内 181/303 个 commit 触碰 `CHANGELOG.md`、101 个触碰 `open-items.md`,其中大量是零代码改动的纯记账提交——12-11 卫生轮已自认状态文件长成主产出,本轮把该结论落成规则:round 的 CHANGELOG/open-items 行随其描述的改动同一 commit 落地,不再单独开记账提交(root § Working here 新增,330 B)。改了什么之二:本条自身即新格式的第一个样本——它与 AGENTS.md 的改动在同一个 commit 里。本会话证明:审计数字可复算(`git log --since=2026-11-12 --name-only --pretty=format: | grep -c CHANGELOG` = 181);`make spell` 与两枚读 root 的 text 门(`docs-type-existence`、`audit-gate-citations`)本轮复跑绿。红门:无新门(adoption 冻结下不加)——规则的红是约定级的复核:12-12 之后 `git log --since=2026-12-12 --name-only` 里只碰状态文件的 commit 应为 0(归档卫生类除外),重读者一条 git 命令即可核。UX/DX/AX 三读:AX/DX——轮次历史与代码改动逐 commit 对齐,读历史不再需要在 diary 与代码之间对账;UX 无面变化。全程主线程,零 subagent,`~/references` 只读。
 
 **12-11 fix(UI):Models 页现在提供首启默认模型——LFM3 列入快取列表首位,带防漂移门**。改了什么:默认模型 12-05 迁到 `LiquidAI/LFM3-1.7B-MLX-4bit`(`d7b14d97`),但 Models 页的 `recommendedModels` 快取列表从未跟上(仍是 12-05 前的 Qwen/gemma 阵容,LFM3 出现 0 次)——陌生人到 Models 页(含上轮拒绝横幅的「Go to Models」路)无法一键下载首启流程点名的那个模型,只能搜索。修复:LFM3 列首位(hub `.modelScope`,12-05 迁移时验证 Code 200),`quickModelLFM3` 文案两表齐备(「the default」/「默认模型」,含 4-bit + ~945 MB,满足既有测试的量化/大小/en≠zh 三断言)。本会话证明:`LocaleResolutionTests` 14/14(快取卡描述两表解析、无孤儿键、无空值、format-arity 一致);`Locale|HubSearch` 23/23;`swift build` exit 0;spell(920 文件)/format-check 绿。红门:新增 `LocaleResolutionTests.firstRunDefaultIsQuickLoadable`——键在 `ModelConfigEntry.defaultEntry.modelId` 本身,未来默认迁移而列表未跟上即当场红;红样本以「把默认漂出列表」实测:仅该门红(具名消息),count/描述门仍绿——证明旧门确实抓不住这类漂移(invariant 1:无门的修复是声称,count 门曾正是那种假安全感)。拒绝横幅的 Download 按钮不依赖它(直接下载点名模型),本修复补全的是上一轮「Go to Models」出口路。UX/DX/AX 三读:UX——陌生人在 Models 页可一键下载默认模型(原先需搜索);DX/AX——防漂移门把「默认迁移须同步快取列表」从纪律变成红。全程主线程,零 subagent,`~/references` 只读。
 
