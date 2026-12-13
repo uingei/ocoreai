@@ -295,7 +295,11 @@ func bootstrapBuiltInTools(
                         type: .string,
                         description: "Exact text to find (must occur exactly `occurrences` times)"),
                     "newString": ToolParameter(
-                        type: .string, description: "Replacement text (empty = delete)"),
+                        type: .string,
+                        description:
+                            "Replacement text; empty deletes the matched text but the FILE still "
+                            + "exists. Deleting, renaming or moving a file itself is a shell "
+                            + "operation — use exec_command."),
                     "occurrences": ToolParameter(
                         type: .integer,
                         description: "Expected match count (default 1); a different count found is"
@@ -372,7 +376,11 @@ func bootstrapBuiltInTools(
                             "Last line to replace, inclusive; start_line - 1 inserts without "
                             + "deleting"),
                     "new_text": ToolParameter(
-                        type: .string, description: "Replacement lines (empty = delete range)"),
+                        type: .string,
+                        description:
+                            "Replacement lines; empty deletes the line range but the FILE still "
+                            + "exists. Deleting, renaming or moving a file itself is a shell "
+                            + "operation — use exec_command."),
                 ], required: ["path", "start_line", "end_line", "new_text"]),
             isDestructive: true
         ) { args in
