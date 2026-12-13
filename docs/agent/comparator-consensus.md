@@ -659,6 +659,20 @@ the file. The reason the row-by-row cites above are the artefact and the counts 
   intact, the winning answer-grammar blocks the tool call, the model fabricates the value it could not read.
   Raw output is data: run the verifier before naming the defect, and grep open-items before announcing a hunt.
 
+- **Who verifies a tool result after the fact — two routes, both read at their site (measured 12-13, mined with
+  the delete-only red: the model emptied a file via edit and the board read "Deleted (verified empty)" as truth).**
+  aider is the built-in default-on route: after every reply that edited a file, the harness runs the linter over
+  exactly those files and, on errors, injects them as the *next user turn* (`aider/aider/coders/base_coder.py:1598-1606`
+  `reflected_message = lint_errors` → re-prompt; the same shape for `auto_test` at `:1613-1619`) — a harness-owned
+  claim the model can't write. codex is the seam route: the core itself does not re-read the disk; it exposes a
+  lifecycle event set (`PreToolUse`/`PostToolUse`/`UserPromptSubmit`/`Stop`, `codex/codex-rs/hooks/src/lib.rs:32-42`)
+  and post-execution hooks run before the result closes, with their `additional_contexts` recorded back into the
+  conversation (`core/src/tools/registry.rs:1286-1309`) — verification is a registered extension, not a core belief.
+  Ours already has the codex-shaped seam (`Tools/ToolRegistry.swift:196-200`, `Agents/Hooks/ToolHookRunner.swift`,
+  opt-in `[Hook]` with matcher), so an aider-style post-edit lint reflex is a hook *policy* that needs no core
+  change. No consumer demanded it as of 12-13 (the delete red was closed at the contract-text rung), so it is
+  registered, not built.
+
 ## Pointers
 
 - Per-tree axes and what to borrow: `comparator-repos.md` (28 rows, one per tree on this box).
