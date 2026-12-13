@@ -40,8 +40,8 @@ let package = Package(
         // in CHANGELOG.md; AGENTS.md references the pin and never re-types the number.
         // (docs/agent/upstream-audit-log.md was written once and deleted the same session:
         //  CHANGELOG.md already carries the round-by-round verdicts — one diary, one home.)
-        .package(url: "https://github.com/ml-explore/mlx-swift-lm.git", revision: "d8d2de27f"),
-        // mlx-swift: pinned exact 0.33.0 (resolved revision 7ede4fd6d). This sentence is
+        .package(url: "https://github.com/ml-explore/mlx-swift-lm.git", revision: "191bdfa76"),
+        // mlx-swift: pinned exact 0.33.1 (resolved revision 4838dd679). This sentence is
         // gated against the pin below and against Package.resolved by
         // DependencyPinStatementTests — this sentence named 0.32.2 as the pin long after
         // 0.32.3 landed (bumped in 0401256), and no check read this file: a statement about
@@ -55,9 +55,9 @@ let package = Package(
         // < 26.4 (mlx-swift #491/#493) — which would flatly contradict this package's
         // declared platforms (macOS 14 / iOS 17). A range can resolve under a floor like that;
         // an exact tag cannot. It has to move when lm's floor moves, and lm's floor has moved
-        // again: at the lm revision pinned above it reads 0.33.0, so this pin and lm's floor
+        // again: at the lm revision pinned above it reads 0.33.1, so this pin and lm's floor
         // are the same number — the state pinSatisfiesLmsTransitiveFloor checks.
-        // anchor:mlx-swift-lm Package.swift:67 .upToNextMinor(from: "0.33.0")
+        // anchor:mlx-swift-lm Package.swift:75 .upToNextMinor(from: "0.33.1")
         // DependencyPinStatementTests reads lm's floor out of the resolved checkout and goes
         // red when this sentence, the pin, or lm's constraint stop agreeing with each other.
         // What 0.33.0 carries that 0.32.3 does not: #496 (a float16 attention mask, the dtype
@@ -93,7 +93,7 @@ let package = Package(
         // Dependencies keeps the current pins.
         .package(
             url: "https://github.com/ml-explore/mlx-swift.git",
-            exact: "0.33.0"),
+            exact: "0.33.1"),
         // HuggingFace Hub SDK — native search & download
         .package(url: "https://github.com/huggingface/swift-huggingface.git", from: "0.9.0"),
         // swift-transformers: Tokenizers library (required for @huggingFaceTokenizerLoader)

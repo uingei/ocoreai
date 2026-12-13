@@ -45,6 +45,7 @@ it waits honestly; every behavior change named here rides an existing flag or re
   terminal wording on the wire, model calls the same tool again, turns trade refusals against
   generation passes until `finish=length`.
 - mlx-swift-lm bump: stays a hand on the owner's push window, unchanged.
+- Local `make test-ci` xctest SIGSEGV (this host only): bundle dies loading `EngineImpl`/`CoreAIPipelinedEngine` metadata (nil completion); old-pin control crashes identically → not a tree regression. Instrument: `make test-ci`; authority: CI legs green at 042ac348, bump re-verifies there post-push. Whose call: environment repair (owner's machine), no code fix owed yet.
 - Mid-turn steer default flip: rides the first paired board verdict on the current baseline; bypass lanes keep rollback.
 - Thinking uncounted on the tools lane: accept the disclosure; no local count-only processor (fork cost, no consumer).
 - Rewind reserve: keep the default (measured flat); re-open only with a memory-pressure consumer.
