@@ -581,6 +581,16 @@ it waits honestly; every behavior change named here rides an existing flag or re
   `preserve_thinking` retains "reasoning context from historical messages"
   (`../references/Qwen3.8/README.md:25`), so a caller that retains thinking pays tokens we cannot price
   for it (inference from a README, not a measured interaction).
+  **12-13 re-measured on the designated baseline (LFM3, today's binary) — the uncapped half now has its consumer.**
+  Three controls on one server: plain lane `max_tokens:64` → `completion_tokens=64` with `reasoning_tokens:33` inside
+  the cap (`details` present); tools lane `max_tokens:64` → StdTurn `tokens=117 reason=maxTokens` (reasoning runs
+  free, the CONTENT segment hits 64); board replay byte-exact at `max_tokens:3000` → StdTurn `tokens=10487
+  reason=eos` with 372 chars of content — the thought stream answered itself 10k tokens past the declared budget,
+  uncapped. Same mechanism explains every `copy-with-suffix` board fail: the morning's 2415/2584/2545 on a 2000
+  budget and tonight's 3403 on 3000 are content-cap hits + free reasoning overrun, so raising the task budget only
+  pays the overrun, it does not cap it. The wire stays honest (usage reports the true spend; invariant 2 holds on
+  the count) — what is NOT delivered is the requested ceiling, and per §2b a naive cap starves the tool call, so
+  the shape stays the upstream count-and-bound processor. Board cost of this row: 1/45. Ruling unchanged.
 - **Pin 1's window is taken, so the two ours-shaped commits are now unconsumed, not pending** — closed; full record in `closed-items-log.md` (12-11 slimming).
 - **MTP acceptance is threaded and unused as a signal; its sounding suites are deleted** (Engine/, Tests/),
   found by reading, not by a scan. ① The counters are real: `proposedDraftTokens`/`acceptedDraftTokens`
