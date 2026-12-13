@@ -90,7 +90,7 @@ struct TurnAccumulatorTests {
         #expect(acc.text == "partial")  // the message is not answer content
     }
 
-    @Test("both truncation signals fold into truncatedByBudget; a false flag is silent")
+    @Test("all three truncation signals fold into truncatedByBudget; a clean .eos end stays silent")
     func diagnostics() {
         var acc = TurnAccumulator()
         #expect(
@@ -106,6 +106,15 @@ struct TurnAccumulatorTests {
         #expect(incomplete.consume(.incompleteOutput(true)) == .diagnostic(.incompleteOutput))
         #expect(incomplete.truncatedByBudget)
         #expect(incomplete.consume(.incompleteOutput(false)) == .none)
+        // Unguided lane: budget exhaustion arrives only as the .done stop reason. Before this
+        // fold the GUI showed an empty bubble for a reasoning-starved turn (the eval creative
+        // pair's signature); the wire already said `length`, the GUI said nothing.
+        var cut = TurnAccumulator()
+        _ = cut.consume(done(.maxTokens))
+        #expect(cut.truncatedByBudget)
+        var ended = TurnAccumulator()
+        _ = ended.consume(done(.eos))
+        #expect(!ended.truncatedByBudget)
     }
 
     @Test("token ids accumulate for faces that detokenize themselves")

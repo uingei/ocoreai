@@ -124,6 +124,10 @@ struct TurnAccumulator {
             let cachedPromptTokens, let proposed, let accepted, let passthrough
         ):
             lastStopReason = reason
+            // A turn that ran out of output budget is a non-happy state on every lane: the wire
+            // says so as `finish_reason: length`, so the GUI must raise the same marker the guided
+            // lane raises, never show a silently cut (or empty, reasoning-fed) answer.
+            if reason == .maxTokens { truncatedByBudget = true }
             if let tokenCount { outputTokenCount = tokenCount }
             if let promptTokenCount, observedPromptTokens == nil {
                 observedPromptTokens = promptTokenCount
