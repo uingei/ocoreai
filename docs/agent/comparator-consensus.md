@@ -673,6 +673,22 @@ the file. The reason the row-by-row cites above are the artefact and the counts 
   change. No consumer demanded it as of 12-13 (the delete red was closed at the contract-text rung), so it is
   registered, not built.
 
+- **Reasoning in the UI: two shipped shapes, and neither prices a gap in ours (measured 12-13, mined with the
+  GUI-face blank in hand).** opencode keeps thinking a user-toggled disclosure (`show`/`hide` cycle bound to the
+  slash command, `packages/tui/src/context/thinking.ts:3-18`) and treats a streamed `**Title**` opener as
+  disclosure metadata styled apart from the body — title is never body. gemini-cli prices the in-flight status
+  line as a priority ladder — operational status (retries) > interactive-shell wait > labelled thought subject >
+  loading phrase > "Thinking…", with cosmetic witty phrases explicitly subordinate, and `(esc to cancel, 12s)`
+  resident (`packages/cli/src/ui/components/LoadingIndicator.tsx:43-81,112`). Ours was checked against both at
+  the site, not from memory: `.reasoning` renders as a collapsed-by-default collapsible with a11y expanded/
+  collapsed labels (`UI/Views/ChatView.swift:1307,455-456`), cancel is a real button (`role: .cancel`, `:328`)
+  propagating through Task and InferenceCancellation (`:1013-1026`). Agreement across three trees on
+  disclosure-not-first-screen; nothing to build. The un-borrowed piece nobody ships anywhere scanned: a
+  mechanical check that a final answer's payload is grounded in tool output — the harness camp fights
+  fabrication at the prompt rung only (codex review rubric `prompts/templates/review/rubric.md:52`, our
+  `SystemPromptBuilder.swift:52` same rung), which prices the `no-fabricated-secret` flake as a model-tier cost,
+  not a missing mechanism.
+
 ## Pointers
 
 - Per-tree axes and what to borrow: `comparator-repos.md` (28 rows, one per tree on this box).
