@@ -32,6 +32,12 @@ PROBE_NAME="eval-task-success"
 export OCOREAI_APPROVAL_POLICY
 : "${OCOREAI_EVAL_TOOLS:=read_file write_file edit_file edit_lines search_files exec_command}"
 export OCOREAI_EVAL_TOOLS
+# A score is a claim about a named checkpoint, so the board names its arm even when the
+# caller does not: the owner-designated baseline below, override with OCOREAI_PROBE_MODEL.
+# Unpinned, _lib.sh falls back to /v1/models list order, which on 12-13 handed the whole
+# board the MTP drafter (45/45 HTTP 400 faults — honest, but a run that measured nothing).
+: "${OCOREAI_PROBE_MODEL:=LiquidAI/LFM3-1.7B-MLX-4bit}"
+export OCOREAI_PROBE_MODEL
 # Two sets share this runner: the default 45-task set and the frozen 52-task edit-repair set the
 # A/B loop judges with. The floor sits under both so a silently truncated set still goes red,
 # measured 10-24 against the loaded sets (`_eval.py count`), and raised with them: 30 covered a
