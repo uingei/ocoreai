@@ -589,8 +589,17 @@ it waits honestly; every behavior change named here rides an existing flag or re
   uncapped. Same mechanism explains every `copy-with-suffix` board fail: the morning's 2415/2584/2545 on a 2000
   budget and tonight's 3403 on 3000 are content-cap hits + free reasoning overrun, so raising the task budget only
   pays the overrun, it does not cap it. The wire stays honest (usage reports the true spend; invariant 2 holds on
-  the count) — what is NOT delivered is the requested ceiling, and per §2b a naive cap starves the tool call, so
-  the shape stays the upstream count-and-bound processor. Board cost of this row: 1/45. Ruling unchanged.
+  the count) — what is NOT delivered is the requested ceiling. Board cost of this row: 1/45.
+  **12-13 evening, same session — the mechanism is NOT convicted, and the "content-segment cap" wording above was
+  inference written as settled; corrected here.** Plumbing is clean: the same turn logs `Generation budget:
+  maxTokens=3000 optionsMaxTokens=3000 guided=no` and still spends 10487 to eos; the plain no-tools turn at the
+  same budget line measures exactly (64/64, reasoning inside). Speculative/MTP draft inflation is excluded by the
+  server's own boot line (`Speculative decoding disabled`). Two shapes survive: the tools-lane generate caps only
+  the content/channel segment, or the thinking-parser's segment restart draws a fresh budget each leg. Adjudicating
+  needs a read of the pinned `Libraries/` generate path — the next engine round owns it; the vllm standard is on
+  disk (`vllm/vllm/v1/core/sched/utils.py:113-118`: total-output cap, `FINISHED_LENGTH_CAPPED` honest), so the
+  consumption target is known and the "wait for upstream" half of the old ruling no longer holds once the shape is
+  convicted. Do not raise task budgets meanwhile (they pay the overrun, never cap it).
 - **Pin 1's window is taken, so the two ours-shaped commits are now unconsumed, not pending** — closed; full record in `closed-items-log.md` (12-11 slimming).
 - **MTP acceptance is threaded and unused as a signal; its sounding suites are deleted** (Engine/, Tests/),
   found by reading, not by a scan. ① The counters are real: `proposedDraftTokens`/`acceptedDraftTokens`
