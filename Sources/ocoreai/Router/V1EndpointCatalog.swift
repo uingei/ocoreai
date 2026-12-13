@@ -106,7 +106,9 @@ enum V1EndpointCatalog {
         RouteSpec(
             method: "POST", path: "/v1/chat/completions",
             note:
-                "Chat completion (stream + non-stream, tools, structured output; audio_url is heard to text or refused, never dropped)"
+                "Chat completion (stream + non-stream, tools, structured output; audio_url is heard to text or refused, never dropped). "
+                + "max_tokens bounds each generation step: when the server runs a tool loop for a declared-tools turn, "
+                + "every step gets that full budget and usage sums across the steps"
         ),
         RouteSpec(method: "POST", path: "/v1/completions", note: "Legacy text completion"),
         RouteSpec(
