@@ -591,16 +591,20 @@ it waits honestly; every behavior change named here rides an existing flag or re
   budget and tonight's 3403 on 3000 are content-cap hits + free reasoning overrun, so raising the task budget only
   pays the overrun, it does not cap it. The wire stays honest (usage reports the true spend; invariant 2 holds on
   the count) — what is NOT delivered is the requested ceiling. Board cost of this row: 1/45.
-  **12-13 evening, same session — the mechanism is NOT convicted, and the "content-segment cap" wording above was
-  inference written as settled; corrected here.** Plumbing is clean: the same turn logs `Generation budget:
-  maxTokens=3000 optionsMaxTokens=3000 guided=no` and still spends 10487 to eos; the plain no-tools turn at the
-  same budget line measures exactly (64/64, reasoning inside). Speculative/MTP draft inflation is excluded by the
-  server's own boot line (`Speculative decoding disabled`). Two shapes survive: the tools-lane generate caps only
-  the content/channel segment, or the thinking-parser's segment restart draws a fresh budget each leg. Adjudicating
-  needs a read of the pinned `Libraries/` generate path — the next engine round owns it; the vllm standard is on
-  disk (`vllm/vllm/v1/core/sched/utils.py:113-118`: total-output cap, `FINISHED_LENGTH_CAPPED` honest), so the
-  consumption target is known and the "wait for upstream" half of the old ruling no longer holds once the shape is
-  convicted. Do not raise task budgets meanwhile (they pay the overrun, never cap it).
+  **12-13 evening, same session — CONVICTED by reading our own site: neither surviving shape was right.**
+  `EngineInference.swift:4649-4651` (the 12-08 sum-fix) states the shipped shape: the server-internal tool loop
+  runs one `generate()` per step, each step receives the FULL `genParams.maxTokens`, and the turn's usage line is
+  the sum. Every measurement fits with no thinking-escape at all: knobcal 117 = 2 steps (64-cap + 53-eos),
+  copycal 10487 ≈ 4 steps (three 3000-caps + a 487-eos tail) and its `copy.txt` exists on disk — the turn was a
+  multi-step tool loop, `fed=1 of 1` counts message feeds, not generates. Single-call turns cap exactly (64/64).
+  The `copy-with-suffix` fix is therefore real budget sizing for the final copy STEP (~3400 content tokens
+  measured; task raised to 4000), not a lost cause. What remains is a SEMANTICS decision, ruled this session and
+  held here for override: keep per-step budgets (a shared per-turn cap starves the terminal tool-call step — the
+  §2b measurement is exactly this failure), and surface the semantics where clients discover contracts
+  (`/v1/capabilities` prose), because the OpenAI spec words `max_tokens` as per-request and our server-internal
+  loop (which vllm/sglang don't have — their loops are client-side) delivers per-step. The earlier wording in
+  this entry — "reasoning escapes the cap" — was inference that the site read convicted; its discriminants were
+  real, the extrapolation was wrong.
 - **Pin 1's window is taken, so the two ours-shaped commits are now unconsumed, not pending** — closed; full record in `closed-items-log.md` (12-11 slimming).
 - **MTP acceptance is threaded and unused as a signal; its sounding suites are deleted** (Engine/, Tests/),
   found by reading, not by a scan. ① The counters are real: `proposedDraftTokens`/`acceptedDraftTokens`

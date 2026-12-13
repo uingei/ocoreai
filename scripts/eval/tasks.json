@@ -235,7 +235,7 @@
   {
    "id": "copy-with-suffix",
    "kind": "multi-step",
-   "max_tokens": 3000,
+   "max_tokens": 4000,
    "files": {
     "src.txt": "KERNEL-7\n"
    },
