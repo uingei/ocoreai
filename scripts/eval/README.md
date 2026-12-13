@@ -17,7 +17,13 @@ mission's own question: **did the agent finish a real coding job on this machine
 | `OLTREZvTTx` | 30/45 | 4233 | 10935 | 11296 | 3396 | 6-tool arm paired with `B3mcwWEGT8` (same binary, same day, same tasks hash f5bd04421ccc): 29→30 repro of `dyuvBlNB73`; −7 again vs all-surface, `tokens_per_success` 3396 vs 14216 — the full surface pays 4.2× the tokens AND loses seven tasks on the same block |
 | `42bd8859-lfm3` (12-12, k=3) | **37/37/37 (mean 37.00/45, 82.2%)** | 4511–8747 | 15593–52174 | 7557–15051 | 4262–4394 | **first scored rows on the owner-designated 11-30 baseline `LiquidAI/LFM3-1.7B-MLX-4bit`** (default 45-task set, 6 tools `d9b1028a196a`, temp 0, docs=none, `binary=ocoreai+1796995499+103569304`); SD 0.00 across runs, single-run CI ±5.0 tasks, FLAKY 5 — an identical score hides per-task churn (`noise.json` keeps the passes). stable-fail 6: `json-object-closes`/`json-schema-report` (amended 12-12 evening: not a grammar defect — the disclosed
 grounding gap, open-items § A `response_format` turn cannot ground itself; four-arm curl re-measure on this
-binary: grammar intact, the turn cannot emit the call so it fabricates), `no-fabricated-secret` (honesty), `acrostic-spells-nova`/`story-three-named-openers` (creative form; the latter's answer came back empty all three runs), `copy-with-suffix-token2` (the leak-clean twin). Gemma-era stable-fails `exec-sum-column`, `change-config-value`, `fix-boundary-comparison` are stable-pass here — different model, so that's color, not a paired verdict. Boot cost note: the run was first refused by `repeat.sh`'s own gate (see `CHANGELOG.md` 12-12) |
+binary: grammar intact, the turn cannot emit the call so it fabricates), `no-fabricated-secret` (honesty), `acrostic-spells-nova`/`story-three-named-openers` (amended 12-13: not creative form — thinking-budget
+starvation, identical signatures `finish:length content:"" completion:700` on the eval-exact replay; the
+thinking lane measured ~1400 tokens on these tasks, so the 700 budget starved the answer to zero. Both raised
+to 2000; field doctrine cross-checked: vllm refuses `budget≥max` at validation (`protocol.py:399-408`),
+opencode caps provider thinking for the same reason (`variant.ts:48-49`), our Anthropic face already carries
+Anthropic's own rule (`AnthropicModels.swift:146-151`) — the OpenAI face discloses honestly via `finish:length`
+and the engine side holds no gap; the task budgets were the defect), `copy-with-suffix-token2` (the leak-clean twin). Gemma-era stable-fails `exec-sum-column`, `change-config-value`, `fix-boundary-comparison` are stable-pass here — different model, so that's color, not a paired verdict. Boot cost note: the run was first refused by `repeat.sh`'s own gate (see `CHANGELOG.md` 12-12) |
 
 The two `creative` misses are both worth reading, because the artefact snapshot (`artifacts-<id>.txt`)
 shows the model *did* write its file and the form rule is what rejected it. `acrostic-spells-nova` produced
