@@ -152,6 +152,14 @@ read `GET /v1/capabilities`, invariant 2 cuts both ways):
   `answer.txt` = `595` digit-for-digit against the fixture's pre-computed sum; four `StdTurn` turns all eos,
   divergence 0/2/6/8 climbing with the tool messages, reuse 16270/16544 → 16794/16847, last-turn
   firstToken 8926 → 178 ms.
+- **12-14 re-run on a seeded bug-fix task, consumer registration fact #3**: register arms filtered by
+  `state == "ready"`, never by bare id. The `/v1/models` list also carries on-disk weights with no
+  runtime for the architecture (`state: "unsupported"`); an id taken without the filter gets a 400
+  `model_unsupported` naming the cause and pointing at a ready id — our face degrades honestly, the
+  trap is consumer-side. The round itself: OpenClaw `--local` on the LFM3 ready arm finished the fix
+  loop on its own (read → edit `> 3`→`>= 3` → re-run tests → report), deliverable verified at the file
+  bytes, four `StdTurn` turns all eos, reuse 16514/17341 → 17501/17701, and the harness-side usage
+  carried our accounting (`cacheRead=51355`, `state: available`).
 
 ## The first screen. Twenty lines decide
 
