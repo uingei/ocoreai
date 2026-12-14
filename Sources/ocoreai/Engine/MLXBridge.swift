@@ -667,6 +667,16 @@ actor MLXModelLoader {
 
     func loadMTPDrafter(modelId: String) async throws -> MLXLMCommon.MTPDrafterContainer {
         logger.info("Loading MTP drafter: \(modelId)")
+        // The same first rung as `load`: a drafter whose weights are already
+        // ready on disk loads directly. The hub branches below serve ids that
+        // are not ready locally — a non-HF default hub would otherwise send a
+        // ready id to the network and fail on a name the hub does not carry.
+        if let readyDir = Self.readyWeightsDir(for: modelId) {
+            logger.info("MTP drafter ready on disk: \(readyDir.path)")
+            let drafter = try await MLXLMCommon.MTPDrafterModelFactory.shared.load(
+                from: readyDir, using: NoOpTokenizerLoader())
+            return MLXLMCommon.MTPDrafterContainer(context: drafter)
+        }
         // ModelScope path
         if defaultHub != "huggingface" && !modelId.hasPrefix("hf:") {
             let msDownloader = ModelScopeDownloader(token: modelScopeToken)

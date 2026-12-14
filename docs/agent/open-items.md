@@ -1128,9 +1128,17 @@ it waits honestly; every behavior change named here rides an existing flag or re
   (Engine/, Upstream Pin-1). Measured at `4ab2679`, re-read 11-26 at the pin `bf5a5d438`: `qwen3_8*` is
   registered (`LLMModelFactory.swift:73-75`), so Qwen3.8-27B loads today with its companion drafter
   `mlx-community/Qwen3.8-27B-MTP-4bit` (`MTPDrafterModelFactory.swift:41`). The only gap is weights never
-  fetched on this host (owner action); 3.6-35B-A3B already serves with a native MTP head (its config
-  `mtp_num_hidden_layers: 1`; `Qwen35TextMTPRegistration.swift:26` keyed on `qwen3_5_moe`; registered at
-  `EnginePool.swift:460`). **Flash-Next cannot load**: the checkpoint advertises outer `model_type:
+  fetched on this host (owner action); 3.6-35B-A3B **declares an MTP head but does not serve one** — its
+  config carries `mtp_num_hidden_layers: 1` and `Qwen35TextMTPRegistration` covers `qwen3_5_moe`, yet the
+  MTP weights are not in the main checkpoint (zero drafter-shape tensors; they ship in the companion
+  `mlx-community/Qwen3.6-35B-A3B-MTP-4bit`, `model_type: qwen3_5_mtp`), and the pin's
+  `Qwen35MTPDraftModel.validateCompatibility` accepts only `Qwen35Model`/`Qwen35TextModel` targets —
+  measured 12-15: the companion loads from disk (via the ready-dir rung in `loadMTPDrafter`) but
+  generation throws `requires a Qwen3.5 text target; received Qwen35MoE` → wire 500. The named next rung,
+  not built: the vision-language factory with `Qwen35VLMNextNDraftModel` (its `as? Qwen35` guard passes —
+  `Qwen35MoE : Qwen35`); factory selection is an unwired engine decision, and a global `draftModelId`
+  override was reverted before landing after a measured cross-family contamination (a gemma default-model
+  warm start loaded the Qwen companion as its drafter). **Flash-Next cannot load**: the checkpoint advertises outer `model_type:
   qwen4_exp` (live-fetched via hf-mirror — `Qwen4ExpForConditionalGeneration`, `indexer_budget`,
   `ple_layer_ids`) and `qwen4` appears nowhere in the pin tree (re-measured 11-26 at `bf5a5d438`:
   case-insensitive `qwen4` is 0 hits across the whole checkout); the failure is honest by name

@@ -211,4 +211,72 @@ struct MTPAdmissionGateTests {
         #expect(sel.admit == false, "pre-3.5 generation is not in the self-spec family")
         #expect(sel.drafterModelId == nil)
     }
+
+}
+
+/// The drafter load ladder in `MLXModelLoader.loadMTPDrafter`: ready weights on
+/// disk are the first rung, exactly as the main load's. A hub-only ladder sent
+/// a ready companion to the configured hub's API and 404'd it on a
+/// modelscope-default host — the weights were on disk the whole time.
+@Suite("MTP drafter load ladder (loadMTPDrafter)")
+struct MTPDrafterLoadLadderTests {
+
+    /// Repo-root walk, the `DisconnectCancellationTests` shape: a scan that cannot
+    /// find its files reports itself instead of passing vacuously.
+    private static func repoRoot() throws -> URL {
+        var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        for _ in 0 ..< 6 {
+            if FileManager.default.fileExists(
+                atPath: dir.appendingPathComponent("Sources/ocoreai").path)
+            {
+                return dir
+            }
+            let parent = dir.deletingLastPathComponent()
+            if parent.path == dir.path { break }
+            dir = parent
+        }
+        throw MissingRepoFile(path: "Sources/ocoreai under \(dir.path)")
+    }
+
+    struct MissingRepoFile: Error {
+        let path: String
+        var description: String { "no repo file at \(path) (walked up from #filePath)" }
+    }
+
+    private static func loadMTPDrafterBody() throws -> String {
+        let url = try repoRoot().appendingPathComponent("Sources/ocoreai/Engine/MLXBridge.swift")
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw MissingRepoFile(path: "Sources/ocoreai/Engine/MLXBridge.swift")
+        }
+        let text = try String(contentsOf: url, encoding: .utf8)
+        guard let start = text.range(of: "func loadMTPDrafter(modelId:") else {
+            throw MissingRepoFile(path: "func loadMTPDrafter in MLXBridge.swift")
+        }
+        let rest = text[start.upperBound...]
+        let end = rest.range(of: "// MARK: - Teardown")?.lowerBound ?? rest.endIndex
+        return String(rest[..<end])
+    }
+
+    @Test("the ready-weights rung precedes both hub branches and loads from the directory")
+    func readyRungPrecedesHubBranches() throws {
+        let body = try Self.loadMTPDrafterBody()
+        guard let readyAt = body.range(of: "Self.readyWeightsDir(for: modelId)"),
+            let loadAt = body.range(of: "from: readyDir, using: NoOpTokenizerLoader()"),
+            let hubAt = body.range(of: #"defaultHub != "huggingface""#)
+        else {
+            #expect(
+                false,
+                "the loadMTPDrafter body lost a rung — ready-dir check, directory load, or the hub branch"
+            )
+            return
+        }
+        #expect(
+            readyAt.lowerBound < loadAt.lowerBound,
+            "the ready check must guard its own directory load"
+        )
+        #expect(
+            loadAt.lowerBound < hubAt.lowerBound,
+            "the ready rung must precede the hub ladder: a ready id served by a hub branch goes to the network (the convicted 404)"
+        )
+    }
 }

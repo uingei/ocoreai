@@ -1410,30 +1410,34 @@ actor EnginePool {
                     }
                 }
             }
-            // Traditional mode: lazy-load draft model
-            if let draft = self.draftModelHandle {
-                model.setDraftModel(draft)
-            } else if self.draftModelHandle == nil,
-                let draftId = config.specDecoding.draftModelId
-            {
-                // Lazy-load draft model once
-                // Draft models default to HF, no source param needed
-                let draftURL = URL(fileURLWithPath: draftId)
-                do {
-                    let draftHandle = try await mlxModelLoader.load(
-                        modelURL: draftURL,
-                        modelId: draftId,
+            // Traditional mode: lazy-load draft model. Gated on mode — 'mtp' mode
+            // runs the family-selected drafter above, and draftModelId names a
+            // traditional draft LM only.
+            if config.specDecoding.mode != "mtp" {
+                if let draft = self.draftModelHandle {
+                    model.setDraftModel(draft)
+                } else if self.draftModelHandle == nil,
+                    let draftId = config.specDecoding.draftModelId
+                {
+                    // Lazy-load draft model once
+                    // Draft models default to HF, no source param needed
+                    let draftURL = URL(fileURLWithPath: draftId)
+                    do {
+                        let draftHandle = try await mlxModelLoader.load(
+                            modelURL: draftURL,
+                            modelId: draftId,
+                        )
+                        self.draftModelHandle = draftHandle
+                        model.setDraftModel(draftHandle)
+                        logger.info("Speculative decoding draft model loaded: \(draftId)")
+                    } catch {
+                        logger.warning("Speculative decoding draft model load failed: \(error)")
+                    }
+                } else {
+                    logger.warning(
+                        "Speculative decoding enabled but no draft model — falling back to standard generation"
                     )
-                    self.draftModelHandle = draftHandle
-                    model.setDraftModel(draftHandle)
-                    logger.info("Speculative decoding draft model loaded: \(draftId)")
-                } catch {
-                    logger.warning("Speculative decoding draft model load failed: \(error)")
                 }
-            } else {
-                logger.warning(
-                    "Speculative decoding enabled but no draft model — falling back to standard generation"
-                )
             }
         }
         return model
@@ -1917,8 +1921,9 @@ internal func pureDefaultModelId(defaults: [String: ModelSamplingConfig]) -> Str
 ///
 /// - Returns `(admit: false, drafterModelId: nil)` for families with no known compatible
 ///   drafter (unknown → skip, to prevent token-table mismatch).
-/// - Qwen3.5/3.6/3.8 self-spec: the `mtp.*` weights live in the main model's own checkpoint
-///   and all three carry `model_type: "qwen3_5"` (e.g. Qwen3.8-27B's config.json), so
+/// - Qwen3.5/3.6/3.8 self-spec: when the checkpoint ships the MTP module itself, the
+///   `mtp.*` weights live in the main model's checkpoint and all three carry
+///   `model_type: "qwen3_5"` (e.g. Qwen3.8-27B's config.json), so
 ///   `drafterModelId == modelId` (no separate assistant repo; one drafter serves all three).
 /// - Gemma-4: a distinct assistant checkpoint selected by size marker (12B/31B/26B-default),
 ///   per upstream mlx-swift-lm#415 (78eaa5b).
