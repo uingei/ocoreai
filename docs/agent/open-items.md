@@ -168,7 +168,7 @@ it waits honestly; every behavior change named here rides an existing flag or re
   caveat red-sampled this round). Picker rung: `modelIdStrings` →
   `chatSelectableIds` keeps artifacts off the chat picker (the Models page reads
   `localModels` and keeps the full inventory); the picker's default selection is
-  its first row, so the unfiltered list could pre-select an artifact. Turn rung:
+  its first row, so the unfiltered list could select an artifact by default. Turn rung:
   `refuseTurnIfModelIsEmbedder` runs BEFORE the download gate at all four turn
   boundaries — the backstop for the routes the picker does not cover (the
   default-model fallback, a rerun, a stale selection), and the honest face for a

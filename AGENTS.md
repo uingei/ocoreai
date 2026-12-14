@@ -14,9 +14,13 @@
   unnecessary, or harmful.
 - Write prose for its actual reader. An inline comment says the *why* the code cannot, usually in
   ≤3 lines, without an incident narrative (that belongs in the commit message); a `///` contract or
-  reference may explain invariants, wire/algorithm shape, and thread duties. Investigation evidence
-  belongs in CHANGELOG/open-items rather than a source-file header. Keep a `measured <date>` anchor
-  only while it still points to evidence that can be re-checked.
+  reference may explain invariants, wire/algorithm shape, and thread duties. The temperament
+  standard is `coreai-models` (`docs/agent/references-conformance-matrix.md` § 18): comments state
+  present-tense rules; dated evidence and incident narrative live in git, the archive, and the
+  commit that made the claim — a comment that needs a date to be believed is a claim about history,
+  and history has its own files. Investigation evidence belongs in CHANGELOG/open-items rather than
+  a source-file header; a `measured <date>` anchor survives in those files only while it points to
+  evidence that can be re-checked.
 
 ## Identity
 - An agent made for open models, natively local on Apple silicon: it sees, hears, speaks and codes,

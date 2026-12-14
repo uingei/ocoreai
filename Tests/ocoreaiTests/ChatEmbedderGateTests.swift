@@ -6,7 +6,7 @@
 /// picker lists every on-disk artifact — `discoverReady` admits any directory with
 /// safetensors — and the GUI chat path had zero `generationRefusal` references while all
 /// four wire faces refuse an embedding model at chat time. An embedder selected in the GUI
-/// (or pre-selected: the picker's default is its first row, and an embedder id sorts ahead
+/// (or selected without being chosen: the picker's default is its first row, and an embedder id sorts ahead
 /// of the chat checkpoints) reached the non-generating container the 10-06 live observation
 /// hung on: 90 s no-return behind a chat spinner.
 ///

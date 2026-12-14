@@ -621,7 +621,7 @@ final class ModelManager {
 
     /// The chat picker's own list: what a turn may be handed. Artifacts stay off it — the
     /// picker's default selection is its first row, and an embedder id sorts ahead of the
-    /// chat checkpoints, so an unfiltered list can pre-select a model that can never chat.
+    /// chat checkpoints, so the first row of an unfiltered list can be a model that can never chat.
     /// Pure and `nonisolated` for the same reason as ``isLocallyReady(_:localModels:)``.
     nonisolated static func chatSelectableIds(_ models: [ModelID]) -> [String] {
         models.filter { !isEmbedderModel($0.id) }.map { $0.id }

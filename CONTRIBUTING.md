@@ -56,6 +56,12 @@ A change earns its place only if it can answer all three, in that order:
 Answer in sentences and point at the receipt: an entry that outgrows the change it records is the
 diary doing feature work, and prose written to be quoted grows a new falsehood with every fact move.
 
+The entry shape follows the `coreai-models` prose temperament (read at `505a54a`; adjudicated in
+`docs/agent/references-conformance-matrix.md` § 18): a standalone heading line carrying the whole
+conclusion — `scripts/release-notes.sh` renders headings, so they are machine-read — plus compact
+labeled lines for the three questions, receipts by pointer. Dated evidence and incident narrative
+live in the commit and the archive, not in the sentence that states the rule.
+
 If question 3 has no answer, the change is a *claim*. Write it down as an open item
 with the instrument that would settle it, and leave the behaviour alone. This repo has
 repeatedly paid for improvements that were only ever asserted (see CHANGELOG's
