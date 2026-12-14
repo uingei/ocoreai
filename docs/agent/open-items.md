@@ -469,6 +469,24 @@ it waits honestly; every behavior change named here rides an existing flag or re
   answer, and it does not remove the fabrication when the answer grammar wins — it only stops the model being
   blind to the contract. If this open item ever gets its consumer, this is a cheaper first rung than the
   per-iteration grammar surgery.
+  **12-14 comparator hand-read at HEAD — the parity premise is verified, not cited.** Both comparators
+  root names were hand-read at their trees' current HEAD (sglang `802d54ca3c`, vllm `bded28aa06`),
+  replacing the old `serving_chat.py:1130` cite (the line moved; the mechanism is confirmed). General
+  case (`response_format` + `tools[]`, `tool_choice` auto/none): both let the response grammar win and
+  block the tool call, exactly as this tree does. sglang: `_tool_call_parsing_active` returns False
+  whenever `_response_parser_json_response_format` is set (`serving_chat.py:1382`), and that flag is
+  `json_answer and grammar_start != GRAMMAR_AT_ANSWER` (`:2028`), the general case landing
+  `GRAMMAR_FROM_START` (`:1999`) — the JSON grammar frames the turn, no tool call is parsed. vllm:
+  `adjust_request` overrides the grammar with a tool schema only when `tool_choice` is required/named
+  (`abstract_tool_parser.py:147-160`); under auto + `response_format`, `get_json_schema_from_tools`
+  returns None and the caller's schema is the grammar. The one call-admitting shape in either tree —
+  sglang's `GRAMMAR_AT_ANSWER`, whose JSON-answer grammar "admits native calls instead of the answer"
+  (`response_template.py:192-195`, built at `serving_chat.py:2010-2026`) — is gated on
+  `reasoning_gated`: a `response_template` checkpoint with think-end tokens plus `require_reasoning`.
+  It is not the general case, and the board's three structured tasks carry no reasoning template. So
+  the per-iteration fix would still DIVERGE from both field leaders for the request shape that fails
+  here; the ruling stands on hand-read ground, and sglang's answer-frame is the field's reference
+  shape for the day a consumer needs a grounded structured answer.
 - **A stall stops MTP hard, the std lane only by consent** (Tools/, Engine/). The ladder and
   `LoopStallTerminationTests` landed; upstream `mlx-swift-lm`'s `restart:` loop (ChatSession.swift:1164) still has no
   cap, and a std-lane hard stop throws out of `toolDispatch` (:1632) reaching the wire as an error, not a
