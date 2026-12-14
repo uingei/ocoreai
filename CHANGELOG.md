@@ -15,7 +15,7 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 **12-14 docs(changelog):日记回到参考树气质——窗口收敛到最近三天,条目变「标题行+三行标签+指针」,182 轮原文归档**
 - 改进了:CHANGELOG 的 prose 气质对齐 coreai-models(owner 指令 12-14,四维裁决在 `references-conformance-matrix.md` § 18):标题行独立成行、携带完整结论(`scripts/release-notes.sh` 机器读它——重排前它把整条墙连 mid-line `**` 一起渲进 release notes,重排后渲干净一行);body 变三行标签(改进了/证明/红门)+指针,收据不再 inline 叙事;live 窗口 = 最近三个日历日,12-11 及以前的 182 轮逐字进 `CHANGELOG-archive.md` 新 period `## 2026-11-12 → 2026-12-11`,一字未删。root § How we work 与 `CONTRIBUTING.md` 同步写下规则:living prose 陈述今天的真相,日期证据与事故叙事归 git、archive 与做出声称的那个 commit。
-- 证明:182 轮归档数 = 移动前后 `grep -c` 差值可复算;`make spell` 绿;`bash scripts/release-notes.sh` 重排前输出整条墙 + `集**。改了什么:` 泄漏(旧形证据,本轮已录),重排后输出干净标题行;CHANGELOG.md 745 行 → 116 行,archive 10 546 → 11 231 行。
+- 证明:182 轮归档数 = 移动前后 `grep -c` 差值可复算;`make spell` 绿;`bash scripts/release-notes.sh` 重排前输出整条墙 + `集**。改了什么:` 泄漏(旧形证据,本轮已录),重排后输出干净标题行;CHANGELOG.md 745 行 → 115 行,archive 10 546 → 11 231 行。
 - 红门:标题行形状(独立行、`**MM-DD ` 起、`**` 止)——release-notes.sh 渲染即坏;spell 门守新 prose。
 - 账:本条自身是新格式样本;被重排的 17 轮原文在 git 历史逐字可回读,归档的 182 轮在 archive 逐字可回读。另:本轮修掉 59bd04d8 落在 main 的 spell 红(`pre-select` 三处改写——open-items、ModelManager 注释、测试头;那一轮的门集没跑 spell,CI governance 腿自彼即红,本 commit 复绿)。
 
