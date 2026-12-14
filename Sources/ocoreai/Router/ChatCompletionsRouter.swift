@@ -80,13 +80,22 @@ extension Response {
 /// `remoteAddress` is the connection's own peer address, read once per request off the
 /// channel the server accepted on; the capture face's loopback discrimination (ruled
 /// 12-03) reads it here, so a refusal never depends on a header a caller can forge.
+///
+/// `cancellation` is born here too — `init` is the one seam that sees the channel — and
+/// ``DisconnectCancellation`` watches it: the peer's close cancels the token, and the
+/// engine's per-iteration checks stop the turn (probe 31's legs are its live gate; the
+/// non-stream half was convicted 12-13 when an abandoned POST held its pool slot). The
+/// generation routes hand it to their handlers; a caller that never disconnects never
+/// cancels it.
 struct OCoreAIContext: RequestContext, RemoteAddressRequestContext {
     var coreContext: CoreRequestContextStorage
     var remoteAddress: SocketAddress?
+    let cancellation: InferenceCancellation
 
     init(source: ApplicationRequestContextSource) {
         coreContext = .init(source: source)
         remoteAddress = source.channel.remoteAddress
+        cancellation = DisconnectCancellation.cancellable(on: source.channel)
     }
 }
 
@@ -556,6 +565,7 @@ func buildRouter(
             toolsSurfaceEnforced: SettingsStore.shared.toolsSurfaceEnforce,
             memoryRecallEnabled: SettingsStore.shared.memoryRecallEnabled,
             workspaceContextEnabled: WorkspaceContext.wireInstructionsEnabled(),
+            cancellation: context.cancellation,
         )
     }
 
@@ -580,6 +590,7 @@ func buildRouter(
             toolsSurfaceEnforced: SettingsStore.shared.toolsSurfaceEnforce,
             memoryRecallEnabled: SettingsStore.shared.memoryRecallEnabled,
             workspaceContextEnabled: WorkspaceContext.wireInstructionsEnabled(),
+            cancellation: context.cancellation,
         )
     }
 
@@ -729,6 +740,7 @@ func buildRouter(
             toolsSurfaceEnforced: SettingsStore.shared.toolsSurfaceEnforce,
             memoryRecallEnabled: SettingsStore.shared.memoryRecallEnabled,
             workspaceContextEnabled: WorkspaceContext.wireInstructionsEnabled(),
+            cancellation: context.cancellation,
         )
     }
 
@@ -744,6 +756,7 @@ func buildRouter(
             scheduler: scheduler,
             metrics: metrics,
             logger: logger,
+            cancellation: context.cancellation,
         )
     }
 
@@ -755,7 +768,7 @@ func buildRouter(
     /// otherwise to ``POST /v1/chat/completions``. Then reuses the exact same
     /// handler dispatch, so auth, guard, and wire behavior are identical to
     /// the explicit endpoints.
-    routes.post("/v1") { request, _ in
+    routes.post("/v1") { request, context in
         let bodyBuffer = try await request.body.collect(upTo: 10 * 1024 * 1024)
         let data = Data(bodyBuffer.readableBytesView)
         // Sniff the dispatch key (a lightweight key-existence check, not a full
@@ -780,6 +793,7 @@ func buildRouter(
                 scheduler: scheduler,
                 metrics: metrics,
                 logger: logger,
+                cancellation: context.cancellation,
             )
         }
         guard let chatRequest = try? JSONDecoder().decode(ChatCompletionRequest.self, from: data)
@@ -801,6 +815,7 @@ func buildRouter(
             toolsSurfaceEnforced: SettingsStore.shared.toolsSurfaceEnforce,
             memoryRecallEnabled: SettingsStore.shared.memoryRecallEnabled,
             workspaceContextEnabled: WorkspaceContext.wireInstructionsEnabled(),
+            cancellation: context.cancellation,
         )
     }
 

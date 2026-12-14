@@ -62,6 +62,8 @@ func completionsHandler(
     scheduler: SchedulerActor,
     metrics: MetricsRegistry,
     logger: Logger,
+    /// The request's disconnect-bound cancellation token (see ``chatCompletionsHandler``).
+    cancellation: InferenceCancellation = .none,
 ) async throws -> Response {
     /// Numeric domain gate, first line. The completions sibling of the ones in
     /// ``chatCompletionsHandler`` and ``anthropicMessagesHandler``. `max_tokens` becomes
@@ -278,6 +280,7 @@ func completionsHandler(
                 modelId: modelId,
                 logger: logger,
                 metrics: metrics,
+                cancellation: cancellation,
             )
         } else {
             result = try await completionsNonStream(
@@ -291,6 +294,7 @@ func completionsHandler(
                 modelId: modelId,
                 logger: logger,
                 metrics: metrics,
+                cancellation: cancellation,
             )
         }
     } catch {
@@ -373,6 +377,8 @@ private func completionsNonStream(
     modelId: String,
     logger: Logger,
     metrics: MetricsRegistry,
+    /// The request's disconnect-bound cancellation token (see ``chatCompletionsHandler``).
+    cancellation: InferenceCancellation = .none,
 ) async throws -> Response {
     let created = Int64(Date().timeIntervalSince1970)
     let requestId = "cmpl-\(UUID().uuidString.prefix(24))"
@@ -393,6 +399,7 @@ private func completionsNonStream(
                 sampling: sampling,
                 options: options,
                 logger: logger,
+                cancellation: cancellation,
             )
             totalOutputTokens += outTok
             // Single wire exit: identical hygiene to /v1/chat/completions
@@ -444,25 +451,20 @@ private func completionsStream(
     modelId: String,
     logger: Logger,
     metrics: MetricsRegistry,
+    /// The request's disconnect-bound cancellation token (see ``chatCompletionsHandler``).
+    cancellation: InferenceCancellation = .none,
 ) async throws -> Response {
     let created = Int64(Date().timeIntervalSince1970)
     let requestId = "cmpl-\(UUID().uuidString.prefix(24))"
     let includeUsage = request.streamOptions?.includeUsage ?? false
 
-    /// NOT a client-disconnect detector, despite appearances (measured 10-22, probe 31):
-    /// this termination handler does not fire when a client walks away mid-turn, because
-    /// Hummingbird keeps owning the stream until the response completes. The abandoned turn
-    /// ran all 200 tokens and the next caller queued +4158ms behind it. `onTermination`
-    /// fires on our own `finish()` and on consumer-task cancellation, and Hummingbird
-    /// (pinned 55bc9025) cancels neither for a socket whose kernel buffer still accepts
-    /// the frames. Its public RequestContext exposes no channel/liveness handle
-    /// (CoreRequestContextStorage holds only logger, endpointPath, parameters). So this
-    /// bridge covers explicit cancellation, not disconnect. Fix options and the measured
-    /// numbers: CHANGELOG 10-22(9); probe 31 keeps the legs xfail-open until they close.
     let (stream, continuation) = AsyncStream<ByteBuffer>.makeStream()
-    let canceller = InferenceCancellation.cancellable()
+    // The consumer-task half of cancellation. The DISCONNECT half is not this bridge —
+    // Hummingbird cancels neither for a departed socket (measured 10-22, probe 31) — it
+    // is the channel-close watch ``DisconnectCancellation`` bound to this same token at
+    // the request boundary (``OCoreAIContext``'s init).
     continuation.onTermination = { @Sendable _ in
-        canceller.cancel()
+        cancellation.cancel()
     }
 
     _ = Task {
@@ -486,7 +488,7 @@ private func completionsStream(
                         sampling: sampling,
                         options: options,
                         logger: logger,
-                        cancellation: canceller,
+                        cancellation: cancellation,
                         onText: { chunk in
                             /// Output safety check per chunk. Block → notify + stop GPU work.
                             if let guardRef = streamGuard {
@@ -499,7 +501,7 @@ private func completionsStream(
                                         "[SSEError: Output blocked by content guard: \(checkResult.rejectionReason ?? "Safety violation")]",
                                         to: continuation,
                                     )
-                                    canceller.cancel()
+                                    cancellation.cancel()
                                     return
                                 }
                             }

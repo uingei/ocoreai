@@ -168,6 +168,11 @@ func chatCompletionsHandler(
     /// server's `AGENTS.md` chain). Default false = the caller gets the engine, not our context.
     /// The Router passes ``WorkspaceContext/wireInstructionsEnabled(environment:)``.
     workspaceContextEnabled: Bool = false,
+    /// The request's disconnect-bound cancellation token. The Router passes
+    /// ``OCoreAIContext/cancellation``: the token dies with the connection, so an abandoned
+    /// turn stops instead of burning the GPU and holding its pool slot (probe 31; the
+    /// non-stream half convicted 12-13). `.none` = a caller with no socket to watch.
+    cancellation: InferenceCancellation = .none,
 ) async throws -> Response {
     /// Numeric domain gate. First line, before model resolution, before the safety guards,
     /// before the scheduler reserves anything.
@@ -887,6 +892,7 @@ func chatCompletionsHandler(
                 semanticSearch: semanticSearch,
                 logger: logger,
                 metrics: metrics,
+                cancellation: cancellation,
             )
         } else {
             result = try await nonStreamWithToolCalling(
@@ -904,6 +910,7 @@ func chatCompletionsHandler(
                 metrics: metrics,
                 audioInput: audioInput,
                 memoryRecallEnabled: memoryRecallEnabled,
+                cancellation: cancellation,
             )
         }
     } catch {
@@ -971,6 +978,10 @@ private func nonStreamWithToolCalling(
     /// Read-side consent for the recalled-memory system message below (P1-5). Default false:
     /// the writes into `memory_events` were consented per request, this read never was.
     memoryRecallEnabled: Bool = false,
+    /// The request's disconnect-bound cancellation token (see ``chatCompletionsHandler``).
+    /// This face ran with `.none` until 12-14: an abandoned POST kept generating and held
+    /// its pool slot (probe 31's non-stream leg, convicted on the 12-13 board).
+    cancellation: InferenceCancellation = .none,
 ) async throws -> Response {
     /// Resolve conversation ID for session pooling / KV cache reuse.
     let conversationId: String? = request.sessionID
@@ -1056,6 +1067,7 @@ private func nonStreamWithToolCalling(
         sampling: sampling,
         options: options,
         conversationId: conversationId,
+        cancellation: cancellation,
         turnToken: turnKey,
     )
 
@@ -1111,6 +1123,7 @@ private func nonStreamWithToolCalling(
                         sampling: correctedSampling,
                         options: correctedOpts,
                         conversationId: conversationId,
+                        cancellation: cancellation,
                         turnToken: turnKey,
                     )
                     var corrected = TurnAccumulator()
@@ -1347,6 +1360,8 @@ private func streamWithToolCalling(
     semanticSearch: SemanticSearch?,
     logger: Logger,
     metrics: MetricsRegistry,
+    /// The request's disconnect-bound cancellation token (see ``chatCompletionsHandler``).
+    cancellation: InferenceCancellation = .none,
 ) async throws -> Response {
     /// Resolve conversation ID for session pooling / KV cache reuse.
     let conversationId: String? = request.sessionID
@@ -1373,21 +1388,14 @@ private func streamWithToolCalling(
     /// Stream NDJSON content via AsyncStream.
     let (stream, continuation) = AsyncStream<ByteBuffer>.makeStream()
 
-    // Cancellation token: bridges client disconnect → inference loop
-    let canceller = InferenceCancellation.cancellable()
-
-    // NOT a client-disconnect detector, despite appearances (measured 10-22, probe 31):
-    // this termination handler does not fire when a client walks away mid-turn, because
-    // Hummingbird keeps owning the stream until the response completes. The abandoned turn
-    // ran all 200 tokens and the next caller queued +4158ms behind it. `onTermination`
-    // fires on our own `finish()` and on consumer-task cancellation, and Hummingbird
-    // (pinned 55bc9025) cancels neither for a socket whose kernel buffer still accepts
-    // the frames. Its public RequestContext exposes no channel/liveness handle
-    // (CoreRequestContextStorage holds only logger, endpointPath, parameters). So this
-    // bridge covers explicit cancellation, not disconnect. Fix options and the measured
-    // numbers: CHANGELOG 10-22(9); probe 31 keeps the legs xfail-open until they close.
+    // The consumer-task half of cancellation: `onTermination` fires when this stream's
+    // consumer dies (the handler Task below, or our own `finish()`). The DISCONNECT half
+    // is not this bridge — Hummingbird cancels neither for a departed socket (measured
+    // 10-22, probe 31: the abandoned turn ran all 200 tokens) — it is the channel-close
+    // watch ``DisconnectCancellation`` bound to this same token at the request boundary,
+    // where the channel is visible (``OCoreAIContext``'s init).
     continuation.onTermination = { @Sendable _ in
-        canceller.cancel()
+        cancellation.cancel()
     }
 
     _ = Task {
@@ -1460,7 +1468,7 @@ private func streamWithToolCalling(
             sampling: sampling,
             options: options,
             conversationId: conversationId,
-            cancellation: canceller,
+            cancellation: cancellation,
             turnToken: turnKey,
         )
 

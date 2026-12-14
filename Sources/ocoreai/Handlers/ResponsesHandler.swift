@@ -51,6 +51,8 @@ func responsesHandler(
     /// Same workspace-instruction consent as the other two faces
     /// (`OCOREAI_WIRE_WORKSPACE_INSTRUCTIONS`); see ``MessageBuilderContext/workspaceContextEnabled``.
     workspaceContextEnabled: Bool = false,
+    /// The request's disconnect-bound cancellation token (see ``chatCompletionsHandler``).
+    cancellation: InferenceCancellation = .none,
 ) async throws -> Response {
     // ═══════════════════════════════════════════════════════
     // Phase 0: This face's own boundary. Cheapest checks in the request, on the DTO alone.
@@ -335,6 +337,7 @@ func responsesHandler(
             compressor: sessionCompressor,
             semanticSearch: semanticSearch,
             turnId: turnId,
+            cancellation: cancellation,
         )
     }
     return try await nonStreamResponsesTurn(
@@ -353,6 +356,7 @@ func responsesHandler(
         compressor: sessionCompressor,
         semanticSearch: semanticSearch,
         turnId: turnId,
+        cancellation: cancellation,
     )
 }
 
@@ -375,6 +379,8 @@ private func nonStreamResponsesTurn(
     compressor: SessionCompressor,
     semanticSearch: SemanticSearch?,
     turnId: String,
+    /// The request's disconnect-bound cancellation token (see ``chatCompletionsHandler``).
+    cancellation: InferenceCancellation = .none,
 ) async throws -> Response {
     let startTime = ContinuousClock.now
     await handle.markActive()
@@ -383,6 +389,7 @@ private func nonStreamResponsesTurn(
         messages: messages,
         sampling: sampling,
         options: options,
+        cancellation: cancellation,
         turnToken: turnId,
     )
 
@@ -568,6 +575,8 @@ private func streamResponsesTurn(
     compressor: SessionCompressor,
     semanticSearch: SemanticSearch?,
     turnId: String,
+    /// The request's disconnect-bound cancellation token (see ``chatCompletionsHandler``).
+    cancellation: InferenceCancellation = .none,
 ) async throws -> Response {
     let responseId = "resp_\(turnId.dropFirst(5))"
     let createdAt = Int(Date().timeIntervalSince1970)
@@ -581,11 +590,12 @@ private func streamResponsesTurn(
     ).echoing(request)
 
     let (stream, continuation) = AsyncStream<ByteBuffer>.makeStream()
-    let canceller = InferenceCancellation.cancellable()
-    // Same measured reality as the Anthropic stream (probe 31): this bridge covers explicit
-    // cancellation, not socket disconnect — Hummingbird keeps owning the body until it ends.
+    // The consumer-task half of cancellation. The DISCONNECT half is not this bridge —
+    // Hummingbird cancels neither for a departed socket (measured 10-22, probe 31) — it
+    // is the channel-close watch ``DisconnectCancellation`` bound to this same token at
+    // the request boundary (``OCoreAIContext``'s init).
     continuation.onTermination = { @Sendable _ in
-        canceller.cancel()
+        cancellation.cancel()
     }
     let streamGuard = contentGuard
 
@@ -699,7 +709,7 @@ private func streamResponsesTurn(
                 messages: messages,
                 sampling: sampling,
                 options: options,
-                cancellation: canceller,
+                cancellation: cancellation,
                 turnToken: turnId,
             )
 

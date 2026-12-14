@@ -46,7 +46,14 @@ it waits honestly; every behavior change named here rides an existing flag or re
   generation passes until `finish=length`.
 - mlx-swift-lm bump: stays a hand on the owner's push window, unchanged.
 - Local `make test-ci` xctest SIGSEGV (this host only): bundle dies loading `EngineImpl`/`CoreAIPipelinedEngine` metadata (nil completion); old-pin control crashes identically → not a tree regression. Instrument: `make test-ci`; authority: CI legs green at 042ac348, bump re-verifies there post-push. Whose call: environment repair (owner's machine), no code fix owed yet.
-- **Client-abandon does not cancel the turn (Engine/, Handlers/)** — measured 12-13 night, two board runs: the eval client died at `curl (28) 180005 ms, 0 bytes` on `copy-with-suffix`, and the engine's orphan passes kept the slot (next two tasks refused `Engine busy after 20s queued`, the turn's own StdTurn logged ~40s AFTER the client gave up). Probe 31 certifies cancellation on the face it drives; the non-stream POST-after-180s-abandon path proves it does not cover disconnect-detected cancel end to end. Instrument for the fix round: a probe-31-shaped arm that abandons a >180s non-stream POST and asserts the StdTurn stop reason is `cancelled`, not a post-abandon eos line. Board consequence meanwhile: the skip at 180s is a harness-timeout artifact on borderline reasoning-heavy turns (isolated k=2 replays of the same task pass at 23–31s), not measured task failure — the row that refuses to run says so honestly.
+- **Client-abandon does not cancel the turn (Engine/, Handlers/)** — closed 12-14; full record in
+  `docs/agent/closed-items-log.md`. The fix is `DisconnectCancellation` (the token is born at
+  `OCoreAIContext.init`, the one seam that sees the channel; `ChannelEvent.inputClosed` is the
+  timely signal on Hummingbird's half-closure channels, `closeFuture` covers full closes), and
+  probe 31 is its live gate — first fully green run in history (both faces stop ~1.6 s after the
+  abandonment; the red sample convicted the closeFuture-only first cut on the non-stream face).
+  The 12-13 board skip (`copy-with-suffix` at 180 s) was a harness-timeout artifact riding this
+  defect; a board re-run is the wedge's to schedule, not owed here.
 - Mid-turn steer default flip: rides the first paired board verdict on the current baseline; bypass lanes keep rollback.
 - Thinking uncounted on the tools lane: accept the disclosure; no local count-only processor (fork cost, no consumer).
 - Rewind reserve: keep the default (measured flat); re-open only with a memory-pressure consumer.

@@ -60,6 +60,8 @@ func anthropicMessagesHandler(
     /// Consent for the workspace instruction section, same flag and same default as the OpenAI
     /// face; see ``MessageBuilderContext/workspaceContextEnabled``.
     workspaceContextEnabled: Bool = false,
+    /// The request's disconnect-bound cancellation token (see ``chatCompletionsHandler``).
+    cancellation: InferenceCancellation = .none,
 ) async throws -> Response {
     /// Required-field gate, before the numeric gate: `max_tokens` is required on this wire, so
     /// its absence is refused by name before any engine work, never defaulted to a 200 the real
@@ -416,6 +418,7 @@ func anthropicMessagesHandler(
                 contentGuard: streamGuard,
                 compressor: sessionCompressor,
                 semanticSearch: semanticSearch,
+                cancellation: cancellation,
             )
         } else {
             return try await nonStreamAnthropicResponse(
@@ -432,6 +435,7 @@ func anthropicMessagesHandler(
                 contentGuard: streamGuard,
                 compressor: sessionCompressor,
                 semanticSearch: semanticSearch,
+                cancellation: cancellation,
             )
         }
     } catch {
@@ -533,6 +537,8 @@ private func nonStreamAnthropicResponse(
     contentGuard: ContentGuard? = nil,
     compressor: SessionCompressor,
     semanticSearch: SemanticSearch?,
+    /// The request's disconnect-bound cancellation token (see ``chatCompletionsHandler``).
+    cancellation: InferenceCancellation = .none,
 ) async throws -> Response {
     let requestId = "msg-\(UUID().uuidString.prefix(8))"
     let startTime = ContinuousClock.now
@@ -553,6 +559,7 @@ private func nonStreamAnthropicResponse(
         messages: messages,
         sampling: sampling,
         options: options,
+        cancellation: cancellation,
         turnToken: turnKey,
     )
 
@@ -811,6 +818,8 @@ private func streamAnthropicResponse(
     contentGuard: ContentGuard? = nil,
     compressor: SessionCompressor,
     semanticSearch: SemanticSearch?,
+    /// The request's disconnect-bound cancellation token (see ``chatCompletionsHandler``).
+    cancellation: InferenceCancellation = .none,
 ) async throws -> Response {
     let responseHeaders = SSEHeaders
 
@@ -824,21 +833,12 @@ private func streamAnthropicResponse(
 
     let (stream, continuation) = AsyncStream<ByteBuffer>.makeStream()
 
-    // Cancellation token: bridges client disconnect → inference loop
-    let canceller = InferenceCancellation.cancellable()
-
-    // NOT a client-disconnect detector, despite appearances (measured 10-22, probe 31):
-    // this termination handler does not fire when a client walks away mid-turn, because
-    // Hummingbird keeps owning the stream until the response completes. The abandoned turn
-    // ran all 200 tokens and the next caller queued +4158ms behind it. `onTermination`
-    // fires on our own `finish()` and on consumer-task cancellation, and Hummingbird
-    // (pinned 55bc9025) cancels neither for a socket whose kernel buffer still accepts
-    // the frames. Its public RequestContext exposes no channel/liveness handle
-    // (CoreRequestContextStorage holds only logger, endpointPath, parameters). So this
-    // bridge covers explicit cancellation, not disconnect. Fix options and the measured
-    // numbers: CHANGELOG 10-22(9); probe 31 keeps the legs xfail-open until they close.
+    // The consumer-task half of cancellation. The DISCONNECT half is not this bridge —
+    // Hummingbird cancels neither for a departed socket (measured 10-22, probe 31) — it
+    // is the channel-close watch ``DisconnectCancellation`` bound to this same token at
+    // the request boundary (``OCoreAIContext``'s init).
     continuation.onTermination = { @Sendable _ in
-        canceller.cancel()
+        cancellation.cancel()
     }
 
     // Safety guard for streaming. Captured early for inline safety checks
@@ -906,7 +906,7 @@ private func streamAnthropicResponse(
                 messages: messages,
                 sampling: sampling,
                 options: options,
-                cancellation: canceller,
+                cancellation: cancellation,
                 turnToken: turnKey,
             )
 
