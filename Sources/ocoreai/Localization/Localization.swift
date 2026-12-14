@@ -298,6 +298,7 @@ public enum StringKey: String, CaseIterable, Sendable {
     case modelNotReadyAction = "Models.NotReadyAction"
     case modelNotDownloadedTitle = "Models.NotDownloadedTitle"
     case modelDownloadAction = "Models.DownloadAction"
+    case modelIsEmbedderTitle = "Models.IsEmbedderTitle"
     case loadingSessions = "Sessions.Loading"
     case loadingConfig = "Config.Loading"
     case modelLoadError = "Models.LoadError"
@@ -926,6 +927,8 @@ enum L10nTables {
         .modelNotReadyAction: "Go to Models",
         .modelNotDownloadedTitle: "Model %@ is not downloaded — download it to start chatting.",
         .modelDownloadAction: "Download",
+        .modelIsEmbedderTitle:
+            "Model %@ is an embedding model — choose a chat model to start chatting.",
         .loadingSessions: "Loading Sessions",
         .loadingConfig: "Loading Settings",
         .paramPlaceholder: "Value",
@@ -1465,6 +1468,7 @@ enum L10nTables {
         .modelNotReadyAction: "前往模型页",
         .modelNotDownloadedTitle: "模型 %@ 尚未下载 — 下载后即可开始对话。",
         .modelDownloadAction: "下载",
+        .modelIsEmbedderTitle: "模型 %@ 是嵌入模型 — 请选择对话模型开始聊天。",
         .modelLoadError: "加载失败",
         .modelDeleteError: "删除失败",
         .modelDeleteButton: "删除",

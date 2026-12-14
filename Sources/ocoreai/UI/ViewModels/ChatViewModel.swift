@@ -343,6 +343,41 @@ final class ChatState {
         return true
     }
 
+    /// Test seam for the artifact fact (the ``isModelReadyForTurn`` pattern): production
+    /// reads the wire's one home through ``ModelManager/isEmbedderModel(_:)``; tests
+    /// inject, so every boundary arm runs with no engine and no disk.
+    var isEmbedderModelForTurn: (String) -> Bool = { ModelManager.isEmbedderModel($0) }
+
+    /// The banner a non-generating refusal leaves: the model is on this Mac but has no
+    /// generation head — an embedding model loads and then answers nothing (live-observed
+    /// 10-06: 90 s no-return behind a chat spinner). One banner, no Download act: the
+    /// model is already here, and the way out is a chat model, not a transfer.
+    func presentModelIsEmbedder(modelId: String, locale: OCALocale = .userSelected()) {
+        errorMessage = String(
+            format: StringKey.modelIsEmbedderTitle.localized(for: locale), modelId)
+        // A stale Download target from an earlier refusal must not ride this banner:
+        // the same stale-flag class `presentFailure` and `resetForTesting` name.
+        refusedDownloadModelId = nil
+        modelNotReady = false
+    }
+
+    /// The generation-capability half of the turn gate: refuse a model that is on this Mac
+    /// but cannot take the turn — a known non-generating artifact (an embedding model).
+    /// Runs BEFORE the download-refusal gate at every boundary, because for a model that
+    /// is also absent the honest face is "this can never chat", not "download it". The
+    /// picker keeps artifacts off its own list
+    /// (``ModelManager/chatSelectableIds(_:)'`); this gate is the backstop for the routes
+    /// the picker does not cover — the default-model fallback, a rerun of a turn that named
+    /// an artifact, a stale selection.
+    @discardableResult
+    func refuseTurnIfModelIsEmbedder(_ modelId: String) -> Bool {
+        // The seam's polarity is the artifact fact itself (true = an embedder), the
+        // inverse of the readiness seam above — the guard reads with it, not against it.
+        guard isEmbedderModelForTurn(modelId) else { return false }
+        presentModelIsEmbedder(modelId: modelId)
+        return true
+    }
+
     var responseTextDisplay: String {
         Self.displayText(from: responseText)
     }
@@ -601,7 +636,8 @@ final class ChatState {
         }
         let userMsg = messages[idx]
         let modelID = rerunModelId()
-        // The gate runs before the truncation below: a refused turn drops nothing.
+        // The gates run before the truncation below: a refused turn drops nothing.
+        if refuseTurnIfModelIsEmbedder(modelID) { return }
         if refuseTurnIfModelNotDownloaded(modelID) { return }
         Task { @MainActor [weak self] in
             guard let self else { return }
@@ -654,9 +690,10 @@ final class ChatState {
         case .success(let resolved):
             plan = resolved
         }
-        // The gate runs before the truncation and the editor close: a refused turn
+        // The gates run before the truncation and the editor close: a refused turn
         // drops nothing, and the user's correction stays in the open editor.
         let modelID = rerunModelId()
+        if refuseTurnIfModelIsEmbedder(modelID) { return }
         if refuseTurnIfModelNotDownloaded(modelID) { return }
         errorMessage = nil
 
@@ -1544,6 +1581,7 @@ final class ChatState {
             let model = activeModelId
                 ?? OcoreaiEngine.shared.activeEnginePool?.config.defaultModelId
         else { return }
+        if refuseTurnIfModelIsEmbedder(model) { return }
         if refuseTurnIfModelNotDownloaded(model) { return }
         errorMessage = nil
         Task { await chat(lastInput, model: model) }

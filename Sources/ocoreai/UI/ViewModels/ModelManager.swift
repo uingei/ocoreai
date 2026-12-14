@@ -579,9 +579,12 @@ final class ModelManager {
         return await pool.effectiveContextWindow(modelId: modelId)
     }
 
-    /// Get model IDs as plain strings, for ChatView toolbar picker.
+    /// Get model IDs as plain strings, for ChatView toolbar picker. The picker's claim is
+    /// "this model can take a turn", so non-generating artifacts stay off it
+    /// (``chatSelectableIds(_:)'`); the Models page reads `localModels` directly and keeps
+    /// the full inventory — an artifact is still installed, and the user must see it there.
     func modelIdStrings() -> [String] {
-        localModels.map { $0.id }
+        Self.chatSelectableIds(localModels)
     }
 
     /// Whether a turn for `modelId` can start without beginning a download: the model is
@@ -604,6 +607,24 @@ final class ModelManager {
     nonisolated static func isLocallyReady(_ modelId: String, localModels: [ModelID]) -> Bool {
         let canonical = ModelStore.normalizeModelId(modelId)
         return localModels.contains { ModelStore.normalizeModelId($0.id) == canonical }
+    }
+
+    /// Whether `modelId` names a known non-generating artifact: an embedding model, per the
+    /// wire's one home (``EmbeddingService/embedderModelIds``), normalized first — picker ids
+    /// carry `mscope:`/`hf:` prefixes while the id set holds bare ids, so a raw `contains`
+    /// would not fire (the caveat registered 12-11). Such a container loads and then answers
+    /// nothing (live-observed 10-06: 90 s no-return behind a chat spinner), which is why the
+    /// GUI's chat surfaces never offer or run one.
+    nonisolated static func isEmbedderModel(_ modelId: String) -> Bool {
+        EmbeddingService.embedderModelIds.contains(ModelStore.normalizeModelId(modelId))
+    }
+
+    /// The chat picker's own list: what a turn may be handed. Artifacts stay off it — the
+    /// picker's default selection is its first row, and an embedder id sorts ahead of the
+    /// chat checkpoints, so an unfiltered list can pre-select a model that can never chat.
+    /// Pure and `nonisolated` for the same reason as ``isLocallyReady(_:localModels:)``.
+    nonisolated static func chatSelectableIds(_ models: [ModelID]) -> [String] {
+        models.filter { !isEmbedderModel($0.id) }.map { $0.id }
     }
 
     // MARK: - Convenience

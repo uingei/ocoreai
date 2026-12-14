@@ -1002,9 +1002,10 @@ struct ChatView: View {
             currentModel.isEmpty
             ? OcoreaiEngine.shared.activeEnginePool?.config.defaultModelId ?? ""
             : currentModel
-        // A turn must not begin an unconfirmed download (P12): a model that is neither
-        // resident nor on disk is refused here, before the composer is touched, so the
-        // typed text survives the refusal and the banner offers the confirmed act.
+        // A turn must not run a model with no generation head, nor begin an unconfirmed
+        // download (P12): both gates run before the composer is touched, so the typed
+        // text survives the refusal and the banner offers the confirmed act.
+        if chatState.refuseTurnIfModelIsEmbedder(modelID) { return }
         if chatState.refuseTurnIfModelNotDownloaded(modelID) { return }
         chatState.inputText = ""
         let currentAttachments = chatState.pendingAttachments

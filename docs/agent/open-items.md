@@ -162,6 +162,24 @@ it waits honestly; every behavior change named here rides an existing flag or re
   Models page may still list them as artifacts). Drafters additionally need model_type knowledge the GUI does
   not have today. `ReadyModel` already reads config.json (`contextLength` / `hasVisionProcessor`), so a
   capability read is within the existing pattern.
+  **12-14 landed — the embedder half closed at both rungs; the drafter half stays
+  registered.** One fact home: `ModelManager.isEmbedderModel` (the wire's
+  `embedderModelIds`, normalized by `ModelStore.normalizeModelId` — the prefix
+  caveat red-sampled this round). Picker rung: `modelIdStrings` →
+  `chatSelectableIds` keeps artifacts off the chat picker (the Models page reads
+  `localModels` and keeps the full inventory); the picker's default selection is
+  its first row, so the unfiltered list could pre-select an artifact. Turn rung:
+  `refuseTurnIfModelIsEmbedder` runs BEFORE the download gate at all four turn
+  boundaries — the backstop for the routes the picker does not cover (the
+  default-model fallback, a rerun, a stale selection), and the honest face for a
+  model that is also absent. Gate: `ChatEmbedderGateTests` 9 arms, red-sampled
+  ×3 (boundary call removed → scan + behavioral arm; normalization dropped →
+  prefixed-id arms; picker delegation reverted → delegation scan). The drafter
+  half: the GUI's load path already answers a drafter with
+  `AppError.modelUnsupported` via `EnginePool.permanentModelTypeRefusal` (code
+  read 12-14, not a live measurement) — honest but slow (the load attempt
+  first); a pre-check would owe the model_type read `ReadyModel` does not carry.
+  The picker still offers it; registered, not fixed.
 
 - **The crash handler's signal path is not async-signal-safe — it can deadlock on exactly the crashes it exists for** (Security/). Convicted 12-04 by the full-repo review, site read at the object: the POSIX signal handler in `GlobalCrashHandler.swift` calls `writeCrash`, which builds Foundation strings, formats a date, walks `Thread.callStackSymbols` and writes a file atomically — none async-signal-safe. A SIGSEGV/SIGBUS landing inside malloc makes the handler allocate on the held lock: the process hangs, no crash log, no OS report, `abort()` never reached; and a SIGSEGV runs `writeCrash` twice (handler → `abort()` → the SIGABRT handler). The file's own comment claims "Thread-safe on macOS", conflating thread safety with signal safety. Registered at all three entries (GUI `Application.swift`, headless `HeadlessServer.swift`, ACP `ACPAgent.swift`). The corpus ships the counter-shape: Rapid-MLX's pure-C async-signal-safe handler (`apple-product-practice.md` practice 5). **Owner call, two options**: (a) minimal signal-safe handler — pre-opened fd + `write(2)` of a static string, zero allocation; (b) drop the POSIX signal handlers, keep `NSUncaughtExceptionHandler` (normal context) and let OS crash reports be the diagnosis. Either way the comment's claim goes. P7's "crash-handler reality check" row is this seat's delta home.
 **Resolved 12-06 — option (b), landed**: the POSIX signal handler is removed (the deadlock class is gone), `NSUncaughtExceptionHandler` stays (normal context — Foundation safe there), and signal crashes are the OS's to report (richer: backtrace + registers + binary images in DiagnosticReports). macOS now matches the iOS path, which never installed signal handlers — alignment to a proven shape, not a new design. Nothing in the tree read the custom signal log and no gate pinned the handler, so the removal is lossless; the header's "thread-safe" claim is replaced with the why-there-is-none rationale. Gate `GlobalCrashHandlerTests` (red-sampled: re-adding a `signal(` install reddens it) pins both halves — no `signal(`/`sigaction(` in code, and `NSSetUncaughtExceptionHandler` still present. Full verdict in `closed-items-log.md`.
