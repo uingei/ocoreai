@@ -160,6 +160,12 @@ read `GET /v1/capabilities`, invariant 2 cuts both ways):
   loop on its own (read → edit `> 3`→`>= 3` → re-run tests → report), deliverable verified at the file
   bytes, four `StdTurn` turns all eos, reuse 16514/17341 → 17501/17701, and the harness-side usage
   carried our accounting (`cacheRead=51355`, `state: available`).
+- **12-15 re-run on the 35B tier — consumer registration fact #4**: the provider models
+  list is per-tier — a new arm must be added before use (`openclaw config patch` with the
+  full models array; arrays replace, dry-run first). The same seeded bug-fix shape finished
+  on `mlx-community/Qwen3.6-35B-A3B-4bit` (six `StdTurn` turns all `stopReason=stop`,
+  deliverable byte-verified, harness usage `cacheRead=86020` — our accounting carried). The
+  `reasoning:false` noise is isomorphic to LFM3's: consumer-side, not our face.
 
 ## The first screen. Twenty lines decide
 
