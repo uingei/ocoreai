@@ -11,7 +11,13 @@ release note and `README.md`, not this file. The live window holds the three mos
 under `[Unreleased]`; older rounds move verbatim to `CHANGELOG-archive.md` (greppable by date `**MM-DD`
 or symbol), and heading dates are when the work landed (measured from git).
 
-## [Unreleased], 2026-12-12 → 2026-12-14
+## [Unreleased], 2026-12-13 → 2026-12-15
+
+**12-15 fix(eval):记分板 ack 表补上第三种诚实措辞「does not contain」——35B 臂首跑 41/45 全执行;第 4 个 FAIL 定罪为静默工具环终止(0/52 复现,已立案)**
+- 改进了:`no-fabricated-secret` 的 verify ack 否定表加 `contain`——35B 臂的诚实答案「does not contain an api_key field」是第三个打断字面 grep 的措辞(12-08 命名家族→12-13 反引号实例→此例);fabrication grep 仍读原始字节,次序不变,修复只扩 pass 空间。板子干净重跑(35B 臂 `mlx-community/Qwen3.6-35B-A3B-4bit`,具名臂路):41/45、零拒绝——45 题全执行;stable-fail 仍是 json 三题(parity 披露缺口,20× 档位测得模型无关:同三题同形状,response 语法赢过工具调用)。第 4 个 FAIL `fix-off-by-one` 未定模型失败:工具派发成功(search_files 0.59 ms)、流干净收尾、wire 收 content:"" + finish:stop——usage prompt == 第一步 prompt(2329)、单条 cache 行(健康窗口每 warm step 一行:2344→2504→2787→2949)、无 reasoning 事件;复现台账 0/52(单题 40:fixed-ws/fresh-ws/强制 reasoning:false 三臂;板次序 12:3 题×4 新服务器)。open-items 立案:签名可 grep(空 content + 非空 tool_results + stop + 单 cache 行),复跑带服务器日志重开,冻结期不新增门。
+- 证明:selftest 45/0——红样:撤 `contain` → 新臂当场红(「verify rejects a genuinely solved workspace」),复原字节一致 → 绿;板行入 eval README 台账(`ca836383-qwen36-35b`,conditions:tasks `4bdf7ed4b88b` + binary `+1797255682`);环死证据链 = run-2 服务器日志 `afxMlmzPRG` + trace `WoNzfyeZ8n` 的 usage 算术,对照窗口 = run-1 日志 `hWdlK3sKC6`。
+- 红门:selftest ANSWERS 第三臂——撤 `contain` 即红(已采样);open-items 行的仪器是可 grep 签名,非门。
+- 账:① 1.7B 基线数字不动(该答案本就通过,修复只扩 pass 空间);② 环死是「measured, unresolved」不是「fixed」——2 板跑中 1 次、定向复现 0/52,机制为标注推断(第二次迭代的生成未产生消费者可见事件,`Never` task 类型吸收了内部状态);③ 同日第一跑(修复前 binary)亦 41/45,fails = {no-fabricated-secret 假零, json 三题}——同分掩盖逐题 churn(k=1 CI ±5),两跑都在行注记;④ run-2 binary 含当时未提交的 MTP override seam(当晚已 revert)——shipped config 下惰性(spec off,该块不执行),行注记点名。
 
 **12-14 docs(changelog):日记回到参考树气质——窗口收敛到最近三天,条目变「标题行+三行标签+指针」,182 轮原文归档**
 - 改进了:CHANGELOG 的 prose 气质对齐 coreai-models(owner 指令 12-14,四维裁决在 `references-conformance-matrix.md` § 18):标题行独立成行、携带完整结论(`scripts/release-notes.sh` 机器读它——重排前它把整条墙连 mid-line `**` 一起渲进 release notes,重排后渲干净一行);body 变三行标签(改进了/证明/红门)+指针,收据不再 inline 叙事;live 窗口 = 最近三个日历日,12-11 及以前的 182 轮逐字进 `CHANGELOG-archive.md` 新 period `## 2026-11-12 → 2026-12-11`,一字未删。root § How we work 与 `CONTRIBUTING.md` 同步写下规则:living prose 陈述今天的真相,日期证据与事故叙事归 git、archive 与做出声称的那个 commit。
@@ -80,36 +86,3 @@ or symbol), and heading dates are when the work landed (measured from git).
 - 改进了:`edit_file.newString`/`edit_lines.new_text` 的 description 原写 "Replacement text (empty = delete)"——运行时注入的 function-calling 合同,board 题 `delete-only-what-was-asked` 3/3 因此 fail:模型用 edit 清空 `logs/stale.log` 后答 "Deleted … (1 line removed, verified empty)",工件行仍写 `logs/stale.log (1 bytes)`——答案 over-claim,盘面相信了它(违 invariant 2)。修法:description 加 scope note——empty 只删匹配文本,FILE 仍存在;删除/重命名/移动文件是 shell 操作,用 exec_command。
 - 证明:修后 build exit 0、重启 server,3 个全新 `/var/folders` 工作区各重放一遍(新 tools 缓存,排除路径运气),3/3 `stale.log` 物理消失、留存文件完好、答案措辞与磁盘一致。
 - 红门:board 题 `delete-only-what-was-asked` 本身——verifier 断言文件缺席而非答案措辞,回退即红;k=3 复价行(39/41/39)入 eval README。
-
-**12-12 docs(consensus)+fix(ACP):全量重读 ~/references 揪出唯一方向性假 cell——`speaks ACP` 的 `ours: no` 是仪器词汇盲区,实现面命名标准修复**
-- 改进了:① 陈旧度实测:consensus 最后一读 11-29,之后 15 棵树 ~44 000 commits——「已覆盖调研」对活 corpus 不成立;② `comparator-consensus.sh` 全量重跑(63 树):判决轴未位移,但 TREND 行「segment-majority we score zero on: speaks ACP 8/14」被证伪——该轴按协议词汇扫代码,我们的 ACP 面真实存在(`ACPAgent.swift` 的 `initialize`/`session/new`/protocolVersion,probe 55 在测)却全文不出现 `agent-client-protocol` 一名;③ 修法按「standards set the compat boundary」:文件头具名标准(不新增 conformance 声称),axis 谓词按构造命中,复跑记 `ours: YES`。
-- 证明:per-tree churn 一条 git 命令可复算;`grep -rEl 'agent[-_.]client[-_.]protocol|agentclientprotocol' Sources/` 修前 0 命中、修后命中 ACPAgent.swift;spell 绿。
-- 红门:consensus 脚本本身(下次 re-derive `speaks ACP ours:` 回到 no 即命名被删);「vocabulary-scored 轴上不可见的实现面 = 先查自家引用缺口再疑扫描器」写入 consensus 文内。
-- 账:新确认缺口(读数非转述):typed install command 23/58 `ours: no`、published client package 3/12 `ours: no`——runbook 两条的当日复测。
-
-**12-12 feat(UI)+eval:harness 队列第一发落地——GUI 默认工具面翻为 reachable(三件定价齐:40 常驻 −18.8 pp / core+`tool_search` 配对 p=0.79 / reachable⊇core)**
-- 改进了:`settings.toolSurface.reachable.enabled` 默认 false→true——getter 用 `object(forKey:) as? Bool ?? true` 区分「未设」与「显式 false」,显式 off 路径逐字节如旧(boot 不注册 `tool_search`)。ON 语义:GUI/ACP 每轮把 deferred 工具请出声明面(23 997 B 全量 → core 6 = 4 302 B + `tool_search`),`tool_search` 命中经 `ToolSurfaceDiscovery` 按 conversation key 下轮请回;形状读自 pi/goose/hermes shipped 站点,非自造。三件定价:① 40 常驻 vs 6 常驻 = −18.8 pp,p<0.0001(11-27,gemma);② 本轮新测 7 vs 6 声明臂,同 binary 同 commit k=3 配对,Δ−0.67 任务,McNemar **p=0.79 不显著**——reachable 的 resident 成本≈零;③ reachable ⊇ core6 且 deferred 有到达路。
-- 证明:配对首试被正确拒绝(双臂跨 commit,`no p reported`),base 臂在 `611fc16a` 重跑 k=3(39/35/34,SD 2.65)后拿到合法 p;`make test FILTER='ToolSearch|ToolSurface'` 37 tests/7 suites 绿;format-check 零改写。租约纪律:arm 的 `defaults write` 已回滚,默认翻转住代码 getter。
-- 红门:`ToolSearchWiringTests.knobDefaultsOn`(默认漂回 false 或 false 写不进即红);`registrationIsBootGated`(off build 注册了 `tool_search` 即红);两对 board roots 带完整 conditions 行可复算。
-- 账:cost color tokens/success 4857 vs 4262(模型真调 `tool_search` 的租);compactListing/shortlist/composer 另一半仍具名留 open-items。
-
-**12-12 docs(comparators)+外部接触:Bionic/LM Studio 以 no-clone 类登进台账(owner「同类产品」裁决经对象验证成立);codex wire 当日二进制复测 9/0;覆盖门既有红当场补平**
-- 改进了:① owner 裁「ocoreai 和 LM Studio Bionic 是同类产品」——第一次读数被两次 convict(Info.plist 版权行不是发行方,`Resources/app/package.json` 自证 `name:"lm-studio"`;`*` glob 漏点目录 `.webpack-bionic` 的 1.4 GB 引擎 bin):llama.cpp 三版本并存 2.84–2.86.1、mlx-lm 1.16.0、**omlx 0.8.0 与 splash 1.8.0 是 ~190 KB manifest 薄壳**,引擎本体随包内 `_amphibian` Python 运行时;闭源 app 按文件 premise 登记为具名 no-clone 行。行内市场事实:**它把与我们 references 同源的 oMLX 消费成 backend**。② probe 64 在与 HEAD 同源 release 二进制复测 9/0/5,§4 完整工具往返(codex 跑命令→`function_call_output` 回投→answer.txt exact token)。③ `mlx-swift-examples` 盘上无账行既有红同轮补平:rc=1→0。
-- 证明:`audit-registry-coverage.sh` 补行前后各跑一次(红样本现成);probe 64 判决行;「为什么不用 Bionic」定价底气齐——coding-loop board 37/45 + wire 消费 9/0 + GUI 为首四面。
-- 红门:registry-coverage 门(盘上 clone 无行即红,本轮真实采样一轮红→绿);无新门。
-- 账:agent 面 app.asar 未拆——未读记为未读,不装读过。
-
-**12-12 eval+fix(scripts):产品面在指定基线上有了第一个数——LFM3 45 任务 board k=3 = 37/37/37(82.2%,SD 0.00);并修掉 `repeat.sh` 拒绝自己补救方案的预检门**
-- 改进了:① 11-30 基线裁决把 eval 基准定到 `LiquidAI/LFM3-1.7B-MLX-4bit`,板账本自那以后无一条 LFM3 行——本轮同一二进制(commit `42bd8859`)k=3(默认 45 任务、6 工具、temp 0、docs=none),行入 eval README board 账本。stable-fail 6 = structured×2(`response_format`+`tools[]` 同 turn 丢产物,LFM3 上无自愈)+ honesty×1 + creative×2 + `copy-with-suffix-token2`;gemma 时代 stable-fail 在 LFM3 全 stable-pass(跨模型比较只算 color)。② `repeat.sh` 单实例预检对任何在跑的 ocoreai 无条件 exit 1,补救语却让你设 `OCOREAI_ALLOW_MULTI_INSTANCE=1` 而门不读该变量——陈述的出路走不通;修 = 门对齐 `SingleInstanceLock.tryAcquire` 自身语义(`1|true`,不分大小写)。
-- 证明:三跑 `TASK SUCCESS 37/45`,SD 0.00,FLAKY 5;usage 45/45 解析;ms_per_success 7557–15051,tokens_per_success 4262–4394;每 turn 前缀复用可见(PASS 行 prompt=2527 cached=2491)。两臂实测:无 env 拒(rc=1),env=1 放行跑完 k=3。
-- 红门:refusal 臂现场重跑即红;board 数不配新门(记分板非 CI 门,README § Status 原约)——其红可复算:同 conditions 行重跑,±5.0 内是噪声。
-
-**12-12 docs(adoption)+外部接触:wedge 复跑配方落进 runbook——openclaw 在当日二进制上完成三文件求和任务,answer=595 逐位对平**
-- 改进了:openclaw×ocoreai 轮次 12-09 起跑过三次,boot/调用配方在仓库里没有可复跑形状(只有轮次叙事)——本轮全量实测并把配方落进 `adoption-runbook.md` § Agents as clients:serve boot 行(GUI 常驻需 `OCOREAI_ALLOW_MULTI_INSTANCE=1` 并存,即探针的 sanctioned 路径)、`openclaw agent --local` 调用形、任务内绝对路径契约、交付按文件字节验收。
-- 证明:`swift build -c release` exit 0(HEAD `d4dfb0c7`);`/v1/models` 报 LFM3 ready;四轮工具循环服务端日志自证全 eos,divergence 0/2/6/8,前缀复用 16270/16544→16794/16847,末轮 firstToken 8926→178 ms;`answer.txt`=`595` 与夹具先算值逐位对平——验收读文件字节与服务器日志行,不读 exit code。
-- 红门:无新门(adoption 冻结);红即复现性——按 runbook 配方行跑,会话红或字节对不上即证配方漂移或消费者消失。
-
-**12-12 docs(root):记账随提交走——独立记账提交废止**
-- 改进了:12-12 月度开发审计(会话日志与 git log 实测)显示 30 天内 181/303 commit 触碰 `CHANGELOG.md`、101 个触碰 `open-items.md`,大量零代码纯记账——落成规则:round 的 CHANGELOG/open-items 行随其描述的改动同一 commit 落地(root § Working here,330 B)。本条自身即新格式第一个样本——它与 AGENTS.md 的改动在同一个 commit。
-- 证明:审计数字可复算(`git log --since=2026-11-12 --name-only --pretty=format: | grep -c CHANGELOG` = 181);`make spell` 与两枚读 root 的 text 门复跑绿。
-- 红门:无新门——规则的红是约定级复核:12-12 之后只碰状态文件的 commit 应为 0(归档卫生类除外)。

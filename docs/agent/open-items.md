@@ -1147,6 +1147,26 @@ it waits honestly; every behavior change named here rides an existing flag or re
   is filed because it is cheap: aliasing `qwen4_exp` onto `Qwen35Configuration` would silently drop the
   `indexer_*/ple_*` weights and answer anyway. The surface claiming more than the engine delivered
   (invariant 2).
+- **The std tool loop can end a turn silently after a dispatch — one measured occurrence, 0/52 repros**
+  (Engine/). Board run 2 (12-14, 35B arm, 21:43:35): `fix-off-by-one` dispatched `search_files`
+  (success, 0.59 ms), then the stream ended clean — the wire received `content:""` + `finish:"stop"`,
+  no continuation, no error. The arithmetic pins the shape: the wire's `usage.prompt_tokens` is the last
+  `.info`'s prompt (overwrite, not sum — `localPromptTokenCount`), 2329 = step 1 exactly; one cache line
+  where a healthy turn shows one per warm step (the PASS window: four continuations 2344→2504→2787→2949);
+  no `.reasoning` event, `firstTokenMs=0.0`. Statically every readable path says iteration 2 should have
+  generated: default `ToolCallPolicy.dispatch=[]` runs calls after the step, `batch.results` delivers into
+  `pendingMessages` on success, no `break restart` exists, and `generateLoopTask`'s task
+  (`Task<…, Never>`) always yields an `infoEvent` even at zero tokens — so the mechanism is a runtime
+  state the pinned source alone cannot read; inference, labeled: iteration 2's generation produced no
+  consumer-visible event and the `Never` task type absorbed whatever happened inside. Repro ledger:
+  40/40 single-task attempts passed (fixed-ws deterministic arm, fresh-ws-per-attempt arm, forced
+  `reasoning:false` arm) and 12/12 board-order sequence attempts passed (write-constant → fix-syntax →
+  fix-off-by-one on four fresh servers). Likelihood 1-in-2 board runs of this task; cost when it hits:
+  an external harness gets a success-shaped empty answer on an agentic turn. Instrument: the signature is
+  greppable — empty content + non-empty `ocoreai.tool_results` + `finish:"stop"` + one cache line in the
+  request window; a recurrence (board or probe) re-opens this with its server log attached. Named ladder,
+  not built: `DegenerateTurn` already owns "not an answer" + one bounded recovery steer; folding
+  "dispatched tools, delivered nothing" into that predicate is a wire-contract change owed a repro first.
 - **The MTP branch's decomposition is frozen; its gate is one fetch away** (Engine/). Step 4 of the
   decomposition whose steps 2-3/5 landed. A 750-line read (11-13) says the branch is not move-only: it
   nils and writes back the outer `chatSession`/`pooledSession` across the pool handoff, and its two early
