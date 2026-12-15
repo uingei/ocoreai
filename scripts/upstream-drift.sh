@@ -144,6 +144,11 @@ window_endpoint() { # window_endpoint <clone-dir> <axis-ref> → "endpoint=<sha>
 # 通道（10-20 实测本机）：api.github.com 的 repo 端点挂起（HTTP 000，而 /rate_limit 回
 # 200，gh 未装），git 传输可用 ⇒ tag 走 ls-remote；再失败回落 SPM checkout 的本地 tag，
 # 并把 FETCH_HEAD 的时龄打出来。把「最后一次 fetch」说成「现在」是本仓点名的时龄失真。
+# 同一失真 12-15 从另一侧复现了一次：SPM checkout 的 `origin` 不是 GitHub，是本地镜像
+# （`.build*/repositories/<pkg>-<hash>`），对它 `ls-remote` 只会拿到镜像上次 fetch 的 tag 集。
+# 本机 `.build-clt` 镜像停在 0.33.0、`.build` 镜像已有 0.33.1，两个 checkout 谁先被选中就
+# 决定这一轴说什么 —— pin 明明等于真实最新 tag，却报「pin 比最新 tag 还新」。同一 staleness
+# 反过来会打印 `✓ 0 new release`。所以查询走 URL，镜像只作回落且必须点名 + 带时龄。
 # ⚑ 段顺手列出 main 上落在 ocoreai 直接消费的 MLX 文件上的 commit（名单 = Package.swift
 # 的 consumer-impact audit：10 sites / 5 APIs，两边同一批文件，谁改了哪条一眼可见）。
 MLX_FILES="Source/MLX/Stream.swift Source/MLX/Transforms+Eval.swift Source/MLX/MLXArray.swift \
@@ -175,19 +180,26 @@ for p in d.get("pins", []):
     tally_drift 1
     return
   fi
-  newest="$(git -C "$spm" -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=45 ls-remote --tags origin \
-    2>/dev/null | sed 's#.*refs/tags/##' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 \
-    || true)"
+  newest="$(git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=45 ls-remote --tags \
+      "https://github.com/${MLX_REPO}.git" 2>/dev/null \
+      | sed 's#.*refs/tags/##' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)"
   if [ -n "$newest" ]; then
-    src="ls-remote"
+    src="ls-remote github.com/${MLX_REPO}"
   else
-    newest="$(git -C "$spm" tag --sort=-v:refname 2>/dev/null \
-      | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sed -n '1p' || true)"
-    fh="$(git -C "$spm" rev-parse --git-path FETCH_HEAD 2>/dev/null || true)"
-    if [ -n "$fh" ] && [ -f "$fh" ]; then
-      src="local tags, last fetch $(date -u -r "$fh" +%Y-%m-%dT%H:%MZ)"
+    #回落一：checkout 的 origin —— 那是 SPM 本地镜像,答案的时效等于镜像上次 fetch。
+    newest="$(git -C "$spm" ls-remote --tags origin 2>/dev/null | sed 's#.*refs/tags/##' \
+      | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)"
+    if [ -n "$newest" ]; then
+      src="SPM 本地镜像 $(git -C "$spm" config --get remote.origin.url 2>/dev/null || echo '?')，时效=镜像上次 fetch，非现在"
     else
-      src="local tags, fetch 时龄未知"
+      newest="$(git -C "$spm" tag --sort=-v:refname 2>/dev/null \
+        | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sed -n '1p' || true)"
+      fh="$(git -C "$spm" rev-parse --git-path FETCH_HEAD 2>/dev/null || true)"
+      if [ -n "$fh" ] && [ -f "$fh" ]; then
+        src="local tags, last fetch $(date -u -r "$fh" +%Y-%m-%dT%H:%MZ)"
+      else
+        src="local tags, fetch 时龄未知"
+      fi
     fi
   fi
   if [ -z "$newest" ]; then
@@ -199,12 +211,12 @@ for p in d.get("pins", []):
     printf "%-16s tag=%s pin=%s  0 new release  ✓ 已发布面无漂移（newest tag == pin，src=%s）\n" \
       "mlx-swift" "$newest" "$pin_ver" "$src"
   elif [ "$(printf '%s\n%s\n' "$newest" "$pin_ver" | sort -V | tail -1)" = "$newest" ]; then
-    printf "%-16s tag=%s pin=%s  ⚠ 已发布漂移：上游有更新的 tag，按 bump 协议逐条裁决\n" \
-      "mlx-swift" "$newest" "$pin_ver"
+    printf "%-16s tag=%s pin=%s  ⚠ 已发布漂移：上游有更新的 tag，按 bump 协议逐条裁决（src=%s）\n" \
+      "mlx-swift" "$newest" "$pin_ver" "$src"
     tally_drift 10
   else
-    printf "%-16s tag=%s pin=%s  !! pin 比最新 tag 还新（pin 落在 tag 之后？），人工复查\n" \
-      "mlx-swift" "$newest" "$pin_ver"
+    printf "%-16s tag=%s pin=%s  !! pin 比最新 tag 还新（src=%s）——exact tag pin 不该出现此形，人工复查\n" \
+      "mlx-swift" "$newest" "$pin_ver" "$src"
     tally_drift 1
   fi
   main="$(git -C "$spm" rev-parse --verify -q origin/main || true)"
