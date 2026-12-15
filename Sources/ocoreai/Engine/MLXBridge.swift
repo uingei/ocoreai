@@ -277,6 +277,28 @@ actor MLXModelLoader {
         return ModelStore.msReadyDir(modelId)
     }
 
+    /// Does this target checkpoint carry its own MTP head? An embedded head shows
+    /// up as `mtp.*` keys in the weights index; a standalone companion carries the
+    /// head in its own 46-tensor repo (`fc`/`layers.*`, measured 12-15 on the
+    /// 35B-A3B pair, whose main index holds zero `mtp.*` keys). An unreadable
+    /// index answers `true`: that keeps the self-spec choice this seam shipped
+    /// with, and a wrong `true` fails at the drafter's own load ladder — a wrong
+    /// `false` would fetch a companion repo a checkpoint never had.
+    nonisolated static func mtpHeadEmbedded(inTargetWeightsAt directory: URL) -> Bool {
+        let index = directory.appendingPathComponent("model.safetensors.index.json")
+        guard let data = try? Data(contentsOf: index),
+            let doc = try? JSONDecoder().decode(SafetensorsIndex.self, from: data)
+        else { return true }
+        return doc.weightMap.keys.contains { $0.hasPrefix("mtp.") || $0.contains(".mtp.") }
+    }
+
+    private struct SafetensorsIndex: Decodable {
+        let weightMap: [String: String]
+        enum CodingKeys: String, CodingKey {
+            case weightMap = "weight_map"
+        }
+    }
+
     /// Recursively sum directory size in bytes. Omlx-style: used for
     /// progress estimation during HF downloads where we can't inject a callback.
     private static func directoryByteCount(_ url: URL) -> Int64 {
@@ -665,29 +687,43 @@ actor MLXModelLoader {
 
     // MARK: - MTP Drafter
 
-    func loadMTPDrafter(modelId: String) async throws -> MLXLMCommon.MTPDrafterContainer {
+    /// Load the drafter for one target. `usesVisionLanguageRegistry` is the
+    /// engine's own decision, made off the loaded target (upstream docs: use the
+    /// visionLanguage factory "when the verifier was loaded by VLMModelFactory"):
+    /// standalone Qwen MTP checkpoints ship an empty `vision_config` for both
+    /// target families, so no drafter metadata states it, and the text-side class
+    /// validates only `Qwen35Model` targets — it rejects a `Qwen35MoE` target at
+    /// the generation gate as a wire 500 (measured 12-15).
+    func loadMTPDrafter(
+        modelId: String,
+        usesVisionLanguageRegistry: Bool = false
+    ) async throws -> MLXLMCommon.MTPDrafterContainer {
         logger.info("Loading MTP drafter: \(modelId)")
         // The same first rung as `load`: a drafter whose weights are already
         // ready on disk loads directly. The hub branches below serve ids that
         // are not ready locally — a non-HF default hub would otherwise send a
         // ready id to the network and fail on a name the hub does not carry.
+        let factory =
+            usesVisionLanguageRegistry
+            ? MLXLMCommon.MTPDrafterModelFactory.visionLanguage
+            : MLXLMCommon.MTPDrafterModelFactory.shared
         if let readyDir = Self.readyWeightsDir(for: modelId) {
             logger.info("MTP drafter ready on disk: \(readyDir.path)")
-            let drafter = try await MLXLMCommon.MTPDrafterModelFactory.shared.load(
+            let drafter = try await factory.load(
                 from: readyDir, using: NoOpTokenizerLoader())
             return MLXLMCommon.MTPDrafterContainer(context: drafter)
         }
         // ModelScope path
         if defaultHub != "huggingface" && !modelId.hasPrefix("hf:") {
             let msDownloader = ModelScopeDownloader(token: modelScopeToken)
-            let drafter = try await MLXLMCommon.MTPDrafterModelFactory.shared.load(
+            let drafter = try await factory.load(
                 from: msDownloader as any Downloader,
                 using: NoOpTokenizerLoader(),
                 configuration: MLXLMCommon.ModelConfiguration(id: modelId)
             )
             return MLXLMCommon.MTPDrafterContainer(context: drafter)
         } else {
-            let drafter = try await MLXLMCommon.MTPDrafterModelFactory.shared.load(
+            let drafter = try await factory.load(
                 from: ReadyHubDownloader(
                     hub: ModelStore.readyHubClient(), flatRoot: ModelStore.root),
                 using: NoOpTokenizerLoader(),

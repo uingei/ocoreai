@@ -78,6 +78,17 @@ struct MTPDrafterRegistrationSurfaceTests {
         #expect(await MTPDrafterTypeRegistry.shared.contains("qwen3_5_mtp") == true)
     }
 
+    @Test
+    func standaloneMtpIsAlsoInVisionLanguageRegistry() async {
+        await Self.ensureRegistered()
+        // The VLM half of the same checkpoint. The 35B-A3B arm drafts through
+        // this registry: its target loads via VLMModelFactory (`Qwen35MoE`),
+        // and the text-side class rejects that target at the generation gate.
+        #expect(
+            await MTPDrafterTypeRegistry.visionLanguage.contains("qwen3_5_mtp") == true,
+            "loadMTPDrafter's visionLanguage factory resolves nothing without this entry")
+    }
+
     // MARK: - Gemma-4 assistant drafter (separate checkpoint)
 
     @Test
@@ -212,6 +223,114 @@ struct MTPAdmissionGateTests {
         #expect(sel.drafterModelId == nil)
     }
 
+    // MARK: - Registry kind + standalone companion (the 12-15 VLM wiring)
+    //
+    // The 35B arm measured both halves of the dead lane: the main checkpoint holds
+    // zero `mtp.*` tensors, and the text-side drafter class rejects the loaded
+    // `Qwen35MoE` target at the generation gate (wire 500). Selection must answer
+    // the companion id AND the visionLanguage registry for that target.
+
+    @Test(arguments: [
+        // (modelId, targetIsVlm, embeddedMTPHead, expected drafterId, expected registry)
+        (
+            "mlx-community/Qwen3.6-35B-A3B-4bit", true, false,
+            "mlx-community/Qwen3.6-35B-A3B-MTP-4bit", true
+        ),
+        (
+            "mlx-community/Qwen3.6-35B-A3B-4bit", false, false,
+            "mlx-community/Qwen3.6-35B-A3B-MTP-4bit", false
+        ),
+        (
+            "mlx-community/Qwen3.6-35B-A3B-4bit", true, true,
+            "mlx-community/Qwen3.6-35B-A3B-4bit", true
+        ),
+        ("qwen3.8-27b", false, true, "qwen3.8-27b", false),
+        // An id with no quantization marker still lands on the registered
+        // companion shape (`Qwen3.8-27B-MTP-4bit`).
+        ("qwen3.6-35b-a3b", true, false, "qwen3.6-35b-a3b-MTP-4bit", true),
+        // The prefix rides through: readyWeightsDir strips it at resolution.
+        (
+            "mscope:mlx-community/Qwen3.6-35B-A3B-4bit", true, false,
+            "mscope:mlx-community/Qwen3.6-35B-A3B-MTP-4bit", true
+        ),
+        // Gemma-4's assistant declares no visionLanguage registry: VLM never
+        // re-routes it.
+        ("gemma-4-31b-it", true, true, "mlx-community/gemma-4-31B-it-assistant-bf16", false),
+    ])
+    func registryKindAndCompanionSelection(
+        modelId: String, targetIsVlm: Bool, embeddedMTPHead: Bool,
+        expectedDrafter: String, expectedVisionRegistry: Bool
+    ) {
+        let sel = pureMTPDrafterSelection(
+            modelId: modelId, targetIsVlm: targetIsVlm, embeddedMTPHead: embeddedMTPHead)
+        #expect(sel.admit == true)
+        #expect(sel.drafterModelId == expectedDrafter, "modelId \(modelId)")
+        #expect(
+            sel.usesVisionLanguageRegistry == expectedVisionRegistry,
+            "modelId \(modelId), targetIsVlm \(targetIsVlm)")
+    }
+
+    @Test
+    func unknownFamilyReportsNoRegistry() {
+        let sel = pureMTPDrafterSelection(modelId: "llama4-8b", targetIsVlm: true)
+        #expect(sel.admit == false)
+        #expect(sel.drafterModelId == nil)
+        #expect(sel.usesVisionLanguageRegistry == false)
+    }
+}
+
+/// The head-embedded fact that feeds `embeddedMTPHead`: `mtp.*` keys in the
+/// target's own weights index. Asserted against written bytes, exact values.
+@Suite("MTP head fact from the safetensors index (MLXModelLoader.mtpHeadEmbedded)")
+struct MTPHeadEmbeddedFactTests {
+    private func makeWeightsDir(name: String, indexJSON: String?) throws -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mtp-head-fact-\(name)-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        if let indexJSON {
+            try Data(indexJSON.utf8).write(
+                to: dir.appendingPathComponent("model.safetensors.index.json"))
+        }
+        return dir
+    }
+
+    private func teardown(_ dir: URL) {
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    @Test
+    func embeddedHeadIsDetected() throws {
+        let dir = try makeWeightsDir(
+            name: "embedded",
+            indexJSON: """
+                {"metadata":{},"weight_map":{"mtp.fc.weight":"a.safetensors",\
+                "model.layers.0.self_attn.q_proj.weight":"a.safetensors"}}
+                """)
+        defer { teardown(dir) }
+        #expect(MLXModelLoader.mtpHeadEmbedded(inTargetWeightsAt: dir) == true)
+    }
+
+    @Test
+    func standaloneHeadCheckpointReportsAbsent() throws {
+        // The measured 35B-A3B shape: zero `mtp.*` keys among the main weights.
+        let dir = try makeWeightsDir(
+            name: "standalone",
+            indexJSON: """
+                {"metadata":{},"weight_map":{"model.layers.0.mlp.gate_proj.weight":"a.safetensors",\
+                "model.norm.weight":"a.safetensors"}}
+                """)
+        defer { teardown(dir) }
+        #expect(MLXModelLoader.mtpHeadEmbedded(inTargetWeightsAt: dir) == false)
+    }
+
+    @Test
+    func unreadableIndexKeepsTheSelfSpecDefault() throws {
+        // Fail-toward-today: an unreadable index must not send an embedded
+        // checkpoint to a companion repo it never had.
+        let dir = try makeWeightsDir(name: "no-index", indexJSON: nil)
+        defer { teardown(dir) }
+        #expect(MLXModelLoader.mtpHeadEmbedded(inTargetWeightsAt: dir) == true)
+    }
 }
 
 /// The drafter load ladder in `MLXModelLoader.loadMTPDrafter`: ready weights on
@@ -249,7 +368,7 @@ struct MTPDrafterLoadLadderTests {
             throw MissingRepoFile(path: "Sources/ocoreai/Engine/MLXBridge.swift")
         }
         let text = try String(contentsOf: url, encoding: .utf8)
-        guard let start = text.range(of: "func loadMTPDrafter(modelId:") else {
+        guard let start = text.range(of: "func loadMTPDrafter(") else {
             throw MissingRepoFile(path: "func loadMTPDrafter in MLXBridge.swift")
         }
         let rest = text[start.upperBound...]
@@ -278,5 +397,37 @@ struct MTPDrafterLoadLadderTests {
             loadAt.lowerBound < hubAt.lowerBound,
             "the ready rung must precede the hub ladder: a ready id served by a hub branch goes to the network (the convicted 404)"
         )
+    }
+
+    @Test("every rung picks its factory from the one registry decision")
+    func factorySelectionIsOneSeam() throws {
+        // Whitespace-folded so swift-format wrapping cannot move an anchor.
+        let body = try Self.loadMTPDrafterBody()
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        // Floor its own hit counts: three rungs, one selection.
+        #expect(
+            body.components(separatedBy: "factory.load(").count - 1 == 3,
+            "all three rungs (ready dir, ModelScope, HF) must load through the selected factory")
+        #expect(
+            body.components(separatedBy: "MTPDrafterModelFactory.visionLanguage").count - 1 == 1,
+            "the registry ternary must name the visionLanguage factory exactly once")
+        #expect(
+            body.components(separatedBy: "MTPDrafterModelFactory.shared").count - 1 == 1,
+            "and the shared fallback exactly once — re-hardcoding either factory un-wires the fix")
+    }
+
+    @Test("the pool passes both target facts into the selection and the load")
+    func poolWiresTargetFacts() throws {
+        let url = try Self.repoRoot()
+            .appendingPathComponent("Sources/ocoreai/Engine/EnginePool.swift")
+        let text = try String(contentsOf: url, encoding: .utf8)
+        #expect(
+            text.components(separatedBy: "targetIsVlm: model.isVlm").count - 1 == 1,
+            "the selection must read the post-download VLM re-detect, exactly once")
+        #expect(
+            text.components(
+                separatedBy: "usesVisionLanguageRegistry: selection.usesVisionLanguageRegistry"
+            ).count - 1 == 1,
+            "the load call must consume the selection's registry answer")
     }
 }

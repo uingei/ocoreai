@@ -1395,7 +1395,15 @@ actor EnginePool {
                 //     (model_type "qwen3_5"), so the SAME registered drafter serves them and
                 //     drafterModelId reuses the main model id.
                 //  - Gemma-4: a distinct assistant checkpoint, selected by size marker.
-                let selection = pureMTPDrafterSelection(modelId: modelId)
+                // The head-embedded fact is read post-load, so a first-run hub
+                // model sees its real weights here (modelURL is resolved before
+                // the download).
+                let selection = pureMTPDrafterSelection(
+                    modelId: modelId,
+                    targetIsVlm: model.isVlm,
+                    embeddedMTPHead: MLXModelLoader.mtpHeadEmbedded(
+                        inTargetWeightsAt:
+                            MLXModelLoader.readyWeightsDir(for: modelId) ?? modelURL))
                 if !selection.admit {
                     logger.warning(
                         "Speculative decoding in 'mtp' mode requires a Gemma-4 or Qwen3.5/3.6/3.8 model — model \(modelId) has no registered MTP drafter, skipped. Set specDecoding.mode to 'traditional' or disable specDecoding."
@@ -1403,7 +1411,9 @@ actor EnginePool {
                 } else if let drafterModelId = selection.drafterModelId {
                     do {
                         model.setMTPDrafter(
-                            try await mlxModelLoader.loadMTPDrafter(modelId: drafterModelId))
+                            try await mlxModelLoader.loadMTPDrafter(
+                                modelId: drafterModelId,
+                                usesVisionLanguageRegistry: selection.usesVisionLanguageRegistry))
                         logger.info("MTP Drafter loaded for \(modelId): \(drafterModelId)")
                     } catch {
                         logger.warning("MTP Drafter load failed: \(error)")
@@ -1928,26 +1938,53 @@ internal func pureDefaultModelId(defaults: [String: ModelSamplingConfig]) -> Str
 /// - Gemma-4: a distinct assistant checkpoint selected by size marker (12B/31B/26B-default),
 ///   per upstream mlx-swift-lm#415 (78eaa5b).
 internal func pureMTPDrafterSelection(
-    modelId: String
-) -> (admit: Bool, drafterModelId: String?) {
+    modelId: String,
+    targetIsVlm: Bool = false,
+    embeddedMTPHead: Bool = true
+) -> (admit: Bool, drafterModelId: String?, usesVisionLanguageRegistry: Bool) {
     let lower = modelId.lowercased()
     let isGemma = lower.contains("gemma")
     let isQwen =
         lower.contains("qwen3.5") || lower.contains("qwen3.6") || lower.contains("qwen3.8")
     if !isGemma && !isQwen {
-        return (false, nil)
+        return (false, nil, false)
+    }
+    if isQwen {
+        // A checkpoint without its own head drafts from the standalone companion
+        // repo upstream registers in the `<main>-MTP-4bit` shape
+        // (MTPDrafterRegistry.qwen3_8_27b_mtp_4bit; the 35B-A3B pair on disk is
+        // mlx-community/Qwen3.6-35B-A3B-MTP-4bit). The VLM registry half is the
+        // engine decision upstream leaves to the caller: standalone Qwen MTP
+        // checkpoints carry an empty vision_config for both target families, so
+        // only the loaded target says which drafter class fits it.
+        let drafter = embeddedMTPHead ? modelId : standaloneMTPCompanionId(for: modelId)
+        return (true, drafter, targetIsVlm)
     }
     let drafter: String
-    if isQwen {
-        drafter = modelId
-    } else if lower.contains("12") {
+    if lower.contains("12") {
         drafter = "mlx-community/gemma-4-12B-it-assistant-bf16"
     } else if lower.contains("31") {
         drafter = "mlx-community/gemma-4-31B-it-assistant-bf16"
     } else {
         drafter = "mlx-community/gemma-4-26B-A4B-it-assistant-bf16"
     }
-    return (true, drafter)
+    // The Gemma-4 assistant lives in the shared registry whatever the target
+    // family (its type declares no visionLanguage override), so VLM never
+    // re-routes it.
+    return (true, drafter, false)
+}
+
+/// Standalone companion id: `X-4bit` → `X-MTP-4bit`, plain `X` → `X-MTP-4bit`.
+/// The registered companion keeps the main repo's quantization marker
+/// (`Qwen3.8-27B` → `Qwen3.8-27B-MTP-4bit`), so the marker is carried, not guessed.
+private func standaloneMTPCompanionId(for modelId: String) -> String {
+    let lower = modelId.lowercased()
+    guard let range = lower.range(of: #"-\d+(\.\d+)?bit$"#, options: .regularExpression) else {
+        return modelId + "-MTP-4bit"
+    }
+    let offset = lower.distance(from: lower.startIndex, to: range.lowerBound)
+    let insertAt = modelId.index(modelId.startIndex, offsetBy: offset)
+    return modelId[..<insertAt] + "-MTP" + modelId[insertAt...]
 }
 
 // MARK: - Pressure corroboration
