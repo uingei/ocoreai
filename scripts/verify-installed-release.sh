@@ -88,7 +88,11 @@ EOF
 launch(){ 
   for p in $(pgrep -f "$APP/Contents/MacOS" 2>/dev/null); do kill -TERM "$p"; done; sleep 3
   for p in $(pgrep -f "$APP/Contents/MacOS" 2>/dev/null); do kill -9 "$p"; done; sleep 1
-  OCOREAI_ENABLE_HTTP=1 OCOREAI_APPROVAL_POLICY=auto open -n "$APP"
+  # No OCOREAI_ENABLE_HTTP here on purpose: injecting it would supply the premise this launch is
+  # meant to test — that the installed app serves the inference API on its own, which is what makes
+  # one installed app both layers. OCOREAI_APPROVAL_POLICY=auto stays: unattended tool approval is
+  # this probe's own need, not a product premise.
+  OCOREAI_APPROVAL_POLICY=auto open -n "$APP"
   local ok=0; for _ in $(seq 1 40); do curl -s -m 3 http://127.0.0.1:8080/health >/dev/null 2>&1 && { ok=1; break; }; sleep 2; done
   [ "$ok" = 1 ]
 }

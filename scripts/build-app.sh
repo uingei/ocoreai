@@ -16,8 +16,17 @@ if [ -z "${SDKROOT:-}" ]; then
   echo "🔨 Resolving the delivery route (CoreAI-free SDK)..."
   eval "$(bash "$(dirname "$0")/toolchain-contract.sh" print-delivery-env)"
 fi
-echo "🔨 Building release... sdk=${SDKROOT:-ambient} traits=appStore"
-swift build -c release --traits appStore ${OCOREAI_DELIVERY_FLAGS:-}
+# `--traits appStore` has exactly one runtime effect in the whole tree (`App.swift`'s bridge branch —
+# grep '#if.*appStore' Sources/ Tests/ returns that one site): it turns the local inference API OFF
+# unless `OCOREAI_ENABLE_HTTP=1`. That rule exists for App Store review, and the store route was
+# retired (no `appstore` make-target survives), yet it was applied to the only artefact a stranger
+# installs — so the shipped desktop app ran zero listeners and no external harness could reach the
+# engine it hosts. The DMG therefore ships both layers by default; `APPSTORE_TRAIT=1` puts the
+# constraint back for a build that actually goes through the store.
+TRAITS=()
+if [ -n "${APPSTORE_TRAIT:-}" ]; then TRAITS=(--traits appStore); fi
+echo "🔨 Building release... sdk=${SDKROOT:-ambient} traits=${TRAITS[*]:-none (bridge on by default)}"
+swift build -c release ${TRAITS[@]+"${TRAITS[@]}"} ${OCOREAI_DELIVERY_FLAGS:-}
 
 # 1b. Judge the shape of what ships. A bare `swift build` produces whichever shape the ambient
 #     SDK carries, and this script's output is the bundle a user installs: an SDK-26 image and a

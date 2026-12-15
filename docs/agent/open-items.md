@@ -788,6 +788,28 @@ it waits honestly; every behavior change named here rides an existing flag or re
   `truncated:` to `addMessage` has no gate, because `chat()` has no scripted-engine test harness (every
   `finishReason` hit in `Tests/` is a wire DTO, not the GUI lane) and GUI driving is not a gate while new
   gates are frozen. It rides the same door as the row above: a scripted `chat()` harness would pin both.
+- **`/v1/models` advertises checkpoints the engine can never serve**. Measured 12-15 on the installed app's
+  own API (`curl 127.0.0.1:8080/v1/models`, loopback, no env in the launching shell):
+  `ready mlx-community/Qwen3.6-35B-A3B-MTP-4bit` and `ready mlx-community/LFM2.5-Embedding-350M-4bit` — the
+  drafter-only and embedder rows sit beside the servable ones with no distinction. Not a lie in the field's
+  own terms (`state` is load-state — `OpenAIModels.swift` defines it as `loading → ready`, and `unsupported`
+  is reserved for a refusal the engine actually gave, `EnginePool.unsupportedLoads`), and the request path is
+  honest: a drafter request answers 400 `model_unsupported` naming the cause (measured 12-09, probe 66). It is
+  a discovery trap for exactly the external consumers the API exists to serve — openclaw paid an 8-retry
+  "overloaded" storm there before the 400-family was classified fatal. Fix shape (needs an owner-sightable
+  contract, so it is not taken unilaterally): a **separate** axis on the row sourced from
+  `ModelStore.isDrafterOnlyArtifact` / `isEmbedderModel` — e.g. `servable: false` or a `role` enum — leaving
+  `state` meaning load-state. A new wire field is a promise to third-party harnesses; that class is
+  owner-held, so this row carries the candidate shapes and the instrument line, not a decision.
+- **The inference API is on by default in the shipped app and no face says so**. Since the DMG stopped
+  carrying the `appStore` trait, the installed app binds `127.0.0.1:8080` at launch with no setting, no
+  status line and no way to switch it off (`grep -n '8080\|Bridge\|HTTP' Sources/ocoreai/UI/Views/SettingsView.swift`
+  → nothing; the only UI-side mention of the var is `SettingsStore`'s precedence ladder). A port conflict sets
+  `lifecycleState = .degraded` and leaves only a log line (`App.swift` `startHTTPServer`), so a user whose 8080
+  is taken by another engine gets a silently absent API. What the next round owes: one Settings line naming the
+  resolved host:port, the on/off lever, and honest copy for the busy-port case — the boundary stays as measured
+  (loopback bind, `interactive` approval default, CORS/browser write off, rate limits on). New surfaces are
+  frozen while the adoption line is flat, so this is a named debt, not a free pass.
 - **Prefix questions ruled by the field's shipped shape**. Sglang keys identity in, so a cross-
   conversation share misses, never collides (`hicache_key_scheme.py:34`), and no serving tree refuses
   a changed instruction. Vllm logs and degrades to a standard completion (`message_assembly.py:99`).

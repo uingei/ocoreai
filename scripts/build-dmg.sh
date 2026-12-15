@@ -5,7 +5,8 @@
 # 零外部依赖: 只用 macOS 自带 hdiutil, 不需要 create-dmg / node。
 #
 # 用法:
-#   bash scripts/build-dmg.sh            # release + appStore trait → dist/ocoreai.dmg
+#   bash scripts/build-dmg.sh            # release, 本地推理 API 默认开 → dist/ocoreai.dmg
+#   APPSTORE_TRAIT=1 bash scripts/build-dmg.sh   # 仅真正走 App Store 的构建才加回 trait
 #   DIST="dist" bash scripts/build-dmg.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."

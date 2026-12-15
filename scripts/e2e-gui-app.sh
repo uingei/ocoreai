@@ -97,7 +97,9 @@ cleanup_app() {
     if [ -n "${SCRATCH_E2E:-}" ]; then rm -rf "$SCRATCH_E2E"; fi
 }
 trap cleanup_app EXIT
-OCOREAI_ENABLE_HTTP=1 OCOREAI_APPROVAL_POLICY=auto open "$APP"
+# No OCOREAI_ENABLE_HTTP: this leg verifies the shipping artefact, and an app that needs an env var
+# to answer the wire is not shipping both layers. Health below is the premise-under-test, not a setup step.
+OCOREAI_APPROVAL_POLICY=auto open "$APP"
 echo "launched $APP (pid group via open)"
 CLOCK_LAUNCH=$SECONDS
 
