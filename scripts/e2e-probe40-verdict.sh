@@ -108,7 +108,7 @@ EOF
 
   # 5. regression — the subject was absent: the pinned checkpoint is not ready, no turn ran at all.
   cat > "$TMP/regression-pin.log" <<'EOF'
-  FAIL  OCOREAI_PROBE_MODEL=nonexistent/model is not a ready checkpoint on this server — the subject of the run was named and is absent, so nothing was measured
+  FAIL  OCOREAI_PROBE_MODEL=nonexistent/model is not a ready checkpoint this server answers — the subject of the run was named and is absent, so nothing was measured
   NOTE  §2 skipped — /v1/models reports no ready checkpoint; task success is a claim about a model, and with none resident there is nothing to judge
   XFAIL open §2 unmeasured: no resident checkpoint
 EOF

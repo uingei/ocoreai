@@ -555,7 +555,8 @@ final class ModelManager {
                     id: key,
                     maxContext: r.contextLength ?? 0,
                     isVlm: r.isVlm,
-                    paramsCustomized: !config.isDefault))
+                    paramsCustomized: !config.isDefault,
+                    isDrafterOnly: r.isDrafterOnly))
         }
         return (out, configs)
     }
@@ -622,9 +623,15 @@ final class ModelManager {
     /// The chat picker's own list: what a turn may be handed. Artifacts stay off it — the
     /// picker's default selection is its first row, and an embedder id sorts ahead of the
     /// chat checkpoints, so the first row of an unfiltered list can be a model that can never chat.
+    /// Two artifact kinds are known before any load: an embedder (``isEmbedderModel(_:)``, an id
+    /// table) and a drafter-only checkpoint (`ModelStore.drafterOnlyModelTypes`, read from the
+    /// checkpoint's own `model_type`) — the second was measured live 12-15 on the shipped bundle,
+    /// where an MTP companion sat second in this picker. The Models page still lists both: an
+    /// artifact is installed, and the wire's 400 `model_unsupported` stays the backstop for a
+    /// third kind this filter does not know.
     /// Pure and `nonisolated` for the same reason as ``isLocallyReady(_:localModels:)``.
     nonisolated static func chatSelectableIds(_ models: [ModelID]) -> [String] {
-        models.filter { !isEmbedderModel($0.id) }.map { $0.id }
+        models.filter { !$0.isDrafterOnly && !isEmbedderModel($0.id) }.map { $0.id }
     }
 
     // MARK: - Convenience

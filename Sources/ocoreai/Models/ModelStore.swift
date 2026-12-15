@@ -364,6 +364,41 @@ enum ModelStore {
         /// `var` + default: Swift's member initializer does NOT generate a parameter for a
         /// defaulted `let` (extra argument error); only `var` becomes a defaulted init parameter.
         var contextLength: Int? = nil
+        /// Whether the checkpoint is a drafter-only artifact: it takes a turn on no face.
+        /// Set by ``discoverReady`` from the checkpoint's own `model_type`.
+        var isDrafterOnly: Bool = false
+    }
+
+    /// `model_type` values that name a drafter-only checkpoint — a checkpoint upstream loads
+    /// only as a speculative drafter, so requesting it as a target dies at the factory with
+    /// `unsupportedModelType` (measured live 12-09: `Unsupported model type: qwen3_5_mtp`).
+    /// Upstream keeps its layout table private, so the names are restated here from
+    /// mlx-swift-lm `Libraries/MLXLLM/Models/Qwen35MTP.swift:389` (`qwen3_5_mtp`/`qwen3_8_mtp`
+    /// marked `.standalone`) and `Libraries/MLXVLM/Models/Gemma4Assistant.swift:45,441`
+    /// (the two gemma assistant drafters).
+    ///
+    /// If upstream later learns to serve one of these as a target, this list is stale in the
+    /// safe direction: the checkpoint stays off the chat picker while the engine's own 400
+    /// `model_unsupported` remains the backstop for anything the list misses. Only an observed
+    /// refusal may set `/v1/models` `state: "unsupported"` (`EnginePool.unsupportedLoads`),
+    /// so this fact never denies a capability on the wire.
+    static let drafterOnlyModelTypes: Set<String> = [
+        "qwen3_5_mtp", "qwen3_8_mtp", "gemma4_assistant", "gemma4_unified_assistant",
+    ]
+
+    /// The checkpoint's declared `model_type`, nil when unreadable. Top level only: a
+    /// composite target declares its own type there, not the drafter's.
+    static func modelType(weightsDir: URL) -> String? {
+        guard
+            let data = try? Data(contentsOf: weightsDir.appendingPathComponent("config.json")),
+            let config = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return nil }
+        return config["model_type"] as? String
+    }
+
+    static func isDrafterOnlyArtifact(weightsDir: URL) -> Bool {
+        guard let modelType = modelType(weightsDir: weightsDir) else { return false }
+        return drafterOnlyModelTypes.contains(modelType)
     }
 
     /// Resolve a ready model's served context window from its on-disk config.
@@ -425,7 +460,11 @@ enum ModelStore {
         let fm = FileManager.default
         var out: [ReadyModel] = []
         var seen = Set<String>()
+        // One site for the artifact fact, so every discovery route (hub, legacy, local)
+        // answers it the same way.
         func add(_ m: ReadyModel) {
+            var m = m
+            m.isDrafterOnly = isDrafterOnlyArtifact(weightsDir: m.weightsDir)
             let key = m.id
             if seen.insert(key).inserted { out.append(m) }
         }

@@ -69,9 +69,12 @@ source the engine used — never a literal typed into a view.
 captured: fatal by default (what CI runs); local release passes `GUI_REQUIRE_PIXELS=0` and says the
 evidence was skipped. `scripts/e2e-gui-app.sh` adds
 the model-dependent half (version == tag, the :8080 listener *is* the bundle binary, one real completion
-`'OCOREAI_GUI_E2E_OK'`, graceful SIGTERM). None of it licenses "the GUI works": the bridge is opt-in
-(App Store builds serve nothing), CI skips the completion leg, and Accessibility-driven control
-automation is unverified.
+`'OCOREAI_GUI_E2E_OK'` on the pinned first-run checkpoint, graceful SIGTERM). None of it licenses
+"the GUI works": the bridge is opt-in (App Store builds serve nothing) and CI skips the completion leg.
+Accessibility-driven control was unverified until 12-15, when it was driven by hand on the installed
+bundle — sidebar rows, the model menu and its rows, the composer and the reply — with nothing gated
+from it, so "a driver exists here" is not "a gate exists"; shape and caveats: `docs/agent/open-items.md`
+§ "GUI e2e proves the window, not the driving".
 Their seam is `ChatState.chat` (`ViewModels/ChatViewModel.swift`); `ChatView.sendMessage` delegates to it.
 `ChatStateSendPathTests` executes it (live: `OCOREAI_GUI_LIVE=1`).
 

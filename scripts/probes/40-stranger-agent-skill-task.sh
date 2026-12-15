@@ -204,25 +204,44 @@ if [ "$READY" = "1" ]; then
   # made by /v1/models list order, so two runs of one tree could report opposite verdicts and the
   # log would not say why. OCOREAI_PROBE_MODEL names the subject; a pinned id that is not ready is a
   # harness fault reported as one, never a silent fallback onto whatever else is resident.
+  # A pre-attempt `ready` is disk truth (probe 66 A1), so a never-attempted drafter-only row passes
+  # it and then answers 400 — probe 53 measured that on 12-12, and this probe met the same row twice
+  # on 12-15 (`Qwen3.6-35B-A3B-MTP-4bit`, once under the GUI e2e, once here: §2 unmeasured). So a
+  # candidate is trusted only once probed, the shape probe 53 already runs. A 503 counts as a chat
+  # arm: the server is honest about work in progress, and skipping a slow arm would silently move
+  # the verdict to a different model than the one the list put first.
   PIN="${OCOREAI_PROBE_MODEL:-}"
-  MODEL="$(curl -sS -m 20 "$BASE/v1/models" 2>/dev/null | python3 -c '
+  READY_ARMS="$(curl -sS -m 20 "$BASE/v1/models" 2>/dev/null | python3 -c '
 import json, sys
-pin = sys.argv[1]
 try:
     data = json.load(sys.stdin).get("data", [])
 except Exception:
     data = []
-ready = [m.get("id", "") for m in data if str(m.get("state", "ready")) == "ready"]
-print((pin if pin in ready else "") if pin else (ready[0] if ready else ""))
-' "$PIN" 2>/dev/null || true)"
+for m in data:
+    if str(m.get("state", "ready")) == "ready" and m.get("id"):
+        print(m["id"])
+' 2>/dev/null || true)"
+  MODEL=""
+  while IFS= read -r arm; do
+    [ -n "$arm" ] || continue
+    if [ -n "$PIN" ] && [ "$arm" != "$PIN" ]; then continue; fi
+    ping="$(curl -sS -m 180 -o /dev/null -w '%{http_code}' -X POST "$BASE/v1/chat/completions" \
+      -H 'content-type: application/json' \
+      -d "{\"model\":\"$arm\",\"max_tokens\":1,\"stream\":false,\"messages\":[{\"role\":\"user\",\"content\":\"ping\"}]}" \
+      2>/dev/null || echo 000)"
+    case "$ping" in
+      200 | 503) MODEL="$arm"; break ;;
+    esac
+  done <<< "$READY_ARMS"
   if [ -n "$PIN" ] && [ "$MODEL" != "$PIN" ]; then
     READY=0
-    probe_fail "OCOREAI_PROBE_MODEL=$PIN is not a ready checkpoint on this server" \
-      " the subject of the run was named and is absent, so nothing was measured — the probe does not" \
+    probe_fail "OCOREAI_PROBE_MODEL=$PIN is not a ready checkpoint this server answers" \
+      " the subject of the run was named and is absent or refused, so nothing was measured — the probe does not" \
       " fall back to another model, because the verdict is about the model it names"
   elif [ -z "$PIN" ]; then
-    probe_note "§2 checkpoint chosen by /v1/models list order (pin it with OCOREAI_PROBE_MODEL to make" \
-      " this run comparable with another one; the verdict is a claim about this checkpoint only)"
+    probe_note "§2 checkpoint is the first ready row that survived a probe turn (pin it with" \
+      " OCOREAI_PROBE_MODEL to make this run comparable with another one; the verdict is a claim" \
+      " about this checkpoint only)"
   fi
   if [ -z "$MODEL" ]; then
     READY=0

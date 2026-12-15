@@ -76,6 +76,16 @@ it waits honestly; every behavior change named here rides an existing flag or re
   instrument is one line (`git show <latest tag>:Sources/.../ConfigStruct.swift | grep modelId`); a
   ruled fix a stranger cannot install is not shipped. The tag half waits on the owner's publish
   authorisation (the v0.1.19 round records it as an authorised lane).
+  **12-15 adds two reach limits the "move the default" ruling silently assumed.** (1) It is a default,
+  not a migration: `ModelConfigEntry.init(from:)` decodes `modelId` as required whenever the key is
+  present, so any install with a written `~/.ocoreai/config.yaml` keeps its chosen arm forever —
+  this host's own file reads `modelId: mlx-community/gemma-4-e2b-it-4bit` while main's `defaultEntry`
+  is the eval baseline. Making that number move for existing installs is a product call about
+  overwriting a choice the user made, not an engine gap. (2) The installed-vs-released instrument has
+  a vacuous arm: `scripts/version.sh` prints the newest tag, so a local build of a tree 142 commits
+  past `v0.1.19` stamps `0.1.19`, and both `e2e-gui-app.sh`'s version-parity leg and
+  `verify-installed-release.sh`'s "installed version == tag" check then pass for bytes no release
+  carries. Neither compares content; the honest reading of that PASS is "the stamp was current".
 - Load waiter: `Retry-After` on the loading 503, and a pool-owned load task so the prewarm row gets its Stop. Ruled yes.
 - Compat faces injecting our workspace context: **ruled pure** — the engine faces serve only what the caller
   sends; our context reaches a turn only by explicit opt-in (the shape already in flight). The field agrees and
@@ -180,6 +190,19 @@ it waits honestly; every behavior change named here rides an existing flag or re
   read 12-14, not a live measurement) — honest but slow (the load attempt
   first); a pre-check would owe the model_type read `ReadyModel` does not carry.
   The picker still offers it; registered, not fixed.
+  **12-15 — the drafter half closed at the picker rung, and with it the 12-14 "likelihood is low"
+  premise.** Measured on the shipped bundle in this host's accessibility tree: the menu's second
+  row read `mlx-community/Qwen3.6-35B-A3B-MTP-4bit` verbatim, and `/v1/models` listed that arm
+  beside the chat arms as `state:"ready"` — so `scripts/e2e-gui-app.sh`'s own `data[0]` pick landed
+  on it and reddened a healthy artifact. The read `ReadyModel` did not carry now exists:
+  `ModelStore.drafterOnlyModelTypes` + `ModelStore.modelType(weightsDir:)`, classified at the one
+  `add` site of `discoverReady`, carried by `ReadyModel.isDrafterOnly` → `ModelID` →
+  `chatSelectableIds`. Deliberate scope: only the *offer* is cut. The turn boundary still refuses
+  embedders alone, so a checkpoint this name table misjudges answers with the engine's own 400
+  `model_unsupported` instead of a refusal this tree invented, and `/v1/models` keeps the 12-09
+  rule (only an observed refusal may say `unsupported` — `EnginePool.unsupportedLoads`).
+  Unchanged remainder, same kind: an artifact class neither the id table nor the type table knows
+  still reaches the picker, pays one load attempt, and is then refused honestly.
 
 - **The crash handler's signal path is not async-signal-safe — it can deadlock on exactly the crashes it exists for** (Security/). Convicted 12-04 by the full-repo review, site read at the object: the POSIX signal handler in `GlobalCrashHandler.swift` calls `writeCrash`, which builds Foundation strings, formats a date, walks `Thread.callStackSymbols` and writes a file atomically — none async-signal-safe. A SIGSEGV/SIGBUS landing inside malloc makes the handler allocate on the held lock: the process hangs, no crash log, no OS report, `abort()` never reached; and a SIGSEGV runs `writeCrash` twice (handler → `abort()` → the SIGABRT handler). The file's own comment claims "Thread-safe on macOS", conflating thread safety with signal safety. Registered at all three entries (GUI `Application.swift`, headless `HeadlessServer.swift`, ACP `ACPAgent.swift`). The corpus ships the counter-shape: Rapid-MLX's pure-C async-signal-safe handler (`apple-product-practice.md` practice 5). **Owner call, two options**: (a) minimal signal-safe handler — pre-opened fd + `write(2)` of a static string, zero allocation; (b) drop the POSIX signal handlers, keep `NSUncaughtExceptionHandler` (normal context) and let OS crash reports be the diagnosis. Either way the comment's claim goes. P7's "crash-handler reality check" row is this seat's delta home.
 **Resolved 12-06 — option (b), landed**: the POSIX signal handler is removed (the deadlock class is gone), `NSUncaughtExceptionHandler` stays (normal context — Foundation safe there), and signal crashes are the OS's to report (richer: backtrace + registers + binary images in DiagnosticReports). macOS now matches the iOS path, which never installed signal handlers — alignment to a proven shape, not a new design. Nothing in the tree read the custom signal log and no gate pinned the handler, so the removal is lossless; the header's "thread-safe" claim is replaced with the why-there-is-none rationale. Gate `GlobalCrashHandlerTests` (red-sampled: re-adding a `signal(` install reddens it) pins both halves — no `signal(`/`sigaction(` in code, and `NSSetUncaughtExceptionHandler` still present. Full verdict in `closed-items-log.md`.
@@ -735,9 +758,19 @@ it waits honestly; every behavior change named here rides an existing flag or re
 - **Screen capture cannot start a stream headlessly** (Multimodal/). Authorized, display attached, still
   "cannot start stream", while the camera on the same box delivers: an SCStream-in-no-GUI-session limit,
   not TCC. `screenStatus` is `ready` only after a delivered frame.
-- **GUI e2e proves the window, not the driving**. The completion leg stays the escalation tier's:
-  the field ships model-backed agent gates on self-hosted silicon only (Rapid-MLX's `agent-gate.yml`).
-  Accessibility control unverified. Scope: `UI/AGENTS.md` § GUI end-to-end.
+- **GUI e2e proves the window, not the driving — driving now measured, still ungated**. The completion
+  leg stays the escalation tier's: the field ships model-backed agent gates on self-hosted silicon only
+  (Rapid-MLX's `agent-gate.yml`). Accessibility control was unverified until 12-15, when this host drove
+  the installed bundle end to end with `AXUIElement` + `CGEvent` (a throwaway probe, not a gate — new
+  gates are frozen): it read the sidebar nav, opened the model menu and read its rows verbatim, picked an
+  arm, typed into the composer and read the reply out of the tree (`ocoreai: GUI_AX_OK` on the LFM3 arm).
+  Two instrument facts a future driver owes: a `List` row exposes no `AXPress` (only
+  `AXShowDefaultUI`/`AXShowAlternateUI`), so selection needs a posted mouse click or `AXPick` on a menu
+  item; and a `CGEvent` Return does not fire the composer's `onSubmit` while System Events'
+  `keystroke return` does — the product's plain-Return-to-send was proven that way, so the missed submit
+  is the driver's shape, not the app's. The row stays open because nothing gates this: the driving
+  harness the tool-surface flip waits on (§ "A turn's tool surface costs 19 points") still does not exist
+  as a gate. Scope: `UI/AGENTS.md` § GUI end-to-end.
 - **Prefix questions ruled by the field's shipped shape**. Sglang keys identity in, so a cross-
   conversation share misses, never collides (`hicache_key_scheme.py:34`), and no serving tree refuses
   a changed instruction. Vllm logs and degrades to a standard completion (`message_assembly.py:99`).

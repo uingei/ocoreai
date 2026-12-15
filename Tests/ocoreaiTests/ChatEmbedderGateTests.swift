@@ -16,6 +16,14 @@
 /// BEFORE the download gate — the backstop for the routes the picker does not cover (the
 /// default-model fallback, a rerun, a stale selection).
 ///
+/// A second artifact kind joined the picker's filter on 12-15, measured on the shipped bundle:
+/// a drafter-only checkpoint (`…-MTP-4bit`) sat second in the chat menu, and the GUI e2e's
+/// own `data[0]` pick landed on it. Its fact is per-checkpoint, not per-id, so it rides the
+/// discovery record (`ModelStore/ReadyModel/isDrafterOnly` from the checkpoint's `model_type`)
+/// rather than a name table, and only the offer is cut: the turn boundary keeps refusing
+/// embedders alone, because a checkpoint this filter misjudges still answers the engine's own
+/// 400 `model_unsupported` instead of a refusal this tree invented.
+///
 /// Weight-free, engine-free, disk-free: the artifact fact is an injected seam (the
 /// `isModelReadyForTurn` pattern), so every boundary arm asserts state a user would read.
 /// The send site is the one boundary a test cannot drive (no window on this host), so a
@@ -48,6 +56,19 @@ private func count(_ needle: String, in text: String) -> Int {
 @Suite("Chat turn gate — embedding models never take a GUI turn")
 struct ChatEmbedderGateTests {
 
+    /// The repo root, walked from this file's path (the shape every scan in this suite uses).
+    private static func repoRoot() throws -> URL {
+        var repoRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        while repoRoot.path != "/",
+            !FileManager.default.fileExists(
+                atPath: repoRoot.appendingPathComponent("Package.swift").path)
+        {
+            repoRoot.deleteLastPathComponent()
+        }
+        #expect(repoRoot.path != "/", "repo root not found from \(#filePath)")
+        return repoRoot
+    }
+
     // MARK: - The fact home
 
     @Test("isEmbedderModel: normalized membership — prefixed ids fire, chat models do not")
@@ -66,6 +87,8 @@ struct ChatEmbedderGateTests {
     func pickerListDropsArtifacts() {
         let models = [
             ModelID(id: "mlx-community/LFM2.5-Embedding-350M-4bit"),
+            // The 12-15 live row: an MTP companion offered second in the shipped picker.
+            ModelID(id: "mlx-community/Qwen3.6-35B-A3B-MTP-4bit", isDrafterOnly: true),
             ModelID(id: "mlx-community/LFM3-1.7B-MLX-4bit"),
             ModelID(id: "mscope:mlx-community/Qwen3.5-0.8B-4bit"),
         ]
@@ -76,6 +99,71 @@ struct ChatEmbedderGateTests {
         #expect(
             ModelManager.chatSelectableIds(
                 [ModelID(id: "mscope:mlx-community/LFM2.5-Embedding-350M")]) == [])
+        // The flag alone is the fact: the same id without it is an ordinary checkpoint.
+        #expect(
+            ModelManager.chatSelectableIds(
+                [ModelID(id: "mlx-community/Qwen3.6-35B-A3B-4bit")])
+                == ["mlx-community/Qwen3.6-35B-A3B-4bit"])
+    }
+
+    // MARK: - The drafter-only fact (per checkpoint, read from disk)
+
+    @Test(
+        "isDrafterOnlyArtifact: the checkpoint's own model_type decides, byte-exact per arm",
+        arguments: [
+            ("qwen3_5_mtp", true), ("qwen3_8_mtp", true),
+            ("gemma4_assistant", true), ("gemma4_unified_assistant", true),
+            // A target of the same family, and a plain chat checkpoint: never refused.
+            ("qwen3_5_moe", false), ("gemma4", false), ("lfm2_vit", false),
+            // Unreadable config and a non-string value report "not an artifact": the picker
+            // offers the model and the engine's own refusal answers if it was wrong.
+            ("<absent>", false), ("<not-json>", false), ("{\"model_type\": 7}", false),
+        ]
+    )
+    func diskFactReadsTheDeclaredModelType(declared: String, isArtifact: Bool) throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "ocoreai-drafter-fact-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let body: String
+        switch declared {
+        case "<absent>": body = ""
+        case "<not-json>": body = "not json at all"
+        case let s where s.contains("model_type"): body = s
+        case let s: body = #"{"model_type":"\#(s)"}"#
+        }
+        if !body.isEmpty {
+            try Data(body.utf8).write(to: dir.appendingPathComponent("config.json"))
+        }
+        #expect(ModelStore.isDrafterOnlyArtifact(weightsDir: dir) == isArtifact, "arm \(declared)")
+        // Floor: the arms that must be true are the upstream-registered drafter names, so a
+        // gutted table cannot pass this suite by refusing nothing.
+        if isArtifact { #expect(ModelStore.drafterOnlyModelTypes.contains(declared)) }
+    }
+
+    @Test(
+        "discovery carries the fact: every ready model is classified at the one add site"
+    )
+    func discoveryClassifiesEveryReadyModel() throws {
+        let repoRoot = try Self.repoRoot()
+        let store = try String(
+            contentsOf: repoRoot.appendingPathComponent("Sources/ocoreai/Models/ModelStore.swift"),
+            encoding: .utf8)
+        // Floor: the scan read the discovery file, not a gutted neighbour.
+        #expect(store.contains("static func discoverReady"), "wrong file or a gutted one")
+        let flat = store.components(separatedBy: .whitespacesAndNewlines).joined()
+        #expect(
+            count("m.isDrafterOnly=isDrafterOnlyArtifact(weightsDir:m.weightsDir)", in: flat) == 1,
+            "the one add() site classifies, so no discovery route is left unclassified")
+        let manager = try String(
+            contentsOf:
+                repoRoot.appendingPathComponent("Sources/ocoreai/UI/ViewModels/ModelManager.swift"),
+            encoding: .utf8)
+        #expect(manager.contains("func mergeLocalModels"), "wrong file or a gutted one")
+        let managerFlat = manager.components(separatedBy: .whitespacesAndNewlines).joined()
+        #expect(
+            count("isDrafterOnly:r.isDrafterOnly", in: managerFlat) == 1,
+            "the ready roster carries the fact into the picker's input")
     }
 
     @Test("the picker's list is the filtered one — modelIdStrings delegates to it")

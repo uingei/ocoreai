@@ -34,11 +34,13 @@ FIRST_RUN_COLD="${FIRST_RUN_COLD:-0}"
 COLD_DIR=""
 if [ "$FIRST_RUN_COLD" = 1 ]; then
   COLD_DIR="$(cd "$(mktemp -d -t ocoreai-coldcache-XXXXXX)" && pwd -P)"
-  # Pinned to the first-run default (owner ruling 12-03: the eval baseline), full hub id — the
-  # bare-id refusal was measured on gemma; letting /v1/models choose risks a 35B checkpoint on a
-  # host that cannot hold two engines.
-  MODEL="${MODEL:-LiquidAI/LFM3-1.7B-MLX-4bit}"
 fi
+# Pinned in both legs (owner ruling 12-03: the eval baseline is the first-run default), full hub
+# id — the bare-id refusal was measured on gemma, and picking from the environment stopped being
+# possible: `data[0]` of /v1/models chose `Qwen3.6-35B-A3B-MTP-4bit` on 12-15, a drafter-only
+# checkpoint the row advertises `ready` and the engine refuses, so a warm run reddened on a
+# healthy artifact. A host that cannot hold two engines would likewise have timed a 35B.
+MODEL="${MODEL:-LiquidAI/LFM3-1.7B-MLX-4bit}"
 SCRATCH_E2E="$(mktemp -d -t ocoreai-e2e-XXXXXX)"
 
 # 1. Artifact must not be stale: bundle version == the version this tree resolves to.
@@ -206,11 +208,7 @@ print("yes" if os.path.realpath(sys.argv[1]).startswith(os.path.realpath(sys.arg
   echo "✅ cold leg: $MODEL reached $DL_CACHE in $((CLOCK_DOWNLOAD - CLOCK_HEALTH))s · ${ON_DISK:-?} KB on disk"
 fi
 
-# 4. One real completion through the GUI bridge (default model from /v1/models).
-if [ -z "$MODEL" ]; then
-  MODEL="$(curl -s -m 10 "http://127.0.0.1:${PORT}/v1/models" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["data"][0]["id"] if d.get("data") else "")')"
-fi
-[ -n "$MODEL" ] || { echo "❌ no model served"; exit 1; }
+# 4. One real completion through the GUI bridge, on the pinned first-run default above.
 echo "model: $MODEL"
 # `state` is how this server says "loadable", and a cold start answers with a model that is
 # still loading. Timing a completion from that moment would report the queue, not the

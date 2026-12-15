@@ -22,10 +22,14 @@ struct ModelID: Identifiable, Hashable {
     /// weights are already on disk (no store row, no window task), so the card
     /// that says "启动中" asks this, not `downloadingModelId`.
     let isPoolLoading: Bool
+    /// Whether the on-disk checkpoint is a drafter-only artifact (`ModelStore.drafterOnlyModelTypes`).
+    /// False for a loaded model: an entry that reached the pool demonstrably generates.
+    var isDrafterOnly: Bool = false
 
     init(
         id: String, maxContext: Int = 0, vocabSize: Int = 0, tokenizer: String = "",
-        isVlm: Bool = false, paramsCustomized: Bool = false, isPoolLoading: Bool = false
+        isVlm: Bool = false, paramsCustomized: Bool = false, isPoolLoading: Bool = false,
+        isDrafterOnly: Bool = false
     ) {
         self.id = id
         self.maxContext = maxContext
@@ -34,6 +38,7 @@ struct ModelID: Identifiable, Hashable {
         self.isVlm = isVlm
         self.paramsCustomized = paramsCustomized
         self.isPoolLoading = isPoolLoading
+        self.isDrafterOnly = isDrafterOnly
     }
 
     static func fromListModels(_ entry: [String: String]) -> ModelID {
