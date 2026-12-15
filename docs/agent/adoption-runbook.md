@@ -166,6 +166,17 @@ read `GET /v1/capabilities`, invariant 2 cuts both ways):
   on `mlx-community/Qwen3.6-35B-A3B-4bit` (six `StdTurn` turns all `stopReason=stop`,
   deliverable byte-verified, harness usage `cacheRead=86020` — our accounting carried). The
   `reasoning:false` noise is isomorphic to LFM3's: consumer-side, not our face.
+- **12-15 second harness: codex-cli 0.162.1 × the responses face, no config edits** — the
+  provider rides `-c` overrides (`model_provider=ocoreai` +
+  `model_providers.ocoreai.{name,base_url=http://127.0.0.1:8100/v1,env_key=OCOREAI_API_KEY,
+  wire_api=responses}`), so the owner's `~/.codex/config.toml` stays untouched. exec-mode
+  gotchas, both measured the same session: the fixture dir must be a git repo (or
+  `--skip-git-repo-check`), and codex reads stdin unless it is closed (`< /dev/null`). The
+  round itself: seeded threshold bug on the 35B ready arm, one line (`> 3` → `>= 3`), tests
+  file byte-identical to the seed, manual re-run `OK`, our prefix lines in the server log
+  (`Prefix cache reused 10465 of 10490`), harness token count (11 189) booked off our usage
+  fields. The session's one ERROR line is codex reaching for `chatgpt.com/backend-api/ps/mcp`
+  — consumer-side noise, not the wire.
 
 ## The first screen. Twenty lines decide
 

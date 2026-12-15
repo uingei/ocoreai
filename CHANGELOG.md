@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-15
 
+**12-15 wedge(外部触点轮,第二个 harness):codex-cli 0.162.1 经 responses 面在 35B ready 臂独立跑完 seeded bug-fix——当日产品 commit 由外部消费者收口**
+- 改进了:产品代码零改动;今天的引擎选择改动(`0877dc31`)由非 openclaw 的真实 harness 在 shipped 默认配置(spec off 的默认道)上消费一遍——「external touch 收口」本轮补上。provider 全程 `-c` 覆盖,owner 的 `~/.codex/config.toml` 字节未动;exec 模式两个当场量到的坑(git-repo 检查、stdin 读取)入 runbook wedge 段。
+- 证明:产物物理核验——`cart.py` 一行 `> 3`→`>= 3`(`git diff --stat`:仅此一文件一行)、`test_cart.py` sha 与种子逐字(`6d0a1a52…`)、手复 `python3 -m unittest test_cart` → OK;服务器日志 `Prefix cache reused 10465 of 10490`;harness 报 token 11 189,记的是我们的 usage 字段。codex 会话里的唯一 ERROR 是它自己摸 `chatgpt.com/backend-api/ps/mcp`——消费者侧噪声,非 wire。可复核物 = /tmp/ocoreai-wedge-codex-1215、/tmp/wedge-codex-session.log、/tmp/wedge-codex-server.log。
+- 红门:无新门(adoption 冻结);证据链按 runbook 新物项配方复跑(产物字节 + Prefix 行,never the exit code)。
+- 账:① distribution 行照旧(star 1 / download 13,12-15 行由 audit-facts 自动入账,逐字平);② responses 面的日志形状与 std 道不同(本轮 1 条 StdTurn + 多条 Prefix reuse,任务完成与记账以此为证),该面日志面是否该对齐 std 道未立案——先记形状,不当缺陷;③ 同轮早些时候的 MTP 实测(本文件上一条)与本触点同二进制。
+
 **12-15 fix(engine):35B 臂的 MTP 接线路建完并实测跑通——companion 经 visionLanguage registry 加载、生成无 500;同一实测定罪该臂不值得启用(慢 2.7×+ 与 std 道字节分歧+ warm-cache 续跑 500),档位保持 parked**
 - 改进了:12-15 早点点名的下一 rung 落地。两处死因各归一处:`pureMTPDrafterSelection` 此前对 Qwen 恒答 self-spec(主 checkpoint 0 个 `mtp.*` tensor,已测),现按两个目标事实选择——索引里 `mtp.*` 有无决定主 id vs companion `<main>-MTP-4bit`(载不了则回 today 形,失败诚实落在装载梯);目标 VLM 与否(载入后 re-detect 的 `isVlm`)决定 registry——standalone Qwen MTP checkpoint 对两种目标都带空 `vision_config`,目标架构无从由 drafter 元数据推断,上游把 VLM 侧 drafter 钉在独立 registry(`MTPDrafterModelFactory.visionLanguage`),`loadMTPDrafter` 三段梯共用同一个工厂选择。text 目标行为逐字不变(默认参:embedded+非VLM → 旧值)。
 - 证明:live(当日 release 二进制,:8100,LFM 之外的 35B ready 臂,shipped config 暂翻 mtp 后按字节还原 `93f5a50d…`):ON 臂日志 `MTP Drafter loaded for mlx-community/Qwen3.6-35B-A3B-4bit: …-MTP-4bit` + `Routing through MTP speculative decoding`,无 `requires a Qwen3.5 text target`——12-15 的 wire 500 类死了。同一实测给出 parked 判决:temp 0、793 prompt/256 生成、每臂全新 serve,MTP `turn_duration_ms` 19490/15632 vs std pooled 地板 5769(≈2.7×慢);内容 temp 0 分歧(MTP 994 字符含自重复 vs std 497,各自 3/3、4/4 字节稳);第 3 次同会话续跑 500 `Qwen35 cannot continue a warm prompt cache without the model state key 'qwen35.ropeDeltas'`(1/3,throw 路,服务未死)。三项全部进 open-items 该行,启用义务已点名。
