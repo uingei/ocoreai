@@ -500,6 +500,7 @@ actor SQLiteStore {
                     token_count INTEGER DEFAULT 0,
                     tool_calls TEXT,
                     reasoning TEXT,
+                    truncated INTEGER NOT NULL DEFAULT 0,
                     embed_vector BLOB
                 );
                 """, db: db)
@@ -622,6 +623,17 @@ actor SQLiteStore {
         if !hasReasoning {
             try Self.exec(
                 sql: "ALTER TABLE messages ADD COLUMN reasoning TEXT;", db: db)
+        }
+
+        // Budget-truncation persistence. `.truncatedByBudget` is the user's only signal that
+        // an answer was cut before finishing, and it lived only in the live transcript: reopen
+        // the session and a cut answer read as a finished one. Probe-then-ADD, as above.
+        let hasTruncated =
+            messagesCols.contains { ($0["name"] as? String) == "truncated" }
+        if !hasTruncated {
+            try Self.exec(
+                sql: "ALTER TABLE messages ADD COLUMN truncated INTEGER NOT NULL DEFAULT 0;",
+                db: db)
         }
 
         // Plan 任务态 checkpoint（Recover 片 1：update_plan 快照持久化，重启可恢复面板态）

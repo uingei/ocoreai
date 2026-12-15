@@ -908,7 +908,8 @@ final class ChatState {
         role: String,
         content: String,
         toolCalls: [ToolCallRecord]? = nil,
-        reasoning: String? = nil
+        reasoning: String? = nil,
+        truncated: Bool = false
     ) async {
         guard let compressor, let sid = sessionId else { return }
         do {
@@ -918,7 +919,8 @@ final class ChatState {
                 content: content,
                 tokenCount: TokenEstimate.promptTokens(content),
                 toolCalls: toolCalls,
-                reasoning: reasoning
+                reasoning: reasoning,
+                truncated: truncated
             )
         } catch {
             // Non-fatal: message still exists in memory
@@ -1016,7 +1018,7 @@ final class ChatState {
         // flattened into the plain text bubble.
         let hasToolCalls = (mm.toolCalls?.isEmpty == false)
         let hasReasoning = (mm.reasoning?.isEmpty == false)
-        if mm.role == "assistant", hasToolCalls || hasReasoning {
+        if mm.role == "assistant", hasToolCalls || hasReasoning || mm.truncated {
             var parts: [TranscriptPart] = []
             // Reasoning first (live-stream order: thinking precedes the text
             // and the tool cards it produced).
@@ -1043,6 +1045,11 @@ final class ChatState {
                                 )
                             )
                         })
+            }
+            // Truncation last, matching the live order (badges trail text and tool cards).
+            // Without this hop an answer the budget cut re-opens as a finished one.
+            if mm.truncated {
+                parts.append(.truncatedByBudget)
             }
             return ChatMessage(role: mm.role, parts: parts, timestamp: mm.createdAt)
         }
@@ -1509,7 +1516,11 @@ final class ChatState {
                                 role: "assistant", content: cleanedText,
                                 toolCalls: persistToolCalls,
                                 reasoning: reasoningTextFinal?.isEmpty == false
-                                    ? reasoningTextFinal : nil
+                                    ? reasoningTextFinal : nil,
+                                truncated: parts.contains {
+                                    if case .truncatedByBudget = $0 { return true }
+                                    return false
+                                }
                             )
                         }
 

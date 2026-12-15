@@ -157,6 +157,9 @@ extension MessageModel {
         // logic (non-empty check) stays simple.
         let reasoningText = row["reasoning"]?.asString
         reasoning = (reasoningText?.isEmpty == false) ? reasoningText : nil
+        // Absent column (pre-migration row or a narrower SELECT) decodes false: the turn is
+        // never reported as truncated on evidence the row does not carry.
+        truncated = (Self.getInt(row, "truncated") ?? 0) != 0
         embedVector = row["embed_vector"]?.asData
     }
 

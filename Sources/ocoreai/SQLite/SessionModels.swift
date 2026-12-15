@@ -53,6 +53,11 @@ struct MessageModel: Codable {
     /// thinking so a re-opened session shows the SAME reasoning the live
     /// stream rendered. `nil` for pre-migration rows and non-reasoning turns.
     var reasoning: String?
+    /// Output was cut by the token budget before finishing. The persisted form of
+    /// `TranscriptPart.truncatedByBudget`, so a re-opened session keeps the marker that tells
+    /// the user this answer is incomplete. `false` for pre-migration rows: absence is never a
+    /// claim that the turn finished.
+    var truncated: Bool = false
     var embedVector: Data?
 
     enum CodingKeys: String, CodingKey {
@@ -63,6 +68,7 @@ struct MessageModel: Codable {
         case tokenCount = "token_count"
         case toolCalls = "tool_calls"
         case reasoning
+        case truncated
         case embedVector = "embed_vector"
     }
 

@@ -771,6 +771,23 @@ it waits honestly; every behavior change named here rides an existing flag or re
   is the driver's shape, not the app's. The row stays open because nothing gates this: the driving
   harness the tool-surface flip waits on (§ "A turn's tool surface costs 19 points") still does not exist
   as a gate. Scope: `UI/AGENTS.md` § GUI end-to-end.
+- **A turn that produced nothing is not stored at all, and says nothing either**. The GUI persists an
+  assistant turn only when its cleaned text is non-empty, so a turn that ends with an empty answer — the
+  shape probe 40 measures live on the LFM3 arm (`finish=length tool_calls_echoed=0 answer=''`) — exists in
+  memory for the session and vanishes on reload, and while it is on screen it carries no terminal word:
+  `truncatedByBudget` fires only when the budget ran out, so an empty turn that ended on `eos` gets a blank
+  bubble, no reason, no way out (HIG: a non-happy state owes honest copy and an exit). Not fixed here for a
+  named reason: writing an empty assistant row changes what `replayRows` hands the model on the next turn
+  (no empty assistant row reaches the DB today), and that lane is unmeasured — so the fix owes a replay-shape
+  verdict, not a one-line relaxation. Fix shape when taken: a terminal word naming the budget-or-empty
+  terminus in both locale tables (the truncation badge's `StringKey.truncatedBadge` is the existing shape),
+  plus a decision on whether the empty turn persists. Owner of the next cut: whoever runs the LFM3
+  non-convergence round.
+- **The GUI's persist hop for the truncation marker is read, not gated**. `TruncationPersistenceSQLiteTests`
+  pins the store→restore legs against a real file DB; the one line inside `chat()` that hands
+  `truncated:` to `addMessage` has no gate, because `chat()` has no scripted-engine test harness (every
+  `finishReason` hit in `Tests/` is a wire DTO, not the GUI lane) and GUI driving is not a gate while new
+  gates are frozen. It rides the same door as the row above: a scripted `chat()` harness would pin both.
 - **Prefix questions ruled by the field's shipped shape**. Sglang keys identity in, so a cross-
   conversation share misses, never collides (`hicache_key_scheme.py:34`), and no serving tree refuses
   a changed instruction. Vllm logs and degrades to a standard completion (`message_assembly.py:99`).
