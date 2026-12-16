@@ -23,6 +23,10 @@
   evidence that can be re-checked.
 
 ## Identity
+- Strategy, one sentence: 打造 Apple Silicon 上体验最好的原生 AI Agent,同时拥有足够优秀的本地推理
+  能力,并开放给外部 Agent 使用。The agent experience is the first goal; the engine's word is
+  *足够优秀* — a threshold judged by what the agent experience and the open API's consumers need,
+  never a ranking goal. The open API is a promise the shipped artifact owes on its own.
 - An agent made for open models, natively local on Apple silicon: it sees, hears, speaks and codes,
   in one binary. Deepest slice: the coding/computer agent (Execute → Verify → Recover); perception
   and multimodal are product surfaces, not demos.

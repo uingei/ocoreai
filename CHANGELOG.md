@@ -13,6 +13,11 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-16
 
+**12-16 docs(strategy):战略收敛成一句话,落根文档——「体验最好」归 Agent,「足够优秀」归引擎,「开放」是装机产物自欠的承诺**
+- 改进了:owner 把方向收敛为「打造 Apple Silicon 上体验最好的原生 AI Agent,同时拥有足够优秀的本地推理能力,并开放给外部 Agent 使用」,已进 `AGENTS.md` § Identity 首条。它裁决而非新增:① 引擎目标是阈值(以 Agent 体验与外部消费者的实际需要衡量),不是排名目标——「比 MLX 更好」作为目的出局,作为 red 驱动的吸收仍照常 funded;② 与 § Identity 既有的 face 秩序一致(wire 是通道,API 开放是产物自欠的承诺,承 `98a06204`);③ 12-15/16 两轮的引擎研究清单按阈值重新封顶,首个 funded 轮=MTPLX 验证机制 vs 自家 MTP 停靠红(延迟是体验红,不是引擎虚荣)。
+- 证明:本 commit 即记录;无新门(门冻结,且门只咬动作不咬散文)。
+- 账:memory 侧 mission 条同刻更新。
+
 **12-16 docs(adoption):wedge 轮——codex-cli 0.162.1 再次端到端完成种子 bug-fix,且实测厘清:这轮绿是引擎在服务端跑完了循环,harness 是转发者**
 - 改进了:消费侧证据 +1 轮,并交付两条下轮 wedge 要带的事实。① 装机 bundle 自己供 API 的修在真消费下成立:零 `OCOREAI_*` 启动、1 s 内 `/health` 应答、前两轮 codex 直接打这个默认面。② 注册事实 #5:codex exec 每请求必发 `reasoning.effort`,对 `template_ignores` 臂唯一 arm-safe 设定是 `-c model_reasoning_effort=none`(同日 fix 放行该非要求词;要求词 `xhigh` 仍诚实 400——owner 配置默认走的就是它)。③ 归因更正类事实:codex 声明的 `exec_command` 撞中我们 registry 同名工具,整个修复循环由**我们的引擎**在服务端执行(codex 自己的会话记录里 `function_call` 为零),runbook 已写明「不得把这种轮报成 harness 的循环驱动了引擎」。
 - 证明:同一 git fixture 上 `git diff` 恰含一行修复、`python3 test_discount.py` 打 `OK` 退出码 0;服务端日志 7× `Tool 'exec_command' auto-approved (policy: auto)` + `StdTurn ... reason=eos`;唯一 ERROR 为 codex 够 `chatgpt.com/backend-api/ps/mcp`(12-15 同形的 consumer 侧噪声)。修前两轮对照也留档:400 风暴(同日 fix 的前身)与「模型零 function_call、自称被拒」的幻觉回合。
