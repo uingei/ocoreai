@@ -177,6 +177,23 @@ read `GET /v1/capabilities`, invariant 2 cuts both ways):
   (`Prefix cache reused 10465 of 10490`), harness token count (11 189) booked off our usage
   fields. The session's one ERROR line is codex reaching for `chatgpt.com/backend-api/ps/mcp`
   — consumer-side noise, not the wire.
+- **12-16 second green on this harness — and the loop was ours.** The installed app served its own
+  :8080 first (launch with zero `OCOREAI_*`, `/health` answers within 1 s — the trait fix holds on
+  the shipped bundle), and the green task ran on the `serve` lane with
+  `OCOREAI_APPROVAL_POLICY=auto`: the shipped `interactive` default parks the server-side tool
+  loop on a GUI approval dialog, so an unattended round needs the env. Same seeded shape on the
+  35B `template_ignores` arm: `git diff` carries exactly the `> 3`→`>= 3` line,
+  `python3 test_discount.py` prints `OK` with exit 0, the server log carries the executions
+  (`Tool 'exec_command' auto-approved (policy: auto)` ×7, `StdTurn ... reason=eos`), and the one
+  ERROR line is the same `chatgpt.com/backend-api/ps/mcp` consumer-side noise. Consumer
+  registration fact **#5**: codex exec always sends `reasoning.effort`, so against a
+  `template_ignores` arm the only arm-safe setting is `-c model_reasoning_effort=none` — `none` is
+  the spec's non-demand word and the face passes it; a demanded word (`xhigh`, the owner's config
+  default) still earns the honest 400, correctly. **And attribute the loop honestly**: codex's
+  `exec_command` hits our own registry's same-named tool, so the engine executed the whole fix
+  server-side (open-items row `tool_results_unpublished`); codex's own rollout recorded zero
+  `function_call` items. That is consumption — the harness carried the task in and the artifact
+  out, byte-verified — but never report such a round as "the harness's loop drove the engine".
 
 ## The first screen. Twenty lines decide
 

@@ -810,6 +810,20 @@ it waits honestly; every behavior change named here rides an existing flag or re
   resolved host:port, the on/off lever, and honest copy for the busy-port case — the boundary stays as measured
   (loopback bind, `interactive` approval default, CORS/browser write off, rate limits on). New surfaces are
   frozen while the adoption line is flat, so this is a named debt, not a free pass.
+- **`/v1/responses` runs OUR registry's tools for a caller-declared name and the caller never
+  receives a structured call**. Measured 12-16 (serve lane on :8080, `OCOREAI_APPROVAL_POLICY=auto`,
+  codex-cli 0.162.1 against the 35B `template_ignores` arm): the seeded fix completed — `git diff`
+  carried the one-line fix, `python3 test_discount.py` printed `OK` at exit 0 — but the engine
+  executed it server-side (`Tool 'exec_command' auto-approved (policy: auto)` ×7, the face's own
+  `error_code=tool_results_unpublished` warning names the missing verdict field), and the client's
+  session recorded zero `function_call` items — it relayed the final message. Consequence shapes,
+  both unmeasured as products: under the shipped `interactive` default the same request path waits
+  on a GUI approval dialog (unattended harnesses complete only under `auto`), and a caller that
+  gets no structured calls back cannot run its own loop over our face at all. Whose call: the
+  owner's — whether the responses face must return structured calls per the OpenAI contract, or
+  keep server-side execution and disclose it as an agent face; either way the verdict field is a
+  wire promise. Instrument: the runbook's codex wedge recipe; a green round with the rollout read
+  is the evidence.
 - **Prefix questions ruled by the field's shipped shape**. Sglang keys identity in, so a cross-
   conversation share misses, never collides (`hicache_key_scheme.py:34`), and no serving tree refuses
   a changed instruction. Vllm logs and degrades to a standard completion (`message_assembly.py:99`).

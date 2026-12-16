@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-16
 
+**12-16 docs(adoption):wedge 轮——codex-cli 0.162.1 再次端到端完成种子 bug-fix,且实测厘清:这轮绿是引擎在服务端跑完了循环,harness 是转发者**
+- 改进了:消费侧证据 +1 轮,并交付两条下轮 wedge 要带的事实。① 装机 bundle 自己供 API 的修在真消费下成立:零 `OCOREAI_*` 启动、1 s 内 `/health` 应答、前两轮 codex 直接打这个默认面。② 注册事实 #5:codex exec 每请求必发 `reasoning.effort`,对 `template_ignores` 臂唯一 arm-safe 设定是 `-c model_reasoning_effort=none`(同日 fix 放行该非要求词;要求词 `xhigh` 仍诚实 400——owner 配置默认走的就是它)。③ 归因更正类事实:codex 声明的 `exec_command` 撞中我们 registry 同名工具,整个修复循环由**我们的引擎**在服务端执行(codex 自己的会话记录里 `function_call` 为零),runbook 已写明「不得把这种轮报成 harness 的循环驱动了引擎」。
+- 证明:同一 git fixture 上 `git diff` 恰含一行修复、`python3 test_discount.py` 打 `OK` 退出码 0;服务端日志 7× `Tool 'exec_command' auto-approved (policy: auto)` + `StdTurn ... reason=eos`;唯一 ERROR 为 codex 够 `chatgpt.com/backend-api/ps/mcp`(12-15 同形的 consumer 侧噪声)。修前两轮对照也留档:400 风暴(同日 fix 的前身)与「模型零 function_call、自称被拒」的幻觉回合。
+- 红门:无新门(冻结期)。本轮立一行 open-items:「`/v1/responses` 用 caller 声明的名字执行我们自己的 registry 而 caller 收不到结构化调用」,owner 保留类(结构化回传 vs 服务端执行+如实披露,两条都是对第三方的承诺),仪器=runbook codex 段的 wedge recipe。
+- 账:runbook codex 段 +1 bullet(含「unattended 轮需 `OCOREAI_APPROVAL_POLICY=auto`,装机 `interactive` 默认会把服务端工具循环停在批准弹窗」);98a06204 欠的「用装机 app 的默认 API 跑真任务」债部分清偿——默认面自供已实测,绿轮本身仍走 `serve` 道(auto 批准),纯 GUI 默认配置下的无人值守绿是下轮的债。
+
 **12-16 fix(wire):`reasoning_effort:"none"` 不再被拒——拒绝面此前会对一个非要求宣称「存在模型无法满足的要求」**
 - 改进了:`ReasoningEffortRule.refuse` 对测得 `templateIgnores` 的 checkpoint 拒绝一切非空值。OpenAI 公布的 `ReasoningEffort` 枚举首员 `none` 的语义就是「不要思考控制要求」(`~/references/openai-openapi/openapi.yaml` 的 `ReasoningEffort` schema;chat-completions 示例同文件 `"reasoning_effort": "none"`)——对模板不读该 kwarg 的臂它是空洞真,拒绝它=不变量 2 反形:声称了 caller 没提的要求。实际代价实测:codex exec 每请求都发该字段,而 400 指的第一出口「Omit reasoning_effort」对 codex 不可达(0.162.1 在 35B 臂上收到两次 400 即死,零任务完成)。规则收窄一处:`none`(trim 后精确匹配)与空值同级→不拒;`honored` 臂一字未动(值仍逐字进模板,词表权威在模板)。
 - 证明:truth-table 门 `ReasoningEffortHonestyTests.refusalTruthTable` 扩三断言(三 mode 下 `none` 均不拒),FILTER=ReasoningEffort 16 tests/3 suites 绿。live 用修后 release 二进制、先测得 `templateIgnores` 的 35B 臂:`high`→400 且拒文逐字未动、`none`→200 答 `PONG`。
