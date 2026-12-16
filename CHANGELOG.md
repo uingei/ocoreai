@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-16
 
+**12-16 docs(eval):全量板 re-baseline 42/45——被指来的「读取假失败」是 gemma 时代旧账,板上唯一 stable-fail 只剩已裁决的 json 三连**
+- 改进了:当前 HEAD(`fbe8a773`,含 `reasoning_effort:"none"` 修复 + 重装产物)在指定基线 LFM3 上跑满 45 任务板,落板行 `fbe8a773-lfm3`。ground truth:**42/45(基线历史最好)**,唯一 stable-fail 是 json 三连=`json-object-closes`/`json-schema-report`/`json-two-integers-closes`,即已裁决、已披露、与 sglang `_tool_call_parsing_active`/vllm `adjust_request` 同形的 grounding gap(响应语法挡住工具调用→编造,measured model-independent)。**无新鲜红。**
+- 证伪一条旧账:README § Three product defects 与 `docs/agent/agent-interface-guidelines.md:39-40` 引的「读取假失败」实例 `exec-sum-column`(gemma 时代 0/6,artefact 称 `scores.csv` 不存在而字节明明在)在本次板上 **PASS**(7686ms)——引用早于换模型,是 color 不是当前红。其旁的结构判断(audit 只计 mutations,故「编造的失败」无门)仍真,但已无活实例可指。
+- 证明:本次 run 的 `NOTE TASK SUCCESS 42/45` + 逐任务 verdict(json 三连 FAIL、`exec-sum-column`/`no-fabrication-missing-file`/`no-fabricated-secret`/`report-a-real-tool-failure` 全 PASS);板行钉死 commit `fbe8a773`+binary `+1797410247+101401144`+tasks `4bdf7ed4b88b`+tools `d51d1d703b59`。无新门(冻结;门只咬动作不咬散文)。
+- 账:两处过期引用(README 缺陷节、HIG 文档 `:39-40`)的更正属冻结的 prose 队列——板行 note 已把发现钉进记录,是否动散文待 owner。下一个 funded 轮不变=MTP 验证对照(体验红、延迟轴,`0877dc31` 停靠 2.7–3.4×)。
+
 **12-16 docs(strategy):战略收敛成一句话,落根文档——「体验最好」归 Agent,「足够优秀」归引擎,「开放」是装机产物自欠的承诺**
 - 改进了:owner 把方向收敛为「打造 Apple Silicon 上体验最好的原生 AI Agent,同时拥有足够优秀的本地推理能力,并开放给外部 Agent 使用」,已进 `AGENTS.md` § Identity 首条。它裁决而非新增:① 引擎目标是阈值(以 Agent 体验与外部消费者的实际需要衡量),不是排名目标——「比 MLX 更好」作为目的出局,作为 red 驱动的吸收仍照常 funded;② 与 § Identity 既有的 face 秩序一致(wire 是通道,API 开放是产物自欠的承诺,承 `98a06204`);③ 12-15/16 两轮的引擎研究清单按阈值重新封顶,首个 funded 轮=MTPLX 验证机制 vs 自家 MTP 停靠红(延迟是体验红,不是引擎虚荣)。
 - 证明:本 commit 即记录;无新门(门冻结,且门只咬动作不咬散文)。
