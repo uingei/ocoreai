@@ -1503,18 +1503,24 @@ actor EmbeddingService {
 
         for config in configs {
             do {
-                // Cache-first (natively local): fully-materialized snapshot
-                // loads from disk with ZERO network; hub-id configs re-resolve
-                // revisions over the wire and eat ~60s of timeouts on partial
-                // outages even when every blob is cached (live-observed 10-06).
+                // Store-first (natively local): `readyWeightsDir` is the
+                // resolver the inventory and EnginePool read — the same
+                // weights-probed stores `/v1/models` says `ready` from — so
+                // the load can never diverge from the promise (measured
+                // 12-17: an ad-hoc HF-cache path trusted a metadata-only
+                // snapshot while a complete MS-store copy sat invisible, and
+                // the load fell to ~60s-per-candidate wire re-resolution).
+                // The hub-id config is the last rung: it re-resolves revisions
+                // over the wire even when every blob is cached (live-observed
+                // 10-06).
                 let loadConfig: ModelConfiguration
-                if let snapshot = Self.cachedSnapshotDir(for: config) {
-                    loadConfig = ModelConfiguration(directory: snapshot)
+                if let storeDir = MLXModelLoader.readyWeightsDir(for: config.name) {
+                    loadConfig = ModelConfiguration(directory: storeDir)
                     Self.logger.info(
-                        "Embedding config served from local cache (no network)",
+                        "Embedding weights resolved from the model store (no network)",
                         metadata: [
                             "id": .string(config.name),
-                            "snapshot": .string(snapshot.lastPathComponent),
+                            "dir": .string(storeDir.lastPathComponent),
                         ])
                 } else {
                     loadConfig = config
@@ -1549,7 +1555,7 @@ actor EmbeddingService {
 
     /// Canonical embedder identity reported on the wire (`/v1/embeddings`
     /// response.model). The FIRST candidate of `configs`, i.e. what
-    /// actually runs when HF/cache is healthy.
+    /// actually runs when a local store holds its weights.
     static let canonicalModelId = "mlx-community/LFM2.5-Embedding-350M-4bit"
 
     /// The canonical embedder's vector width. The one home for the number the
@@ -1595,107 +1601,29 @@ actor EmbeddingService {
         )
     }
 
-    /// Root of the HF hub cache for `name` ("org/model"), or nil when the
-    /// platform has no hub cache at all. `homeDirectoryForCurrentUser` is
-    /// macOS-only (iOS compile error at CI run 37444773107); on iOS the
-    /// shared ~/.cache/huggingface layout doesn't exist inside the app
-    /// sandbox anyway, so the honest answer is nil → `download_required`
-    /// state and the hub-download path stays the default there.
-    private static func hubRepoDir(for name: String) -> URL? {
-        let parts = name.split(separator: "/")
-        guard parts.count == 2 else { return nil }
-        #if os(macOS)
-        return FileManager.default.homeDirectoryForCurrentUser
-            .appending(path: ".cache/huggingface/hub/models--\(parts[0])--\(parts[1])")
-        #else
-        return nil
-        #endif
-    }
-
-    /// Cache-first load path (natively local): a hub-id config re-resolves
-    /// the revision over the network even when every blob is on disk
-    /// (live-observed: ~60s of HF timeouts before serving from cache on a
-    /// GFW-pattern partial outage). Rewriting the id to `.directory()`
-    /// skips the resolution round-trip entirely. The snapshot dir IS the
-    /// content (content-addressed by revision sha).
-    static func cachedSnapshotDir(for config: ModelConfiguration) -> URL? {
-        guard let repoDir = hubRepoDir(for: config.name) else { return nil }
-        let fm = FileManager.default
-        guard
-            let revision = try? String(
-                contentsOf: repoDir.appending(path: "refs/main"), encoding: .utf8
-            ).trimmingCharacters(in: .whitespacesAndNewlines), !revision.isEmpty
-        else {
-            return nil
-        }
-        let snapshot = repoDir.appending(path: "snapshots/\(revision)")
-        // A fully-materialized snapshot resolves config.json to a real blob;
-        // partial downloads leave dangling links or no refs at all.
-        let configFile = snapshot.appending(path: "config.json")
-        if let dest = try? fm.destinationOfSymbolicLink(atPath: configFile.path) {
-            return fm.fileExists(
-                atPath: snapshot.appending(path: dest).path
-            ) ? snapshot : nil
-        }
-        return fm.fileExists(atPath: configFile.path) ? snapshot : nil
-    }
-
-    /// Canonical embedder's fully-materialized local snapshot dir, or nil
-    /// when nothing complete is cached. Single source for `isLocallyCached`
-    /// and the exposed `contextLength`. Both read the SAME config blob, so
-    /// "ready" and the reported capacity can never disagree (unknown ≠
-    /// unreported when the file exists on disk).
-    static var canonicalSnapshotDir: URL? {
-        guard let repoDir = hubRepoDir(for: canonicalModelId) else { return nil }
-        let fm = FileManager.default
-        guard
-            let revision = try? String(
-                contentsOf: repoDir.appending(path: "refs/main"), encoding: .utf8
-            ).trimmingCharacters(in: .whitespacesAndNewlines), !revision.isEmpty
-        else {
-            return nil
-        }
-        let snapshot = repoDir.appending(path: "snapshots/\(revision)")
-        return fm.fileExists(atPath: snapshot.appending(path: "config.json").path)
-            ? snapshot : nil
-    }
-
-    /// Served context window of the canonical embedder, parsed from the same
-    /// snapshot config that gates `isLocallyCached` (LFM2.5: 128000). nil
-    /// only when no complete snapshot exists. Never a fabricated default.
+    /// Served context window of the canonical embedder, parsed from the
+    /// weights directory `isLocallyCached` gates on (LFM2.5: 128000). nil
+    /// only when no local store holds the weights. Never a fabricated
+    /// default.
     static var canonicalContextLength: Int? {
-        guard let dir = canonicalSnapshotDir else { return nil }
+        guard let dir = MLXModelLoader.readyWeightsDir(for: canonicalModelId) else {
+            return nil
+        }
         return ModelStore.contextLength(weightsDir: dir)
     }
 
-    /// True when the canonical embedder is resolvable from the local hub
-    /// cache WITHOUT any network. The honest `state` source for its
-    /// `/v1/models` entry ("ready" vs "download_required"). Symlink
-    /// resolution = blob actually downloaded (incomplete files never
-    /// produce a resolved pointer).
+    /// True when the canonical embedder is resolvable from a local store
+    /// WITHOUT any network. One resolver feeds this, the exposed context
+    /// length and the load ladder's first rung — `MLXModelLoader
+    /// .readyWeightsDir`, the same weights-probed stores the inventory
+    /// (`/v1/models`) and EnginePool read — so state, capacity and load
+    /// cannot diverge. Measured 12-17: three ad-hoc HF-cache readings did
+    /// diverge — a metadata-only snapshot (refs + config + tokenizer, zero
+    /// weight files) was trusted as `ready`, a complete MS-store copy sat
+    /// invisible to the loader, and retrieve said `download_required` while
+    /// the list and the load served the store copy.
     static var isLocallyCached: Bool {
-        guard let repoDir = hubRepoDir(for: canonicalModelId) else { return false }
-        let fm = FileManager.default
-        guard
-            let revision = try? String(
-                contentsOf: repoDir.appending(path: "refs/main"), encoding: .utf8
-            ).trimmingCharacters(in: .whitespacesAndNewlines), !revision.isEmpty
-        else {
-            return false
-        }
-        let config = repoDir.appending(path: "snapshots/\(revision)/config.json")
-        // HF snapshot pointers are symlinks RELATIVE to the snapshot dir
-        // (e.g. `../../blobs/<sha>`). Resolve against the symlink's parent;
-        // a dangling link (blob deleted/incomplete) resolves to nothing.
-        if (try? fm.destinationOfSymbolicLink(atPath: config.path)) != nil {
-            let resolved = config.deletingLastPathComponent()
-            guard let dest = try? fm.destinationOfSymbolicLink(atPath: config.path) else {
-                return false
-            }
-            return fm.fileExists(atPath: resolved.appending(path: dest).path)
-        }
-        // Flat-layout cache (no symlinks): plain existence check
-        return fm.fileExists(atPath: config.path)
+        MLXModelLoader.readyWeightsDir(for: canonicalModelId) != nil
     }
 
     enum EmbeddingError: Error, LocalizedError {
