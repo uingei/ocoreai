@@ -45,7 +45,10 @@ platform line above is the declared floor from `Package.swift`, not a measuremen
 launch. Models download on first run from the built-in recommended list on the app's Models page,
 nothing is fetched before you choose. (The source build below: minutes, no setup. The developer path.)
 
-**Install (terminal path):** `curl -fsSL https://raw.githubusercontent.com/uingei/ocoreai/main/scripts/install.sh | sh`
+**Install (terminal path):** `brew tap uingei/ocoreai && brew install ocoreai`
+— one command, no DMG download. Removal: `brew uninstall ocoreai`.
+
+**Install (curl path):** `curl -fsSL https://raw.githubusercontent.com/uingei/ocoreai/main/scripts/install.sh | sh`
 — fetches the newest release DMG and copies the app into `/Applications`
 (`OCOREAI_INSTALL_DIR=<dir>` to place it elsewhere). Removal: `scripts/uninstall.sh`.
 
