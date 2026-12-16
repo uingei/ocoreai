@@ -135,6 +135,11 @@ let package = Package(
                 .product(name: "Tokenizers", package: "swift-transformers"),
                 "CXGrammar",
             ],
+            exclude: [
+                "Engine/AGENTS.md",
+                "Handlers/AGENTS.md",
+                "UI/AGENTS.md",
+            ],
             resources: [
                 .process("PrivacyInfo.xcprivacy")
             ],
