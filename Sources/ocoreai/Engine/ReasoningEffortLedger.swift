@@ -79,10 +79,12 @@ enum ReasoningEffortMode: String, Equatable, Sendable, CaseIterable {
 /// or a Metal device.
 enum ReasoningEffortRule {
     /// A caller that asked for nothing is never refused, whatever the measurement says; a
-    /// caller that asked gets a refusal only on a measured negative.
+    /// caller that asked gets a refusal only on a measured negative. `none` is the spec's
+    /// word for no thinking-demand (the `ReasoningEffort` enum's first member), so like an
+    /// absent value it states no demand a checkpoint could fail.
     static func refuse(callerValue: String?, mode: ReasoningEffortMode) -> Bool {
         guard let raw = callerValue?.trimmingCharacters(in: .whitespacesAndNewlines),
-            !raw.isEmpty
+            !raw.isEmpty, raw != "none"
         else {
             return false
         }

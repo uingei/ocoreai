@@ -11,7 +11,13 @@ release note and `README.md`, not this file. The live window holds the three mos
 under `[Unreleased]`; older rounds move verbatim to `CHANGELOG-archive.md` (greppable by date `**MM-DD`
 or symbol), and heading dates are when the work landed (measured from git).
 
-## [Unreleased], 2026-12-13 → 2026-12-15
+## [Unreleased], 2026-12-13 → 2026-12-16
+
+**12-16 fix(wire):`reasoning_effort:"none"` 不再被拒——拒绝面此前会对一个非要求宣称「存在模型无法满足的要求」**
+- 改进了:`ReasoningEffortRule.refuse` 对测得 `templateIgnores` 的 checkpoint 拒绝一切非空值。OpenAI 公布的 `ReasoningEffort` 枚举首员 `none` 的语义就是「不要思考控制要求」(`~/references/openai-openapi/openapi.yaml` 的 `ReasoningEffort` schema;chat-completions 示例同文件 `"reasoning_effort": "none"`)——对模板不读该 kwarg 的臂它是空洞真,拒绝它=不变量 2 反形:声称了 caller 没提的要求。实际代价实测:codex exec 每请求都发该字段,而 400 指的第一出口「Omit reasoning_effort」对 codex 不可达(0.162.1 在 35B 臂上收到两次 400 即死,零任务完成)。规则收窄一处:`none`(trim 后精确匹配)与空值同级→不拒;`honored` 臂一字未动(值仍逐字进模板,词表权威在模板)。
+- 证明:truth-table 门 `ReasoningEffortHonestyTests.refusalTruthTable` 扩三断言(三 mode 下 `none` 均不拒),FILTER=ReasoningEffort 16 tests/3 suites 绿。live 用修后 release 二进制、先测得 `templateIgnores` 的 35B 臂:`high`→400 且拒文逐字未动、`none`→200 答 `PONG`。
+- 红门:`refusalTruthTable` 从此钉住 `none` 是非要求;`high`+测量负例仍拒(要求+测量负例两条断言未动)。
+- 账:披露面未动(`/v1/models` 三 mode 原样)。owner 默认 `model_reasoning_effort="xhigh"` 撞 `template_ignores` 臂不被本修解除——xhigh 是真要求,诚实拒不变,consumer 侧出口是 `none`。
 
 **12-15 fix(release):装机的桌面 app 现在自己就供推理 API——分发产物一直带着已退役的 App Store 约束,把两层产品交付成了一层**
 - 改进了:`scripts/build-app.sh:20` 给分发构建加 `--traits appStore`,而全仓 `grep '#if.*appStore' Sources/ Tests/` 只有一处编译期分支(`App.swift:630` 的桥路),所以这个 trait 的唯一运行时效果就是**默认关掉本地推理 API**(appStore 支默认关,须 `OCOREAI_ENABLE_HTTP=1` 才开)。该约束的理由写在 `HttpBridgePolicy` 注释里是「审核合规」,而 store 路已退役(Makefile 里没有 `appstore` 目标残留),约束却留在唯一给陌生人装的产物上——`lsof` 实测装机的 `/Applications/ocoreai.app` 零监听:桌面 Agent 层在,外部 harness 够不到它托管的引擎。现在 DMG 默认不带该 trait(两层同交付),`APPSTORE_TRAIT=1` 才把约束加回真正过店构建。安全边界一字未动且实测:绑 `127.0.0.1`(非 `OCOREAI_HOST` 不可改外向)、approval 默认 `interactive`(`SettingsStore` 的 fail-safe「never silently allow」)、CORS/浏览器写默认关、rate limit 开、端口被占则 `.degraded` + 日志而非静默假绑。

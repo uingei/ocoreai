@@ -63,6 +63,11 @@ struct ReasoningEffortHonestyTests {
             #expect(
                 !ReasoningEffortRule.refuse(callerValue: "   \n", mode: mode),
                 "blank in \(mode)")
+            // "none" is the spec's word for no thinking-demand (ReasoningEffort enum), so it
+            // states no demand even beside a measured negative.
+            #expect(
+                !ReasoningEffortRule.refuse(callerValue: "none", mode: mode),
+                "the no-demand word in \(mode)")
         }
         // Demand + measured negative: refuse.
         #expect(ReasoningEffortRule.refuse(callerValue: "high", mode: .templateIgnores))
