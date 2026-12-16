@@ -180,8 +180,10 @@ read `GET /v1/capabilities`, invariant 2 cuts both ways):
 - **12-16 second green on this harness — and the loop was ours.** The installed app served its own
   :8080 first (launch with zero `OCOREAI_*`, `/health` answers within 1 s — the trait fix holds on
   the shipped bundle), and the green task ran on the `serve` lane with
-  `OCOREAI_APPROVAL_POLICY=auto`: the shipped `interactive` default parks the server-side tool
-  loop on a GUI approval dialog, so an unattended round needs the env. Same seeded shape on the
+  `OCOREAI_APPROVAL_POLICY=auto`: an unattended round needs the env — the shipped `interactive`
+  default fail-closes a wire caller's destructive calls (mechanism convicted and re-measured in the
+  round-2 bullet below; this bullet's first wording, "parks on a GUI approval dialog", was wrong).
+  Same seeded shape on the
   35B `template_ignores` arm: `git diff` carries exactly the `> 3`→`>= 3` line,
   `python3 test_discount.py` prints `OK` with exit 0, the server log carries the executions
   (`Tool 'exec_command' auto-approved (policy: auto)` ×7, `StdTurn ... reason=eos`), and the one
@@ -194,6 +196,33 @@ read `GET /v1/capabilities`, invariant 2 cuts both ways):
   server-side (open-items row `tool_results_unpublished`); codex's own rollout recorded zero
   `function_call` items. That is consumption — the harness carried the task in and the artifact
   out, byte-verified — but never report such a round as "the harness's loop drove the engine".
+- **12-16 round 2 — the interactive wall measured (the park claim convicted), and the ownership
+  split read off the rollout.** Three unattended runs of the same seeded task, zero `OCOREAI_`
+  policy env: the installed app's own :8080 (35B), the serve lane on LFM3, the serve lane on 35B.
+  **The wall is a fail-closed denial, not a GUI park**: every wire face marks its dispatch headless
+  (`ResponsesHandler.swift`'s comment: "fail closed rather than park on the broker"), so under the
+  shipped `interactive` default the first destructive call earns
+  `Tool 'exec_command' requires approval but caller is headless — denying fail-closed`, the reason
+  rides back to the model for recovery (`surfacing to model for recovery: denied(reason: "denied:
+  interactive approval is not available on this (headless) channel")`), the turn completes at `eos`,
+  the model narrates "tool access is restricted", the fixture stays seeded, and codex exits 0. A
+  parked dispatch cannot produce a completed turn — the completion shape convicts the park; the
+  approval banner belongs to the GUI lane a wire caller never reaches. Consumer registration fact
+  **#6 — ownership follows the name collision**: of codex's declared 12 tools the server log splits
+  `whitelist route (3 local + 9 caller-only of 12)`; caller-only names hand back per the OpenAI
+  contract (`Tool call returned to caller (declared here, owned by the client)` — the rollout jsonl
+  recorded 3 `function_call` items: `list_mcp_resources`, `read_mcp_resource`×2, which is why the
+  round-1 zero-function_call reading was about collision names only), while the 3 colliding names
+  (`exec_command`/`write_stdin`/`view_image`) execute in our registry — codex's own
+  `--sandbox workspace-write` bypassed by a name collision (open-items row, owner-held three-way).
+  Consumer registration fact **#7 — the exit code never reports task success**: all three runs exited
+  0 with the task undone; verify the artifact bytes and the server log, never the rc. Arm shapes
+  differ to the same place: LFM3 hallucinated `read_file` (rejected by name `undeclared_tool` — the
+  upstream #812 shape working) and its handed-back `request_user_input` met codex exec mode's own
+  wall (`request_user_input is unavailable in Default mode`) → a "still waiting for your response"
+  turn. Side finding registered, not fixed: both on-disk embedder checkpoints fail to load against
+  the pin (every wire turn logs it via post-turn `SemanticSearch` indexing; `/v1/embeddings` answers
+  the retry-baiting `503 overloaded_error` — open-items embedder row).
 
 ## The first screen. Twenty lines decide
 

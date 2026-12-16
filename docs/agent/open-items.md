@@ -810,20 +810,59 @@ it waits honestly; every behavior change named here rides an existing flag or re
   resolved host:port, the on/off lever, and honest copy for the busy-port case — the boundary stays as measured
   (loopback bind, `interactive` approval default, CORS/browser write off, rate limits on). New surfaces are
   frozen while the adoption line is flat, so this is a named debt, not a free pass.
-- **`/v1/responses` runs OUR registry's tools for a caller-declared name and the caller never
-  receives a structured call**. Measured 12-16 (serve lane on :8080, `OCOREAI_APPROVAL_POLICY=auto`,
-  codex-cli 0.162.1 against the 35B `template_ignores` arm): the seeded fix completed — `git diff`
-  carried the one-line fix, `python3 test_discount.py` printed `OK` at exit 0 — but the engine
-  executed it server-side (`Tool 'exec_command' auto-approved (policy: auto)` ×7, the face's own
-  `error_code=tool_results_unpublished` warning names the missing verdict field), and the client's
-  session recorded zero `function_call` items — it relayed the final message. Consequence shapes,
-  both unmeasured as products: under the shipped `interactive` default the same request path waits
-  on a GUI approval dialog (unattended harnesses complete only under `auto`), and a caller that
-  gets no structured calls back cannot run its own loop over our face at all. Whose call: the
-  owner's — whether the responses face must return structured calls per the OpenAI contract, or
-  keep server-side execution and disclose it as an agent face; either way the verdict field is a
-  wire promise. Instrument: the runbook's codex wedge recipe; a green round with the rollout read
-  is the evidence.
+- **`/v1/responses` decides tool ownership by name collision: a registry-colliding declared name
+  runs in OUR registry (the caller's own sandbox bypassed), a caller-only name hands back per the
+  OpenAI contract**. Measured 12-16 round 1 (serve lane, `OCOREAI_APPROVAL_POLICY=auto`, codex-cli
+  0.162.1, 35B arm): the seeded fix completed (`git diff` carried the one-line fix,
+  `python3 test_discount.py` printed `OK` at exit 0), but the engine executed it server-side
+  (`Tool 'exec_command' auto-approved (policy: auto)` ×7; the face's own
+  `error_code=tool_results_unpublished` warning names the missing verdict field — measured on the
+  **streamed** face too, 12-16 round 2), and codex's session recorded zero `function_call` items —
+  because the model had called only collision names. **Round 2 (12-16, three unattended runs:
+  installed app :8080×35B, serve :8100×LFM3, serve :8100×35B) refined that and convicted one
+  claim.** (a) "The caller never receives a structured call" is not exact: ownership follows the
+  collision — caller-only names hand back through the existing seam (`Tool call returned to caller
+  (declared here, owned by the client)`; codex's rollout jsonl recorded 3 `function_call` items:
+  `list_mcp_resources`, `read_mcp_resource`×2), while the 3 registry-colliding names of codex's
+  declared 12 (`exec_command`/`write_stdin`/`view_image`) execute in our registry — codex's own
+  `--sandbox workspace-write` bypassed by a name collision. That is the contract gap's precise
+  shape. (b) "Waits on a GUI approval dialog" is **convicted**: every wire face marks its dispatch
+  headless (`ResponsesHandler.swift`'s own comment: "fail closed rather than park on the broker";
+  `ChatHandler`/`AnthropicMessagesHandler` likewise), so the shipped `interactive` default
+  fail-closes a wire caller's destructive call and surfaces the reason to the model for recovery —
+  measured: `Tool 'exec_command' requires approval but caller is headless — denying fail-closed` ×2
+  + `Tool call failed — surfacing to model for recovery: denied(reason: "denied: interactive
+  approval is not available on this (headless) channel")`; the turn then completes at `eos`, the
+  model narrates the restriction honestly, the fixture stayed seeded across all three runs, codex
+  exits 0. A parked dispatch cannot produce a completed turn — the completion shape itself
+  convicts the park claim; the banner belongs to the GUI lane (headless=false), which a wire caller
+  never reaches. Unattended green still needs the operator-configured `approvalPolicy: auto` (the
+  effect-level advice stands; its stated mechanism was wrong). (c) The LFM3 arm fails differently to
+  the same place: it hallucinates `read_file` (a registry tool codex never declared → rejected by
+  name `undeclared_tool`, the upstream #812 shape working) and the handed-back `request_user_input`
+  meets codex exec mode's own wall (`request_user_input is unavailable in Default mode`) → a
+  confused "still waiting for your response" turn. Whose call: the owner's — for a colliding name,
+  one of three: execute-on-collision (today; the caller's sandbox bypassed), hand back like a
+  caller-only name (the existing seam; the pure OpenAI shape), or refuse the collision by name.
+  Either way the verdict field (`tool_results_unpublished`) is a wire promise. Instrument: the
+  runbook's codex wedge recipe + the rollout jsonl read.
+- **The on-disk embedder cannot load at all — yet every wire turn still indexes it, and
+  `/v1/embeddings` answers the retry-baiting 503**. Measured 12-16 (two wedge runs + a direct
+  curl): both embedder checkpoints on disk fail against the pin's `LFM2BidirectionalModel` —
+  `LFM2.5-Embedding-350M-4bit` (snapshot 3ba909f5…, dir mtime Nov 21, so not recent churn) misses
+  `embed_tokens.weight`/`embedding_norm.weight`/`operator_norm.weight`/`layers.*` keys; `-bf16`
+  (snapshot 14f29539…) fails the same class. Two surfaces trip on it: the post-turn `SemanticSearch`
+  per-message indexing (wired unconditionally at `App.swift:361` — every wire turn logs the failure)
+  and the wire face itself. The log names the permanent cause (`Embedding unavailable: All embedding
+  model candidates failed to load`; breaker: `load attempts throttled, retry in 228s`) while the wire
+  answers `503 "Engine unavailable" / overloaded_error` — the retry-storm shape that cost openclaw 8
+  retries on 12-09 (the `OpenAIModels.swift:2539` comment names that incident) — and `/v1/models`
+  keeps listing both ids `ready` (disk scan). Last live green: probe 51 (11-05, "cached canonical
+  embedder"), which predates the Nov 21 dir. Whose call: the error-taxonomy half (a permanent load
+  failure must not wear the retryable overloaded shape) is a wire promise — owner's; the weights
+  half is a dedicated read (on-disk revision vs pin expectation: one safetensors-index grep + the
+  HF revision history). Registered, not fixed. Instrument: live `/v1/embeddings` + the server log's
+  key names.
 - **Prefix questions ruled by the field's shipped shape**. Sglang keys identity in, so a cross-
   conversation share misses, never collides (`hicache_key_scheme.py:34`), and no serving tree refuses
   a changed instruction. Vllm logs and degrades to a standard completion (`message_assembly.py:99`).
