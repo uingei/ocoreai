@@ -792,6 +792,40 @@ it waits honestly; every behavior change named here rides an existing flag or re
   reaching the SwiftUI binding (send then no-ops) while chip actions that set the binding do send.
   The one end-to-end turn this session drove went chip → send → `StdTurn reason=eos`; the composer
   still owes a human hand, and the row stays open for the same reason: nothing gates it.
+  **12-18 round 3 drove another full turn and closed the label-blind half** (same day): the two
+  instrument facts the driving memory carried and this file did not — the app must be **frontmost**
+  before synthetic clicks do anything (the click is not the failure, the focus is), and CJK typed via
+  `CGEventKeyboardSetUnicodeString` is swallowed by an active CJK input source (drive ASCII or paste;
+  CJK is also unsafe inside AppleScript source — pass it to Swift helpers by argv instead). The send
+  route that works without focus: a suggestion chip fills the field's binding, then `AXPress` on the
+  last button in the field's parent row — send reaches the engine (`StdTurn reason=eos tokens=679`)
+  with zero synthetic typing. The label-blind content tree is fixed the same round: the mechanism is
+  `.accessibilityLabel` without `.accessibilityElement` — it replaces every leaf text's content with
+  the label and emits one element per leaf (pin: a minimal SwiftUI repro with the tile/section/chip
+  shapes), so the dashboard announced each tile 2–3× and the system-info badges 6× as "系统信息", the
+  composer's four controls all announced "聊天 ocoreai", and the typing indicator announced 3×.
+  Re-measured after the fix: one element per tile/badge/nav-row, each composer control with its own
+  label, the message bubble readable as a group. Synthetic clicks still never focus the composer and
+  a field's `AXValue` still bypasses the binding — the composer keeps owing a human hand.
+- **The app's window can be absent from the Accessibility tree while on screen — VoiceOver and any AX
+  driver are blind to it** (UI/). Reproduced 12-18 with three instruments in one session: CGWindowList
+  shows the window (name follows the tab, layer 0, alpha 1, real bounds) while `AXUIElementCopyAttributeValue(app,
+  "AXWindows")` returns exactly one element of role **AXApplication** whose children include itself
+  (a self-referential proxy, recursing to any depth) plus the menu bar — no AXWindow at all — and System
+  Events reads `count of windows = 0` on a frontmost, visible process. Distribution measured same day:
+  `open`-activated launch → 0 from boot; a direct-binary launch → windows listed normally (fully drivable
+  for minutes), then mid-session the tree flipped to the same self-proxy shape; the next direct launch →
+  0 from boot. Not launch shape, not tree shape — it flips at runtime, so every AX number this session
+  read must carry the window-count probe with it. Consequence: VoiceOver hears nothing, `scripts/e2e-gui-app.sh`'s
+  driving half and any future harness intermittently see no window at all. Attribution is open, and the
+  first data point cuts against a pure app bug: the same session's minimal two-file SwiftUI repro app —
+  no ocoreai code — read out its full tree before 10:30 and showed the identical self-proxy shape in
+  every launch after ~11:00, so part of this is the host session's AX state degrading over the morning,
+  not (only) this app's configuration. Before pricing any app-side fix (candidates: the activation shape
+  around `AppDelegate.applicationDidFinishLaunching`, the hosting-view swap on tab change), re-read the
+  shape in a fresh login session: if a fresh session boots clean and only degrades under load, the row
+  belongs to the host, not the binary. Whose call: nobody's yet — the three-instrument recipe above is
+  the instrument.
 - **A turn that produced nothing now says so, keeps its record, and keeps the feed invariant** (UI/). The
   three dishonesties of the D1 shape (probe 40 LFM3 arm: 8 successful `exec_command` calls, 4119 tokens,
   died on the per-step budget, wire `finish=length tool_calls_echoed=0 answer=''`) are fixed: a turn with

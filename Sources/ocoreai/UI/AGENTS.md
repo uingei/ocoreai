@@ -33,6 +33,12 @@ Dark Mode + Dynamic Type, destructive-confirmation wording, and answering in the
 — this app hears and speaks, so a voice turn ends in voice, not in text the user must read.
 - Ornament is not information: delete slogans, explanatory paragraphs and secondary labels. If a screen is
   unreadable once they are gone, the defect is the layout — fix the layout, not the labels.
+- A container's `.accessibilityLabel` without an `.accessibilityElement` is a defect, not a label: it
+  replaces every leaf text's content with the label and emits one element per leaf (measured live and in
+  a minimal repro, 12-18). Fold with `children: .ignore` when the container is one statement (a metric
+  tile), keep children with `children: .contain` when they stay readable (a page, a message bubble),
+  hide decorative symbols. Verify claims with the live AX tree, not the modifier list — a label can
+  silence a whole screen while every modifier looks right.
 - Colored pictographs are not icons: `Image(systemName:)` for icons, `↓ ★ ·` as punctuation, emoji only where emoji *is* the data. Gate: Class-K.
 Measured thinness, floored as ceilings (a `>=` floor cannot see a defect grow): `keyboardShortcut`
 in 6 files, `textSelection` in 6, `accessibilityLabel` in 17, across every `Sources/` file.

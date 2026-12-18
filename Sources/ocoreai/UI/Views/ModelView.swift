@@ -757,7 +757,10 @@ private struct LiveModelCard: View {
         }
         .padding(8)
         .modifier(theme.cardStyle())
+        // `.contain`: the card is a group (badges, status, delete button), not one string.
+        // A bare label here would overwrite every leaf text with "Model: <id>" in the AX
+        // tree (measured on the dashboard's tiles), erasing the pills and the delete action.
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("\(StringKey.a11yModel.l): \(model.id)")
-        .accessibilityAddTraits(.isStaticText)
     }
 }

@@ -31,6 +31,9 @@ struct TypingIndicator: View {
         .padding(.vertical, 10)
         .background(theme.cardBg)
         .clipShape(RoundedRectangle(cornerRadius: 14))
+        // One element, one announcement: without the fold the label propagated to each of
+        // the three dots and the tree announced the indicator 3× (measured live).
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(StringKey.assistantTyping.l)
         // Animate only when reduced motion is off
         .task {

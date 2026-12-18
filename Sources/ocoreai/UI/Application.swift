@@ -363,10 +363,12 @@ private struct SidebarRow: View {
                 .font(.ocoreaiText(14, weight: .medium))
                 .frame(width: 22, height: 22)
                 .symbolRenderingMode(.monochrome)
+                // Decorative: a label on the row would otherwise reach this image too and
+                // VoiceOver reads every sidebar row twice (measured in the live AX tree).
+                .accessibilityHidden(true)
             Text(tab.title)
                 .font(.ocoreaiText(14))
         }
-        .accessibilityLabel(tab.title)
         // List(selection:) already provides selection state, accent highlighting,
         // and VoiceOver traits, no need to duplicate those responsibilities.
     }

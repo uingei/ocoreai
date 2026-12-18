@@ -352,6 +352,10 @@ struct ChatView: View {
             guard !targetModel.isEmpty else { return }
             chatState.onModelChanged(newModelId: targetModel)
         }
+        // `.contain`: a bare label on the page root reached the composer (measured in the
+        // live AX tree) — attach/toggle/send/field all announced "聊天 ocoreai" and lost
+        // their own labels. As a named group the page keeps its description instead.
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(StringKey.chatLabel.l)
         // iOS photo picker sheet. PhotosPicker (iOS 16+, HIG-compliant)
         #if os(iOS)
@@ -863,6 +867,7 @@ struct ChatView: View {
                         .font(.ocoreaiText(10, weight: .medium))
                 }
                 .foregroundStyle(theme.accent)
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel(
                     "\(StringKey.composerSteerQueued.l) \(chatState.pendingSteerCount)")
             }
@@ -1092,6 +1097,7 @@ struct ChatBubble: View {
                     HStack(spacing: 4) {
                         Image(systemName: "stop.circle")
                             .font(.ocoreaiText(10))
+                            .accessibilityHidden(true)
                         Text(StringKey.interruptedLabel.l)
                             .font(.ocoreaiText(10))
                     }
@@ -1118,11 +1124,13 @@ struct ChatBubble: View {
                     .accessibilityLabel(StringKey.editAndResend.l)
                 }
             }
-            .accessibilityLabel("\(isUser ? StringKey.youLabel.l : StringKey.ocoreaiLabel.l)")
-            .accessibilityValue(
-                "\(message.content.prefix(200))\(message.content.count > 200 ? "…" : "") — \(message.timestamp, formatter: timeFormatter)"
+            // `.contain` so the reader reaches the message's own text: a bare label +
+            // `.isStaticText` here announced the bubble as one repeated speaker name and
+            // buried the content (same container-label overwrite measured on the dashboard).
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(
+                "\(isUser ? StringKey.youLabel.l : StringKey.ocoreaiLabel.l) — \(message.timestamp, formatter: timeFormatter)"
             )
-            .accessibilityAddTraits(.isStaticText)
             .contextMenu {
                 #if os(macOS)
                 Button(StringKey.copyMessage.l) {

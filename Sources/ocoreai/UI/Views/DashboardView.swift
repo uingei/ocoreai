@@ -118,6 +118,7 @@ struct DashboardView: View {
                 .padding(.vertical, 2)
                 .background(ComputeChannelUI_colorFor(channel).opacity(0.12))
                 .clipShape(Capsule())
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel(
                     channel == .cpu
                         ? StringKey.a11yMemoryGuard.l
@@ -256,8 +257,8 @@ struct DashboardView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 8)
         }
-        .accessibilityLabel(StringKey.metrics.l)
-        .accessibilityAddTraits(.isStaticText)
+        // No section-level label: the "Metrics" heading is already a text element, and a
+        // label on a multi-child container overwrites its leaves in the AX tree.
     }
 
     private var avgInferPerMs: String {
@@ -295,8 +296,8 @@ struct DashboardView: View {
         .background(theme.cardBg)
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .padding(.horizontal, 20)
-        .accessibilityLabel(StringKey.systemInfoLabel.l)
-        .accessibilityAddTraits(.isStaticText)
+        // No section label: it overwrote all six badge texts with "系统信息" in the live
+        // AX tree. Each InfoBadge announces its own label: value.
     }
 
     // MARK: - Charts
@@ -471,6 +472,10 @@ private struct MetricTile: View {
         .padding(.vertical, 14)
         .background(theme.cardBg)
         .clipShape(RoundedRectangle(cornerRadius: 12))
+        // Fold the tile's texts into one element. A bare `.accessibilityLabel` on a
+        // container does not fold — it replaces every leaf text's content with the label
+        // and emits one element per leaf (measured in the live AX tree): each tile read 3×.
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title): \(bigVal)\(subVal.isEmpty ? "" : " \(subVal)")")
         .accessibilityAddTraits(.isStaticText)
     }
@@ -500,6 +505,7 @@ private struct InfoBadge: View {
                     .foregroundStyle(theme.text)
             }
         }
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(label): \(value)")
         .accessibilityAddTraits(.isStaticText)
     }

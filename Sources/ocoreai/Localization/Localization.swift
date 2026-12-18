@@ -377,7 +377,6 @@ public enum StringKey: String, CaseIterable, Sendable {
     case suggestionHint = "A11y.SuggestionHint"
     case localLabel = "A11y.LocalLabel"
     case dashboardLabel = "A11y.DashboardLabel"
-    case systemInfoLabel = "A11y.SystemInfoLabel"
     case areaGraphTokenDesc = "A11y.AreaGraphTokenDesc"
     case areaGraphGpuDesc = "A11y.AreaGraphGpuDesc"
     case kvCacheLineDesc = "A11y.KVCacheLineDesc"
@@ -1016,7 +1015,6 @@ enum L10nTables {
         .suggestionHint: "Tap to use this suggestion as your message",
         .localLabel: "Local",
         .dashboardLabel: "Dashboard",
-        .systemInfoLabel: "System information",
         .areaGraphTokenDesc: "Area graph showing token throughput over time",
         .areaGraphGpuDesc: "Area graph showing GPU memory usage over time",
         .kvCacheLineDesc: "KV cache usage line graph",
@@ -1600,7 +1598,6 @@ enum L10nTables {
         .suggestionHint: "点击使用此建议作为你的消息",
         .localLabel: "本地",
         .dashboardLabel: "仪表盘",
-        .systemInfoLabel: "系统信息",
         .areaGraphTokenDesc: "显示 Token 吞吐量随时间变化的区域图",
         .areaGraphGpuDesc: "显示 GPU 显存使用随时间变化的区域图",
         .kvCacheLineDesc: "KV 缓存使用量折线图",
