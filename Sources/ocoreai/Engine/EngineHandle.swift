@@ -45,6 +45,25 @@ struct EngineHandle {
         await pool.markSessionActive(sessionId: sessionId)
     }
 
+    // MARK: - Termination decision
+
+    /// Whether a stream termination raises the caller's cancellation token.
+    ///
+    /// The token carries the caller's stop intent, and readers observe it after
+    /// the turn (the GUI composer guard and the stream-cancel append path both
+    /// do). A `.finished` termination means the consumer took every event —
+    /// there is no engine work left to stop — and raising then makes a normal
+    /// completion indistinguishable from a client cancel: the same class the
+    /// ACP lane closed with `turnClientStops`, and on the GUI direct lane a
+    /// `reason=eos` turn labelled 「已中断」 by its own raised token. Only
+    /// `.cancelled` — the consumer stopped reading — owes an engine stop.
+    static func cancelsCallerToken(
+        on termination: AsyncThrowingStream<InferenceEvent, any Error>.Continuation.Termination
+    ) -> Bool {
+        if case .cancelled = termination { return true }
+        return false
+    }
+
     // MARK: - Tokenization (via pool delegation)
 
     /// Tokenize messages using the model's tokenizer.
@@ -100,9 +119,8 @@ struct EngineHandle {
         }
         let metrics = PerRequestMetrics()
         return AsyncThrowingStream { continuation in
-            continuation.onTermination = { @Sendable _ in
-                // 当消费者停止消费（取消/错误/完成），立即通知底层推理取消
-                cancellation.cancel()
+            continuation.onTermination = { @Sendable term in
+                if EngineHandle.cancelsCallerToken(on: term) { cancellation.cancel() }
             }
             Task {
                 do {
@@ -154,9 +172,8 @@ struct EngineHandle {
         }
         let metrics = PerRequestMetrics()
         return AsyncThrowingStream { continuation in
-            continuation.onTermination = { @Sendable _ in
-                // 当消费者停止消费，立即取消底层推理
-                cancellation.cancel()
+            continuation.onTermination = { @Sendable term in
+                if EngineHandle.cancelsCallerToken(on: term) { cancellation.cancel() }
             }
             Task {
                 do {

@@ -538,6 +538,11 @@ struct ChatView: View {
                                 }
                             }
                             .padding()
+                            // `.contain` so the reader reaches the streaming text:
+                            // a container `.accessibilityLabel` without an
+                            // `.accessibilityElement` overwrites every leaf's content
+                            // (header, answer, meters) with the label.
+                            .accessibilityElement(children: .contain)
                             .accessibilityLabel(StringKey.assistantTyping.l)
                             .accessibilityHidden(false)
                         } else if isStreaming {
@@ -579,7 +584,10 @@ struct ChatView: View {
                             }
                             .padding()
                             .transition(.opacity)
-                            .accessibilityLabel(StringKey.assistantTyping.l)
+                            // No container label: `TypingIndicator` folds and names
+                            // itself, and a label without an `.accessibilityElement`
+                            // here would overwrite its leaf texts instead of naming
+                            // the row.
                         }
                         // Scroll anchor for automatic scroll-to-bottom
                         Color.clear

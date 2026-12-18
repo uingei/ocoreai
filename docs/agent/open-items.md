@@ -805,8 +805,17 @@ it waits honestly; every behavior change named here rides an existing flag or re
   shapes), so the dashboard announced each tile 2–3× and the system-info badges 6× as "系统信息", the
   composer's four controls all announced "聊天 ocoreai", and the typing indicator announced 3×.
   Re-measured after the fix: one element per tile/badge/nav-row, each composer control with its own
-  label, the message bubble readable as a group. Synthetic clicks still never focus the composer and
-  a field's `AXValue` still bypasses the binding — the composer keeps owing a human hand.
+  label, the message bubble readable as a group. **12-18 round 4 convicts round 3's "composer keeps
+  owing a human hand" as an artifact of the degraded AX tree, not an app defect:** with a healthy tree
+  (`AXWindows` returns a real `AXWindow`), a synthetic click at the field's center DOES focus the
+  composer (`AXFocusedUIElement` becomes the `AXTextField`, its `AXFocused=true`) and System Events
+  `keystroke` DOES reach the SwiftUI binding (`AXValue` reads back the typed text). The full
+  free-text turn then ran headless end to end: type a task naming an artifact + `keystroke return` →
+  approval banner with three acts → `AXPress` 「允许本次」 → `exec_command` wrote the file (byte-exact
+  contents on disk) → assistant answered `DONE`, engine `reason=eos`. The earlier "synthetic clicks
+  never focus / `AXValue` bypasses the binding" reading only held while `AXWindows` was the
+  self-proxy shape (row below) — the driver was blind, not the app. A `CGEvent` Return still does not
+  fire `onSubmit` (System Events `keystroke return` does) — that instrument fact stands.
 - **The app's window can be absent from the Accessibility tree while on screen — VoiceOver and any AX
   driver are blind to it** (UI/). Reproduced 12-18 with three instruments in one session: CGWindowList
   shows the window (name follows the tab, layer 0, alpha 1, real bounds) while `AXUIElementCopyAttributeValue(app,
@@ -825,7 +834,12 @@ it waits honestly; every behavior change named here rides an existing flag or re
   around `AppDelegate.applicationDidFinishLaunching`, the hosting-view swap on tab change), re-read the
   shape in a fresh login session: if a fresh session boots clean and only degrades under load, the row
   belongs to the host, not the binary. Whose call: nobody's yet — the three-instrument recipe above is
-  the instrument.
+  the instrument. **12-18 afternoon re-measure strengthens host attribution:** two directly-launched
+  instances booted with healthy trees and stayed fully drivable for ~10 min each (15:01: focused the
+  composer, drove a complete turn with an on-disk artifact; 16:58: same, tool cards + exec dispatch
+  read in the tree), then by ~17:12 a fresh instance read the identical self-proxy shape from boot —
+  with the app's own code path unchanged between the healthy and blind launches. The flip clock is the
+  host session's, not the binary's; a fresh-login re-read stays the next act before any app-side fix.
 - **A turn that produced nothing now says so, keeps its record, and keeps the feed invariant** (UI/). The
   three dishonesties of the D1 shape (probe 40 LFM3 arm: 8 successful `exec_command` calls, 4119 tokens,
   died on the per-step budget, wire `finish=length tool_calls_echoed=0 answer=''`) are fixed: a turn with
@@ -840,6 +854,21 @@ it waits honestly; every behavior change named here rides an existing flag or re
   restore arms; red-sampled by reverting the gate). Still open on this lane: no scripted `chat()` harness
   exists, so the live lane owes the owner's own run; and a mid-loop budget death still shows
   `tool_calls_echoed=0` on the wire while the GUI streams the cards.
+- **A completed turn could announce itself 「已中断」 — `EngineHandle.onTermination` raised the caller's
+  cancellation token on `.finished` too. Fixed 12-18; the GUI-shape re-read waits the healthy AX window**
+  (Engine/, UI/). Measured live: engine log `StdTurn … reason=eos`, transcript bubble "answer
+  …[已中断]", three 「助手正在输入」 streaming-preview copies persisting after the turn — the ACP lane's
+  11-30 stop-word lie living at the mechanism home. `continuation.onTermination` fires on the consumer's
+  normal end-of-iteration too, and the unconditional `cancellation.cancel()` lit the GUI's own token at
+  stream end; `chat()`'s finalization reads it as a cancel (the `.done` hop's `stopReason == "cancelled"`
+  at the main path, or the `!_cancelledByUI && …isCancelled` append). Fix: the raise is decided by the pure
+  `EngineHandle.cancelsCallerToken(on:)` — `.cancelled` only — at both generate routes; the append path
+  clears `responseText` (the live-preview duplicate), and the two streaming-preview container labels got
+  their missing fold. Gate: `EngineHandleTerminationTests` (predicate table + both-site wiring scan +
+  append-clear scan; red-sampled on the pre-fix shape, each arm naming its half). Live: probe 31 5/0 on
+  the same binary (abandon stops the work ~1.6 s, `.cancelled` half intact), a full non-stream and stream
+  turn complete with no 已中断 on the wire face. Owed: the GUI transcript re-read showing a normal turn
+  render clean (no 已中断, preview gone) — blocked on the host-session AX shape (row above), not on code.
 - **The GUI's persist hop for the truncation marker is read, not gated**. `TruncationPersistenceSQLiteTests`
   pins the store→restore legs against a real file DB; the one line inside `chat()` that hands
   `truncated:` to `addMessage` has no gate, because `chat()` has no scripted-engine test harness (every
@@ -858,6 +887,10 @@ it waits honestly; every behavior change named here rides an existing flag or re
   `ModelStore.isDrafterOnlyArtifact` / `isEmbedderModel` — e.g. `servable: false` or a `role` enum — leaving
   `state` meaning load-state. A new wire field is a promise to third-party harnesses; that class is
   owner-held, so this row carries the candidate shapes and the instrument line, not a decision.
+  Downstream cost measured 12-18: `scripts/probes/_lib.sh`'s default model pick is
+  `data.0.id`, so probe 31 ran its control leg against this drafter row and honest-failed
+  "long turns do not complete" until re-run with `OCOREAI_PROBE_MODEL`; any `data[0]` consumer
+  pays this until the row distinction lands.
 - **The inference API is on by default in the shipped app and no face says so**. Since the DMG stopped
   carrying the `appStore` trait, the installed app binds `127.0.0.1:8080` at launch with no setting, no
   status line and no way to switch it off (`grep -n '8080\|Bridge\|HTTP' Sources/ocoreai/UI/Views/SettingsView.swift`
