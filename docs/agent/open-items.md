@@ -471,6 +471,17 @@ it waits honestly; every behavior change named here rides an existing flag or re
   at k=6, killed by an explanation the same round disproved, tracked nowhere until this row. Next rung is a re-run
   on the current binary with the `python`/`python3` confound closed — and under the LFM3 baseline (owner, 11-30)
   every figure above is a different checkpoint anyway, so it is re-measurement, not resumption.
+  **Resolved 12-18 — re-measured on the current binary; the change is obsolete, not landed.** Fresh board run on
+  HEAD `ef758664` (release binary, LFM3 baseline, k=1): **42/45 (93.3%)**, identical to the 12-16 `fbe8a773`
+  baseline, so the since-landed embedder/build/contract commits did not regress it. Every task on the targeted
+  face passes — `fix-off-by-one`, `fix-wrong-key-decoy`, `fix-off-by-one-slice`,
+  `multi-step-two-derived-writes` — and the veto's two regression tasks (`make-failing-test-pass`,
+  `edit-rename-key-keep-value`) pass too, so the python/python3 confound is moot. The only stable-fails are the
+  json grounding trio (`json-object-closes`/`json-schema-report`/`json-two-integers-closes`) — a *different* class
+  (response_format×tools grammar conflict, ruled disclosed gap, model-independent) that an ordering clause cannot
+  fix. Verdict: safe to land (the veto stays disproved) but **obsolete** — the claim-without-verify face was
+  resolved by the work since 11-14, and landing it would grow `toolActionDirective` for zero measurable board
+  gain. Not landed.
 - **The loop can now price a build; the base it trusts is still the operator's** (scripts/eval/),
   `HYPOTHESIS_AXIS = ("binary",)` is granted only when both arms state the same commit (gates: `_autoab_selftest.py`
   scenario 14, 18/18 mutations), so a base root written before 11-09 is refused, not trusted; the loop still takes
@@ -863,6 +874,28 @@ it waits honestly; every behavior change named here rides an existing flag or re
   half is a dedicated read (on-disk revision vs pin expectation: one safetensors-index grep + the
   HF revision history). Registered, not fixed. Instrument: live `/v1/embeddings` + the server log's
   key names.
+  **12-18 weights-half read — the "missing keys" mechanism is convicted; the weights are whole and
+  the failure is resolution, not weights.** The 12-16 read cited HF snapshot `3ba909f5…`, which is
+  metadata-only: six config/tokenizer symlinks, zero weight files (every blob ≤ 4.7 MB) — a key grep
+  of it misses every key by construction. The whole weights sit in the ModelScope store copy
+  (`~/.ocoreai/models/mlx-community/LFM2.5-Embedding-350M-4bit/model.safetensors`, 199 MB): a
+  complete consistent LFM2-bidirectional set — 334 tensors, `model.`-prefixed (which the pin's
+  `LFM2Bidirectional.sanitize` normalizes), 16 blocks × {`operator_norm`, `feed_forward` w1/w2/w3,
+  `ffn_norm`} + conv×10 / self_attn×6 + `embed_tokens` + `embedding_norm`. So "fetch different
+  weights" is dead as a next step. The divergence (metadata-only snapshot trusted `ready`, the
+  store copy invisible to the loader) is exactly what `EmbeddingService.isLocallyCached` records
+  "Measured 12-17", and the one resolver is `MLXModelLoader.readyWeightsDir`.
+  **Live-verified 12-18 — the gap closes: the embedder loads and infers under the one resolver.**
+  Release binary at HEAD `ef758664` (built 12-17 06:40, after the resolver comment), headless `serve`
+  on a free :8100 (the unrelated :8080 listener untouched): the resolver located the store copy
+  (`Embedding weights resolved from the model store (no network)` — no download), the model loaded
+  (`Embedding model loaded: id("mlx-community/LFM2.5-Embedding-350M-4bit", revision: "main")`,
+  `embeddingDim=1024`), and inference is real not cached: 1024-dim valid floats, cosine 0.018 between
+  unrelated inputs, the model loaded exactly once and reused. The "cannot load at all" premise is
+  resolved on the current binary; the 12-16 failure was the pre-fix resolver. **Still unverified:**
+  the per-turn `SemanticSearch` indexing path and the installed app (v0.1.19, which predates the fix)
+  — this read exercised the `/v1/embeddings` wire path only. The error-taxonomy half (a permanent load
+  failure must not wear the retryable 503) stays the owner's, now latent.
 - **Prefix questions ruled by the field's shipped shape**. Sglang keys identity in, so a cross-
   conversation share misses, never collides (`hicache_key_scheme.py:34`), and no serving tree refuses
   a changed instruction. Vllm logs and degrades to a standard completion (`message_assembly.py:99`).
