@@ -24,13 +24,16 @@ root = sys.argv[1]
 filter_floor = int(os.environ.get("OCOREAI_GATE_FILTER_FLOOR", "3"))
 cite_floor = int(os.environ.get("OCOREAI_GATE_CITE_FLOOR", "15"))
 
-# The files that occupy the context window every session (root + per-subtree AGENTS.md + the
-# published skill). A dead handle here misleads every reader of this repo's own rules.
+# The files a reader of this repo's rules acts on: the ones injected every session (root +
+# per-subtree AGENTS.md + the published skill), plus CONTRIBUTING.md — the first document a new
+# contributor runs commands out of, so a dead handle there misleads the same way (sampled red
+# 12-19: its --filter example table cited five names that matched zero suites).
 injected = ["AGENTS.md",
             "Sources/ocoreai/Engine/AGENTS.md",
             "Sources/ocoreai/Handlers/AGENTS.md",
             "Sources/ocoreai/UI/AGENTS.md",
-            "skills/ocoreai/SKILL.md"]
+            "skills/ocoreai/SKILL.md",
+            "CONTRIBUTING.md"]
 
 TYPE = re.compile(r"\b(?:class|struct|actor|enum)\s+([A-Z][A-Za-z0-9_]*)")
 FILTER = re.compile(r"FILTER='([A-Za-z0-9_]+)'")

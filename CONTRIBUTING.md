@@ -19,8 +19,8 @@ cd ocoreai
 # Build
 swift build -c release
 
-# Test
-swift test --enable-code-coverage
+# Test (names $OCOREAI_METALLIB first — plain `swift test` dies mid-run: MLX cannot find its shader payload)
+make test
 
 # Run
 swift run
@@ -125,10 +125,12 @@ Three duties come with that:
   prose-shape noise on every run still costs. When the ratio moves the wrong way the fix is to retire
   a check, not to document it better (the measured figures live in `CHANGELOG.md`, rounds `10-27(20)`
   and `10-27(22)`).
-- **Gate count is never the deliverable.** 329 of 1415 commits here went to docs/CI/gates. One per
-  three product commits, with 3.3k tests, 37 probes and 78 doc checks, while the repo had **zero
-  tags**: nothing about the gate stack can be installed, so none of it is what a user would rank us
-  on. A gate is worth the false claim it retires; the mission's unit is task success on real jobs
+- **Gate count is never the deliverable.** Measured 10-28: 329 of 1415 commits went to docs/CI/gates
+  — one per three product commits — and the repo then had zero tags, so none of the gate stack was
+  something a user could install or rank. Tags exist now (`git tag`); the ratio is the standing
+  warning, not the tags. Re-measure the stack beside every claim of its size:
+  `git grep -c @Test -- Tests` (3.9k at 12-19), `ls scripts/probes | grep -cE '^[0-9]+'` (63).
+  A gate is worth the false claim it retires; the mission's unit is task success on real jobs
   (`scripts/eval/run.sh`), and that is where the next hour goes.
 
 > A reviewer must be able to confirm the change works **by watching it happen
@@ -136,7 +138,7 @@ Three duties come with that:
 
 Every PR includes:
 - **Build verification**, `swift build -c release` passes
-- **Test results**, `swift test --enable-code-coverage` passes
+- **Test results**, `make test` passes
 - **MLX/CoreAI logs**. Real inference logs when compute channel changed
 - **Hardware routing trace**, when `HardwareRouter` / `AdmissionGate` changed
 - **Visual evidence**. Before/after screenshots for SwiftUI changes
@@ -189,25 +191,25 @@ Static patterns that CI blocks in `Sources/`:
 - `implicitly_unwrapped_optional` (error level)
 - `fatal_error_message` (error level)
 
-## Testing. Five Levels
+## Testing. Four Levels
 
 All tests live flat in `Tests/ocoreaiTests/` (no per-level subdirectories); shared test code goes in `Tests/ocoreaiTestUtilities/`.
 
 | Level | What it tests | Example classes (valid `--filter` targets) |
 |---|---|---|
 | **Unit** | Single function/struct | `InputLayoutTests`, `AgenticThinkTagParserVendoredTests` |
-| **Integration** | Multiple subsystems wired together | `GuidedGenerationIntegrationTests`, `HardwareRouterIntegrationTests` |
-| **System** | Full request → response across boundaries | `ChatPipelineBehavioralTests`, `ServerAuthGateTests` |
-| **Boundaries (live-ish)** | State-machine / boundary logic with real backends simulated | `SystemContextSensorTests`, `ExecSessionsTests` |
+| **Integration** | Multiple subsystems wired together | `ToolRegistryHookIntegrationTests`, `PollerIntegrationTests` |
+| **System** | Full request → response across boundaries | `PipelineCancellationTests`, `ServerAuthGateTests` |
+| **Boundaries (live-ish)** | State-machine / boundary logic with real backends simulated | `SystemContextSensorClassifyTests`, `ExecSessionsSpawnTests` |
 
 **Running tests:**
 ```bash
-swift test                               # full suite
-swift test --filter ServerAuthGateTests  # one class
-swift test --enable-code-coverage        # with coverage
+make test                                # full suite — names $OCOREAI_METALLIB first; plain `swift test` dies mid-run
+make test FILTER='ServerAuthGateTests'   # one suite
+make test-clt [FILTER=…]                 # CLT route, serial — same target, whole suite
 ```
 
-There is no `--enable-live` flag and no `Tests/OcoreAI/{Component,Integration,System,Live}` tree. The test target is `ocoreaiTests` (see `Package.swift`), and `--filter` takes a test-class name, not a suite prefix.
+There is no `--enable-live` flag and no `Tests/OcoreAI/{Component,Integration,System,Live}` tree. The test target is `ocoreaiTests` (see `Package.swift`). `FILTER`/`--filter` matches test **type** names: a suite type is the reliable handle, a file's basename is not — a filter that names nothing exits 0 as if it had run (`scripts/audit-gate-citations.sh`).
 
 **Testing discipline:**
 - Exercise the **real path**. A test that swaps the inference backend for a stub is not a test of your feature

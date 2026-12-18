@@ -109,7 +109,9 @@ routes; where each line lives is `Sources/ocoreai/Engine/AGENTS.md`.
   new product surfaces, prose/comment polish queues and new gates are frozen, and a round counts
   only if it ends on an external touch — an install, a real harness session, an outside consumer.
   Internal gates verify claims about the repo; a red adoption line is the state of the world and
-  outranks them.
+  outranks them. The freeze's scope is queues, not defects: **12-18 — the owner is a daily
+  consumer and the GUI core loop is the red line**; fixing a GUI core defect always counts as the
+  round, and a wedge round may not preempt it (record: `docs/agent/open-items.md` § GUI RED).
 - **A release is a cadence, not a green suite or one tag.** The tag *is* the version
   (`scripts/version.sh` prints it), so no doc re-types one; build/publish must split.
 - **Agents are a channel they cannot find:** `/v1/capabilities` serves `endpoints[]`,

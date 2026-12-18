@@ -97,7 +97,7 @@ this file's: *prefer a live check over an inference whenever a claim is about be
 
 ## CoreAI constrained decoding: the span this host can never run (moved out of AGENTS.md, byte ratchet)
 
-`Engine/CoreAI`'s `_applyBitmask` (`EngineInference.swift:1386`) contradicts its own doc in two places:
+`Engine/CoreAI`'s `_applyBitmask` (`EngineInference.swift`) contradicts its own doc in two places:
 
 1. The doc says "disallowed tokens -> -inf"; the code writes `Float.leastNormalMagnitude * -1`
    (about -1.18e-38), which under an additive mask is ~0, so a "banned" token keeps almost its whole
@@ -106,8 +106,8 @@ this file's: *prefer a live check over an inference whenever a claim is about be
    the whole function at the **first out-of-range index**, skipping every mask word after it where the
    semantics want `continue`.
 
-The only caller is `_runConstrainedDecoding` (`@available(macOS 27.0,*)`; defined :1081, mask call
-:1223). The CLT SDK has no CoreAI and macOS 26 neither compiles nor runs this, so the fix is obvious
+The only caller is `_runConstrainedDecoding` (`@available(macOS 27.0,*)`). The CLT SDK has no CoreAI
+and macOS 26 neither compiles nor runs this, so the fix is obvious
 (`-Float.infinity` + `continue`) but is neither made nor claimed until it runs on macOS 27. The
 same-named § Open item keeps only the criterion and the pointer. Gate: the floored source-scan style of
 `V1EndpointCatalogTests` would fit, but it pins unrunnable code; a behavioural gate needs CI's macOS 27
