@@ -51,6 +51,13 @@ enum TranscriptPart: Codable, Hashable, Sendable {
     /// `DirectChatChunk.truncatedByBudget` → this part (this commit).
     case truncatedByBudget
 
+    /// The turn produced no answer body: no text, no tool card, and no budget
+    /// badge naming a terminus. The user's only signal that the model said
+    /// nothing — without it the turn renders as a blank bubble with no reason.
+    /// Distinct from `truncatedByBudget`, which names a budget terminus on a
+    /// turn that at least delivered cards or partial text.
+    case emptyTurn
+
     /// Image attachment (input or output).
     /// Equivalent to Transcript.ImageAttachment.
     case image(String)  // base64 data URL
@@ -71,6 +78,8 @@ enum TranscriptPart: Codable, Hashable, Sendable {
             return "[\(n) earlier message(s) compacted to fit the context window]"
         case .truncatedByBudget:
             return "[Output truncated by the token budget — the response may be incomplete]"
+        case .emptyTurn:
+            return "[The model produced no answer this turn]"
         case .image: return "[Image]"
         case .video: return "[Video]"
         }
@@ -87,6 +96,9 @@ enum TranscriptPart: Codable, Hashable, Sendable {
         // truncatedByBudget is ALWAYS visible. Same class of invisibility gap:
         // without it, a budget-truncated answer looks like a finished one.
         case .truncatedByBudget: return true
+        // emptyTurn is ALWAYS visible. It is the only record that the turn
+        // said nothing; hiding it recreates the blank bubble it exists to close.
+        case .emptyTurn: return true
         case .reasoning, .toolCall: return false
         }
     }

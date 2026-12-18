@@ -99,6 +99,7 @@ private struct TranscriptPartMessage {
             case .toolCall(let tc): return "[Tool: \(tc.name): \(tc.resultSummary ?? "")]"
             case .compactionNote(let n): return "[Compacted: \(n) earlier message(s) removed]"
             case .truncatedByBudget: return "[Truncated by token budget]"
+            case .emptyTurn: return nil
             case .image: return nil
             case .video: return nil
             }
@@ -524,6 +525,46 @@ final class ChatState {
     internal var _cancelledByUI = false
 
     // MARK: - Message filtering (exposed for test coverage)
+
+    /// The terminal-word rule, one home: a turn's parts speak for themselves
+    /// when they carry text, tool cards, or a budget badge; silence without any
+    /// of those gets the empty-turn word instead of a blank bubble.
+    internal nonisolated static func appendingEmptyTurnWordIfNeeded(
+        _ parts: [TranscriptPart]
+    ) -> [TranscriptPart] {
+        var parts = parts
+        let hasAnswerBody = parts.contains { part in
+            switch part {
+            case .text, .toolCall: return true
+            default: return false
+            }
+        }
+        let namesBudgetTerminus = parts.contains { part in
+            if case .truncatedByBudget = part { return true }
+            return false
+        }
+        if !hasAnswerBody && !namesBudgetTerminus {
+            parts.append(.emptyTurn)
+        }
+        return parts
+    }
+
+    /// An assistant turn earns a stored row when the user saw anything in it:
+    /// text, tool cards, thinking, or the empty-turn word. A turn whose only
+    /// evidence is cards or a badge used to store nothing and vanish on reload;
+    /// the record is what makes the terminal state honest after a re-open.
+    /// internal (not private) so @testable import can exercise the real predicate.
+    internal nonisolated static func assistantTurnIsPersistable(
+        cleanedText: String,
+        toolCallCount: Int,
+        hasReasoning: Bool,
+        hasEmptyTurnWord: Bool
+    ) -> Bool {
+        !cleanedText.trimmingCharacters(in: .whitespaces).isEmpty
+            || toolCallCount > 0
+            || hasReasoning
+            || hasEmptyTurnWord
+    }
 
     /// Filter out system messages and interrupted assistant messages.
     /// Same predicate used by `chat()` before sending to inference engine.
@@ -1018,7 +1059,13 @@ final class ChatState {
         // flattened into the plain text bubble.
         let hasToolCalls = (mm.toolCalls?.isEmpty == false)
         let hasReasoning = (mm.reasoning?.isEmpty == false)
-        if mm.role == "assistant", hasToolCalls || hasReasoning || mm.truncated {
+        // A stored row carrying nothing is the record of an empty turn: it
+        // re-opens with the terminal word the live stream showed, not a blank
+        // bubble. The row is emptiness itself, so no column names it.
+        let isEmptyRow =
+            mm.content.trimmingCharacters(in: .whitespaces).isEmpty
+            && !hasToolCalls && !hasReasoning && !mm.truncated
+        if mm.role == "assistant", hasToolCalls || hasReasoning || mm.truncated || isEmptyRow {
             var parts: [TranscriptPart] = []
             // Reasoning first (live-stream order: thinking precedes the text
             // and the tool cards it produced).
@@ -1051,7 +1098,9 @@ final class ChatState {
             if mm.truncated {
                 parts.append(.truncatedByBudget)
             }
-            return ChatMessage(role: mm.role, parts: parts, timestamp: mm.createdAt)
+            return ChatMessage(
+                role: mm.role, parts: Self.appendingEmptyTurnWordIfNeeded(parts),
+                timestamp: mm.createdAt)
         }
         return ChatMessage(role: mm.role, content: mm.content, timestamp: mm.createdAt)
     }
@@ -1452,6 +1501,8 @@ final class ChatState {
                             parts.append(pqPart)
                         }
 
+                        parts = Self.appendingEmptyTurnWordIfNeeded(parts)
+
                         // Detect tool calls in raw response (fallback for non-streaming-metadata paths)
                         let detectedToolCalls = parseToolCalls(from: responseText)
                         if let tcs = detectedToolCalls {
@@ -1489,7 +1540,19 @@ final class ChatState {
                         // the authoritative streaming metadata (real resultSummary +
                         // durationMs from the engine's .toolResult event), NOT from the
                         // regex-parsed fallback (which only carries arguments + 0ms).
-                        if !cleanedText.trimmingCharacters(in: .whitespaces).isEmpty {
+                        // The row is stored whenever the turn showed anything — text,
+                        // cards, thinking, or the empty-turn word — so a tool-only or
+                        // badge-only turn survives a reload instead of vanishing.
+                        if Self.assistantTurnIsPersistable(
+                            cleanedText: cleanedText,
+                            toolCallCount: streamingToolCalls.isEmpty
+                                ? (detectedToolCalls?.count ?? 0) : streamingToolCalls.count,
+                            hasReasoning: reasoningTextFinal?.isEmpty == false,
+                            hasEmptyTurnWord: parts.contains { part in
+                                if case .emptyTurn = part { return true }
+                                return false
+                            }
+                        ) {
                             let persistToolCalls: [ToolCallRecord]? =
                                 streamingToolCalls.isEmpty
                                 ? detectedToolCalls?.compactMap { tc in

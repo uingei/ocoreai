@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-18
 
+**12-18 fix(ui):说空话的助手轮现在会承认——会话内终端词、记录入库、重开后词还在**
+- 改进了:D1 形状(probe 40 LFM3 臂:8 次成功 `exec_command`、4119 tokens、死在 per-step 预算、wire `finish=length tool_calls_echoed=0 answer=''`;本轮日志定罪——loop 一直在行动,是surface 藏起了工作与记录)的三处不诚实:① 无文本、无工具卡、无预算徽章的轮渲染成无原因的空白气泡——现在带始终可见的终端词(`TranscriptPart.emptyTurn`,双 locale 表,中性 tint:沉默不是错误);② persist gate 只在 cleaned text 非空时存行,于是工具卡-only 或徽章-only 的轮——正是 D1 的形状——reload 后消失;gate 现在是 `ChatState.assistantTurnIsPersistable`(text OR cards OR reasoning OR word),一个 home,表驱动测试;③ restore 路径(`fromMessageModel`)把存空的行重开成终端词,reasoning-only 行在思考后保留词。board 行所欠的 replay-shape 裁决是 feed predicate 不动:空内容助手行今天不进模型 feed,`cleanMessages` 保持如此——词活在 parts 里、对 flat text 零贡献,feed 看到的东西与之前逐字节相同。
+- 证明:`make test FILTER='Truncation|Reasoning|Refeed|Behavioral|EmptyTurn|Persistable|fromMessageModel|CleanMessages|TranscriptPart|ChatMessage'` → 46 suites 193/193,含新 `EmptyTurnTerminalStateTests`(persist 谓词表、终端词规则表、part 可见性+flat text、restore 各臂);red-sample:revert persist gate 则 tool-only 臂红。swift-format 绿。
+- 红门:新 suites 即门(谓词、词规则、restore 臂)。live lane 仍无门:`chat()` 没有 scripted-engine harness(board 行),owner 的手所见之物仍无仪器证明——本轮关掉的是谓词与 restore 路径能关的部分。
+- 账:D2(`/v1/models` drafter 行)与 wire 藏工作的问题(mid-loop 预算死在 wire 上仍显 `tool_calls_echoed=0` 而 GUI 流式给出卡片)仍是 open 行;D3 的 zero-window 读数在 relaunch 未复现(window count=1、树可按 role+path 解析),但内容树 label-blind 且合成输入到不了 composer——可用的 driving 配方折进 e2e 行。
+
 **12-18 fix(ui):首屏加载阶段说出它正在加载的模型——没有名字的转圈和卡死无法区分**
 - 改进了:`WelcomeView.loadingState`(首跑 `.loading` 阶段)此前只有一个转圈加一行通用文案「正在加载模型…」;owner 12-18 的首屏实测(D4)定的就是它:无模型名、无进度、无出口。现在它渲染默认模型 id,用 catalog 与 progress 状态同一个 monospace chip,等待因此说出主语。下载阶段早已从 `ModelManager.waitFace` 拿到字节/百分比/Stop;warm prewarm 阶段没有引擎进度事件可渲染,诚实的文案是名字+转圈,不是编造的 meter。
 - 证明:`swift build` 绿;release bundle 重建后 app 重启,加载帧截图在 /tmp(见 commit 同轮证据);该视图无像素门(冻结期无新门),文件头的契约行("always a way out — the non-happy states' contract")是本改动的claim,chips 复用既有 `defaultModelId` 而非新字符串。

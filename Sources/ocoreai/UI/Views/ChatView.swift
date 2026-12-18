@@ -53,6 +53,7 @@ struct ChatBubbleMessage: Identifiable, Hashable {
                     return "[Compacted: \(n) earlier message(s) removed to fit the context window]"
                 case .truncatedByBudget:
                     return "[Output truncated — may be incomplete]"
+                case .emptyTurn: return nil
                 case .image: return nil
                 case .video: return nil
                 }
@@ -1388,6 +1389,27 @@ struct TranscriptContentView: View {
                     .overlay(
                         RoundedRectangle(cornerRadius: 10).stroke(
                             theme.tintRed.opacity(0.4), lineWidth: 1))
+
+                case .emptyTurn:
+                    // The turn produced nothing. The word names that terminus so
+                    // the bubble is not blank and the user knows a resend is the
+                    // way out; neutral tint, because silence is not an error.
+                    HStack(spacing: 6) {
+                        Image(systemName: "bubble.left.and.bubble.right.slash")
+                            .font(.ocoreaiText(10))
+                            .foregroundStyle(theme.textSecondary)
+                            .frame(width: 20, height: 20)
+                            .background(theme.rowSep, in: Circle())
+
+                        Text(StringKey.emptyTurnBadge.l)
+                            .font(.ocoreaiText(11, weight: .medium))
+                            .foregroundStyle(theme.textSecondary)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(theme.cardBg, in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10).stroke(theme.rowSep, lineWidth: 1))
 
                 case .image(let url):
                     InlineImagePreview(dataURL: url)

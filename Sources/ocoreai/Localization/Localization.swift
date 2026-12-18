@@ -140,6 +140,7 @@ public enum StringKey: String, CaseIterable, Sendable {
     case chatPlaceholder = "Chat.Placeholder"
     case interruptedLabel = "Chat.InterruptedLabel"
     case truncatedBadge = "Chat.TruncatedBadge"
+    case emptyTurnBadge = "Chat.EmptyTurnBadge"
     // Chat file-change review (inline diffs),
     case diffCreated = "Chat.Diff.Created"
     case diffModified = "Chat.Diff.Modified"
@@ -755,6 +756,7 @@ enum L10nTables {
         .worktreeCreateFailed: "Failed to create worktree session",
         .interruptedLabel: "Interrupted",
         .truncatedBadge: "Output cut off by the token budget — the response may be incomplete",
+        .emptyTurnBadge: "The model produced no answer this turn",
         .diffCreated: "Created",
         .diffModified: "Modified",
         .diffAddedLines: "+%d",
@@ -1325,6 +1327,7 @@ enum L10nTables {
         .worktreeCreateFailed: "创建 worktree 会话失败",
         .interruptedLabel: "已中断",
         .truncatedBadge: "输出因 token 预算被截断，回复可能不完整",
+        .emptyTurnBadge: "本轮模型没有产生回答",
         .diffCreated: "新建",
         .diffModified: "修改",
         .diffAddedLines: "+%d",

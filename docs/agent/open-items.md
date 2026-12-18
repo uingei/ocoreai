@@ -782,18 +782,30 @@ it waits honestly; every behavior change named here rides an existing flag or re
   is the driver's shape, not the app's. The row stays open because nothing gates this: the driving
   harness the tool-surface flip waits on (§ "A turn's tool surface costs 19 points") still does not exist
   as a gate. Scope: `UI/AGENTS.md` § GUI end-to-end.
-- **A turn that produced nothing is not stored at all, and says nothing either**. The GUI persists an
-  assistant turn only when its cleaned text is non-empty, so a turn that ends with an empty answer — the
-  shape probe 40 measures live on the LFM3 arm (`finish=length tool_calls_echoed=0 answer=''`) — exists in
-  memory for the session and vanishes on reload, and while it is on screen it carries no terminal word:
-  `truncatedByBudget` fires only when the budget ran out, so an empty turn that ended on `eos` gets a blank
-  bubble, no reason, no way out (HIG: a non-happy state owes honest copy and an exit). Not fixed here for a
-  named reason: writing an empty assistant row changes what `replayRows` hands the model on the next turn
-  (no empty assistant row reaches the DB today), and that lane is unmeasured — so the fix owes a replay-shape
-  verdict, not a one-line relaxation. Fix shape when taken: a terminal word naming the budget-or-empty
-  terminus in both locale tables (the truncation badge's `StringKey.truncatedBadge` is the existing shape),
-  plus a decision on whether the empty turn persists. Owner of the next cut: whoever runs the LFM3
-  non-convergence round.
+  **12-18 round 2 re-measured the driving route itself** (direct binary launch, same day): the
+  zero-window System Events read did NOT reproduce (`count of windows = 1`, tree resolvable by
+  role+path), so treat it as launch-timing shape; what reproduces: the content tree is label-blind
+  (static text and buttons carry `missing value` titles — VoiceOver hears "button", nothing else),
+  synthetic clicks fire buttons yet never focus the composer (`AXFocused=false` after click; System
+  Events `keystroke` inserts nowhere in the app), sidebar rows select only via
+  `set value of attribute "AXSelected" of row N`, and a text field's `AXValue` displays without
+  reaching the SwiftUI binding (send then no-ops) while chip actions that set the binding do send.
+  The one end-to-end turn this session drove went chip → send → `StdTurn reason=eos`; the composer
+  still owes a human hand, and the row stays open for the same reason: nothing gates it.
+- **A turn that produced nothing now says so, keeps its record, and keeps the feed invariant** (UI/). The
+  three dishonesties of the D1 shape (probe 40 LFM3 arm: 8 successful `exec_command` calls, 4119 tokens,
+  died on the per-step budget, wire `finish=length tool_calls_echoed=0 answer=''`) are fixed: a turn with
+  no text, no cards and no budget badge carries the always-visible `TranscriptPart.emptyTurn` word (both
+  locale tables, neutral tint — silence is not an error); the persist gate
+  (`ChatState.assistantTurnIsPersistable`: text OR cards OR reasoning OR the word) stores a tool-card-only
+  or badge-only turn instead of vanishing it on reload; `fromMessageModel` re-opens a stored empty row with
+  the word and a reasoning-only row keeps it after the thinking. The replay-shape verdict this row owed is
+  the feed predicate left untouched: an empty-content assistant row never reaches the model feed today and
+  `cleanMessages` stays that way — the word lives in parts and contributes nothing to flat text, so the
+  feed sees exactly what it saw before. Gates: `EmptyTurnTerminalStateTests` (predicate table, word rule,
+  restore arms; red-sampled by reverting the gate). Still open on this lane: no scripted `chat()` harness
+  exists, so the live lane owes the owner's own run; and a mid-loop budget death still shows
+  `tool_calls_echoed=0` on the wire while the GUI streams the cards.
 - **The GUI's persist hop for the truncation marker is read, not gated**. `TruncationPersistenceSQLiteTests`
   pins the store→restore legs against a real file DB; the one line inside `chat()` that hands
   `truncated:` to `addMessage` has no gate, because `chat()` has no scripted-engine test harness (every
