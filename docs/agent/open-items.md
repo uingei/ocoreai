@@ -854,21 +854,23 @@ it waits honestly; every behavior change named here rides an existing flag or re
   restore arms; red-sampled by reverting the gate). Still open on this lane: no scripted `chat()` harness
   exists, so the live lane owes the owner's own run; and a mid-loop budget death still shows
   `tool_calls_echoed=0` on the wire while the GUI streams the cards.
-- **A completed turn could announce itself 「已中断」 — `EngineHandle.onTermination` raised the caller's
-  cancellation token on `.finished` too. Fixed 12-18; the GUI-shape re-read waits the healthy AX window**
-  (Engine/, UI/). Measured live: engine log `StdTurn … reason=eos`, transcript bubble "answer
-  …[已中断]", three 「助手正在输入」 streaming-preview copies persisting after the turn — the ACP lane's
-  11-30 stop-word lie living at the mechanism home. `continuation.onTermination` fires on the consumer's
-  normal end-of-iteration too, and the unconditional `cancellation.cancel()` lit the GUI's own token at
-  stream end; `chat()`'s finalization reads it as a cancel (the `.done` hop's `stopReason == "cancelled"`
-  at the main path, or the `!_cancelledByUI && …isCancelled` append). Fix: the raise is decided by the pure
-  `EngineHandle.cancelsCallerToken(on:)` — `.cancelled` only — at both generate routes; the append path
-  clears `responseText` (the live-preview duplicate), and the two streaming-preview container labels got
-  their missing fold. Gate: `EngineHandleTerminationTests` (predicate table + both-site wiring scan +
-  append-clear scan; red-sampled on the pre-fix shape, each arm naming its half). Live: probe 31 5/0 on
-  the same binary (abandon stops the work ~1.6 s, `.cancelled` half intact), a full non-stream and stream
-  turn complete with no 已中断 on the wire face. Owed: the GUI transcript re-read showing a normal turn
-  render clean (no 已中断, preview gone) — blocked on the host-session AX shape (row above), not on code.
+- **A completed turn could announce itself 「已中断」 and render its answer twice — `EngineHandle.onTermination`
+  raised the caller's cancellation token on `.finished` too, and `chat()` never cleared `responseText` on
+  the success path. Fixed 12-18** (Engine/, UI/). Measured live: engine log `StdTurn … reason=eos`, transcript
+  bubble "answer …[已中断]", plus the answer rendered a second time below its own bubble as a lingering
+  streaming preview — the ACP lane's stop-word lie living at the mechanism home. `continuation.onTermination`
+  fires on the consumer's normal end-of-iteration too, and the unconditional `cancellation.cancel()` lit the
+  GUI's own token at stream end; `chat()`'s finalization reads it as a cancel. Separately, `chat()` cleared
+  `responseText` only on the error branch and the UI-initiated `cancelInference()` — never on success — so the
+  live preview (`ChatView` keyed on `responseTextDisplay`) kept the finished answer on screen. Fix: the raise
+  is decided by the pure `EngineHandle.cancelsCallerToken(on:)` — `.cancelled` only — at both generate routes;
+  `chat()`'s common exit clears `responseText` (covers success/cancel/throw), and the two streaming-preview
+  container labels got their missing fold. Gate: `EngineHandleTerminationTests` (predicate table + both-site
+  wiring scan + common-exit-clear scan; red-sampled on the pre-fix shape, each arm naming its half). Live:
+  probe 31 5/0 (abandon stops the work ~1.6 s, `.cancelled` half intact), and a driven GUI turn
+  ("Reply with exactly: GHOST-TEST" → `StdTurn reason=eos`) re-read in a healthy AX tree: transcript shows
+  exactly one answer bubble, no 「助手正在输入」 residue, no 「已中断」 — pre-fix the same path left 3 texts + 3
+  typing copies. Nothing owed.
 - **The GUI's persist hop for the truncation marker is read, not gated**. `TruncationPersistenceSQLiteTests`
   pins the store→restore legs against a real file DB; the one line inside `chat()` that hands
   `truncated:` to `addMessage` has no gate, because `chat()` has no scripted-engine test harness (every

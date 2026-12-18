@@ -1612,12 +1612,6 @@ final class ChatState {
                     messages.append(assistantMsg)
                     await persistMessage(role: "assistant", content: assistantMsg.content)
                 }
-                // The appended bubble owns the text now. Left set, the live
-                // streaming preview (`ChatView` messageList, keyed on
-                // `responseTextDisplay`) renders this turn's text a second time,
-                // forever, under its streaming label. `cancelInference()` clears
-                // for the same reason on the UI-initiated path.
-                responseText = ""
             }
             // Finalize cancellation handle
             currentCancellation = nil
@@ -1643,6 +1637,13 @@ final class ChatState {
             contextWindowLimit = ctx.windowLimit
         }
         loading = false
+        // The transcript owns the turn's text now. The live streaming preview
+        // (`ChatView` messageList, keyed on `responseTextDisplay`) renders
+        // whatever is in `responseText`; left set, it keeps showing every
+        // finished answer a second time below its own bubble until the next
+        // turn starts. `cancelInference()` clears for the UI-initiated path at
+        // press time; this is the common exit of every path.
+        responseText = ""
         currentTokPerSec = nil
         currentTTFTMs = nil
         currentReasoningTokenCount = nil

@@ -5,7 +5,9 @@
 /// raised it on `.finished` too, a normal eos completion looked like a client cancel: the
 /// GUI direct lane cut its own stream loop and labelled the finished turn 「已中断」
 /// (measured live 12-18: `StdTurn reason=eos`, bubble "...[已中断]"). ACP closed the same
-/// class 11-30 with `turnClientStops`; this is the mechanism home.
+/// class 11-30 with `turnClientStops`; this is the mechanism home. The third arm pins the
+/// other half of the same live measurement: the finished answer rendered a second time as a
+/// lingering streaming preview (`chat()`'s exit must clear `responseText`).
 import Foundation
 import Testing
 
@@ -43,8 +45,8 @@ struct EngineHandleTerminationTests {
             "an ungated onTermination autocancels normal completion — the stop-word lie shape")
     }
 
-    @Test("the stream-cancel append path clears the live preview it converted to a bubble")
-    func cancelAppendClearsResponseText() throws {
+    @Test("chat()'s common exit clears the live preview the transcript already owns")
+    func finalizationClearsResponseText() throws {
         let root = repoRoot(from: #filePath)
         let source = try String(
             contentsOf: root.appendingPathComponent(
@@ -53,21 +55,21 @@ struct EngineHandleTerminationTests {
         // Floor: the scan read the file it claims to read.
         #expect(source.contains("cancelInference()"), "wrong file or a gutted one")
         let flat = source.components(separatedBy: .whitespacesAndNewlines).joined()
-        let marker = "if!self._cancelledByUI&&(Task.isCancelled||cancellation.isCancelled){"
+        let marker = "PerceptionEngine.shared.inferenceEnded()"
         guard let start = flat.range(of: marker) else {
-            Issue.record("the stream-cancel append block moved — the scan is stale")
+            Issue.record("the common-exit finalization moved — the scan is stale")
             return
         }
         guard
             let end = flat.range(
-                of: "currentCancellation=nil", range: start.upperBound ..< flat.endIndex)
+                of: "currentTokPerSec=nil", range: start.upperBound ..< flat.endIndex)
         else {
-            Issue.record("append block does not end at its finalization — wrong slice")
+            Issue.record("finalization does not end at the telemetry reset — wrong slice")
             return
         }
         #expect(
             flat[start.upperBound ..< end.lowerBound].contains("responseText=\"\""),
-            "left set, responseTextDisplay renders the appended text again as a live preview forever"
+            "left set, responseTextDisplay renders the finished answer again below its bubble"
         )
     }
 
