@@ -684,6 +684,7 @@ public enum StringKey: String, CaseIterable, Sendable {
     case firstRunContinueAction = "FirstRun.ContinueAction"
     case firstRunFailedTitle = "FirstRun.FailedTitle"
     case firstRunChooseAnotherModel = "FirstRun.ChooseAnotherModel"
+    case firstRunSkipAction = "FirstRun.SkipAction"
 }
 
 // MARK: - Translation Table (per locale)
@@ -1279,6 +1280,7 @@ enum L10nTables {
         .firstRunContinueAction: "Start working",
         .firstRunFailedTitle: "Setup failed",
         .firstRunChooseAnotherModel: "Choose another model",
+        .firstRunSkipAction: "Skip — enter the app",
     ]
 
     /// Translation overrides per locale (zh-Hans).
@@ -1827,6 +1829,7 @@ enum L10nTables {
         .firstRunContinueAction: "开始使用",
         .firstRunFailedTitle: "设置失败",
         .firstRunChooseAnotherModel: "选择其他模型",
+        .firstRunSkipAction: "跳过，进入应用",
     ]
 
 }

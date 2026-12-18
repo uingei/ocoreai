@@ -141,6 +141,12 @@ struct WelcomeView: View {
                 .padding(.vertical, 4)
                 .background(theme.cardBg, in: RoundedRectangle(cornerRadius: 6))
             caption(StringKey.firstRunLoading.l)
+            // A load can outlast the user's patience (a 35B prewarm is minutes), and the
+            // file's own contract says "always a way out": the load phases ride the same
+            // parked `bypass()` the catalog and failure states use. The chat lane's
+            // `failureFace` answers a still-loading default with the loading face and the
+            // Models step, so entering early degrades honestly.
+            skipIntoApp
         }
         .padding(40)
     }
@@ -149,6 +155,7 @@ struct WelcomeView: View {
         VStack(spacing: 14) {
             spinner(StringKey.firstRunVerifying.l)
             caption(StringKey.firstRunVerifying.l)
+            skipIntoApp
         }
         .padding(40)
     }
@@ -220,6 +227,17 @@ struct WelcomeView: View {
 
     private var chooseAnotherModel: some View {
         Button(StringKey.firstRunChooseAnotherModel.l) {
+            driver.bypass()
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(theme.textTertiary)
+    }
+
+    /// Same parked `bypass()` as `chooseAnotherModel`, named for what it does mid-load:
+    /// enter the app while the load continues in the background; the flow parks, it is
+    /// not `.done`, and an unready default still meets the flow next launch.
+    private var skipIntoApp: some View {
+        Button(StringKey.firstRunSkipAction.l) {
             driver.bypass()
         }
         .buttonStyle(.plain)
