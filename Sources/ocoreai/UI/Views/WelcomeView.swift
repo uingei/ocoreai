@@ -131,6 +131,15 @@ struct WelcomeView: View {
     private var loadingState: some View {
         VStack(spacing: 14) {
             spinner(StringKey.firstRunLoading.l)
+            // A spinner with no name is indistinguishable from a hung app: the
+            // load names its subject with the same monospace chip the catalog
+            // and progress states use.
+            Text(defaultModelId)
+                .font(.ocoreaiMono(12))
+                .textSelection(.enabled)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(theme.cardBg, in: RoundedRectangle(cornerRadius: 6))
             caption(StringKey.firstRunLoading.l)
         }
         .padding(40)
