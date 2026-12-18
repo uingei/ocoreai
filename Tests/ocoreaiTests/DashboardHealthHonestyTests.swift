@@ -130,4 +130,36 @@ struct DashboardHealthHonestyTests {
         }
         #expect(caseMentions >= 6, "the view stopped rendering each state: \(caseMentions)")
     }
+
+    /// Before the first completed turn there is no latency sample, so a "0" rendered as one is
+    /// an absence wearing a number's clothes, and a hardcoded English a11y prefix reads
+    /// "System status: 系统在线" through a Chinese VoiceOver. Both sites are pinned at the view,
+    /// floored on the tile count so the scan cannot pass by having lost its subject.
+    @Test("absent samples render as absence, and the status label is not a literal")
+    func absenceIsStatedNotFabricated() throws {
+        var root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        while root.path != "/",
+            !FileManager.default.fileExists(
+                atPath: root.appendingPathComponent("Package.swift").path)
+        {
+            root.deleteLastPathComponent()
+        }
+        let source = try String(
+            contentsOf: root.appendingPathComponent(
+                "Sources/ocoreai/UI/Views/DashboardView.swift"),
+            encoding: .utf8)
+        #expect(
+            source.components(separatedBy: "MetricTile(").count - 1 >= 9,
+            "the scan lost its subject: the metric grid no longer holds its tiles")
+        #expect(
+            source.contains("latencyOrDash(snap.ttftMs)")
+                && source.contains("latencyOrDash(snap.ttfbMs)"),
+            "a latency tile reads its raw zero again: before the first turn there is no sample")
+        #expect(
+            !source.contains("return \"0 ms\""),
+            "the inference average printed a fabricated 0 ms for \"no turn has run\"")
+        #expect(
+            source.contains("StringKey.systemStatusLabel.l"),
+            "the health a11y label went back to a hardcoded English prefix")
+    }
 }

@@ -110,6 +110,7 @@ public enum OCALocale: String, CaseIterable, Sendable {
 public enum StringKey: String, CaseIterable, Sendable {
     // Dashboard,
     case systemOnline = "Dashboard.SystemOnline"
+    case systemStatusLabel = "Dashboard.SystemStatusLabel"
     case backend = "Dashboard.Backend"
     case systemLoading = "Dashboard.SystemLoading"
     case systemStopping = "Dashboard.SystemStopping"
@@ -708,6 +709,7 @@ enum L10nTables {
     static let base: [StringKey: String] = [
         // Dashboard
         .systemOnline: "System Online",
+        .systemStatusLabel: "System status",
         .backend: "Backend",
         .systemLoading: "System Loading",
         .systemStopping: "Stopping\u{2026}",
@@ -1286,6 +1288,7 @@ enum L10nTables {
     /// Translation overrides per locale (zh-Hans).
     static let zh: [StringKey: String] = [
         .systemOnline: "系统在线",
+        .systemStatusLabel: "系统状态",
         .backend: "后端服务",
         .systemLoading: "系统加载中",
         .systemStopping: "正在停止\u{2026}",

@@ -87,7 +87,9 @@ struct DashboardView: View {
             Text(dashboardState.health.label)
                 .font(.ocoreaiText(14, weight: .medium))
                 .foregroundStyle(theme.textSecondary)
-                .accessibilityLabel("System status: \(dashboardState.health.label)")
+                .accessibilityLabel(
+                    "\(StringKey.systemStatusLabel.l): \(dashboardState.health.label)"
+                )
                 .accessibilityAddTraits(.isStaticText)
             if dashboardState.metricsAreStale {
                 Text(StringKey.staleMetricsBadge.l)
@@ -198,15 +200,15 @@ struct DashboardView: View {
 
                 MetricTile(
                     title: StringKey.ttft.l,
-                    bigVal: String(format: "%.0f", snap.ttftMs),
-                    subVal: "ms",
+                    bigVal: latencyOrDash(snap.ttftMs),
+                    subVal: snap.inferenceCount == 0 ? "" : "ms",
                     icon: "timer",
                     tint: theme.tintOrange)
 
                 MetricTile(
                     title: StringKey.ttfb.l,
-                    bigVal: String(format: "%.0f", snap.ttfbMs),
-                    subVal: "ms",
+                    bigVal: latencyOrDash(snap.ttfbMs),
+                    subVal: snap.inferenceCount == 0 ? "" : "ms",
                     icon: "shippingbox.fill",
                     tint: theme.tintGreen)
 
@@ -263,8 +265,15 @@ struct DashboardView: View {
 
     private var avgInferPerMs: String {
         let count = snapInferenceCount
-        if count == 0 { return "0 ms" }
+        // Before the first completed inference a "0 ms" latency is not a measurement, it is
+        // an absence wearing a number's clothes (invariant 2). Dash it, and dash the tile's
+        // latency too — `inferenceCount == 0` is exactly "no sample has been taken yet".
+        if count == 0 { return "" }
         return String(format: "%.0f ms", Double(snapInferenceDurationMs) / Double(count))
+    }
+
+    private func latencyOrDash(_ ms: Double) -> String {
+        snapInferenceCount == 0 ? "—" : String(format: "%.0f", ms)
     }
 
     private var snapInferenceCount: Int64 {
