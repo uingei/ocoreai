@@ -527,17 +527,17 @@ final class ChatState {
     // MARK: - Message filtering (exposed for test coverage)
 
     /// The terminal-word rule, one home: a turn's parts speak for themselves
-    /// when they carry text, tool cards, or a budget badge; silence without any
-    /// of those gets the empty-turn word instead of a blank bubble.
+    /// when they carry text or a budget terminus; anything else gets the
+    /// empty-turn word. A tool card names an intent, not an outcome — a call
+    /// the user denied (or any recovery that ends without an answer) leaves
+    /// the card as the last part, and that silence must not read as finished.
     internal nonisolated static func appendingEmptyTurnWordIfNeeded(
         _ parts: [TranscriptPart]
     ) -> [TranscriptPart] {
         var parts = parts
         let hasAnswerBody = parts.contains { part in
-            switch part {
-            case .text, .toolCall: return true
-            default: return false
-            }
+            if case .text = part { return true }
+            return false
         }
         let namesBudgetTerminus = parts.contains { part in
             if case .truncatedByBudget = part { return true }
@@ -1501,8 +1501,6 @@ final class ChatState {
                             parts.append(pqPart)
                         }
 
-                        parts = Self.appendingEmptyTurnWordIfNeeded(parts)
-
                         // Detect tool calls in raw response (fallback for non-streaming-metadata paths)
                         let detectedToolCalls = parseToolCalls(from: responseText)
                         if let tcs = detectedToolCalls {
@@ -1519,6 +1517,10 @@ final class ChatState {
                                         )))
                             }
                         }
+
+                        // The terminal word lands last, after every card has — it is
+                        // the turn's closer, not an entry among the parts.
+                        parts = Self.appendingEmptyTurnWordIfNeeded(parts)
 
                         // Build assistant message. Use structured parts when available,
                         // fallback to flat content (including empty messages for tool-use models)

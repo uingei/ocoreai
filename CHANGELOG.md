@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-19
 
+**12-19 fix(gui):被拒的工具轮不再无词静默——工具卡命名的是意图,不是结果**
+- 改进了:装机副本上驱动拒绝路径(`drive-gui.sh`,批准横幅按「拒绝」)定罪:工具层正确不执行(目标文件不存在),引擎把拒绝转述给模型的合同文本也诚实(`toolRecoveryText` 的 denied 分支:「NOT executed. NOTHING was created…」),但当小检查点在拒绝后的收尾轮返回空文本时,transcript 以 `write_file` 卡为最后一个 part 结束,**无任何词、无出路**——会话行 44492 实证:content=卡文本,无最终回答(对照同晚 write-99 轮拒绝后模型续答 DONE,证实非确定性发生在模型收尾,而 UI 对「有卡无句」的形状按旧规则『cards speak for themselves』放行,沉默被渲染成完成)。修复在终词规则一个家:`appendingEmptyTurnWordIfNeeded` 的 body 判定去掉 `.toolCall`(只认 `.text`;budget 徽标继续自净),卡-only 收尾同样落 `emptyTurn` 词(「本轮模型没有产生回答」,双表早已备有);词移到回退卡注入之后,保证词恒为收束位。恢复路(`fromMessageModel`)同规则,旧存的卡-only 行重开也带词。勘查同轮记录:失败→恢复环在装机副本实测通过(`FAILSEEN=yes`,APPROVAL_PRESSED,恢复命令执行);另见一轮无工具调用而宣称 `DENYRESULT=executed`(无横幅、无 sandboxd 行、无产物、无卡)——既有 `toolActionDirective` 已含「声称动作须有工具结果」条款仍被 1.7B 检查点越过,属模型层,检验场是记分板,不在本轮加码。
+- 证明:`make test FILTER='EmptyTurn'` 18/18(新臂 [card]→[card,.emptyTurn] 与 [card,text] 不动臂);`FILTER='ChatState|Transcript|EmptyTurn|ChatEmbedderGate|FirstRun'` 162/162;红样:谓词回退旧规则 → `✘ out == [card, .emptyTurn]`(EmptyTurnTerminalStateTests.swift:93),恢复即绿。DB 定罪链 `~/Library/Application Support/ocoreai/data/ocoreai.sqlite` 44491/44492 行;UI 静默证据 `build/drive-evidence/tree-turn-192627.txt`。
+- 红门:`EmptyTurnWordRuleTests` 两臂(card-only 必须带词、card+text 必须不带)随每 `make test` 跑;回归(把 `.toolCall` 放回 body)本轮已实测变红。
+- 账:释放并装到日常副本后,活复验走恢复路——重开旧会话,44492 那轮的卡后应现「本轮模型没有产生回答」;被拒静默的再现本身非确定性(模型有时续答 DONE),不追求当场重现,恢复路是确定性复验面。
+
 **12-19 docs(rules):owner 裁决落进注入层——冻结的是低价值工作队列,不是修复产品缺陷的权利**
 - 改进了:root § Adoption 的冻结条文按 owner 12-19 裁决重写(CLAUDE.md 是 `AGENTS.md` 的 symlink,两名一名实一致,`ls -la` 亲验)。四条:① 安全、隐私、数据完整性、崩溃与核心正确性缺陷不受任何冻结束缚,确认事实与根因后当轮最小修复并验证,不排队、不等解冻;② 缺陷即修非盲改——暂不能修或验证不了的,先取合理缓解,剩余风险与验证条件记 `docs/agent/open-items.md`;③ 缺陷所需的回归测试属于缺陷修复本身,不受 Gate Freeze 阻止,优先复用现有测试,确无合身者才加针对性测试;④ 无需求的功能扩张、无需求的架构改造、文档润色、独立工程管理项目继续冻结——工程管理服务于产品,不得反过来限制产品纠错。12-18 红线(owner 是日常消费者、GUI core loop、wedge 轮不得抢占)原样保留。同轮顺带下线死锚 `(record: open-items § GUI RED)`:open-items 无该名小节(`grep -n "GUI RED"` = 0 hits),aea7f3a5 写下的引用落地即悬空。
 - 证明:改前 `grep -n "GUI RED" docs/agent/open-items.md` 0 hits、`ls -la CLAUDE.md` → `CLAUDE.md -> AGENTS.md`;裁决本身是 owner 12-19 原话,同一 session 记录。owner 令本轮不再启动规则审计——未新增任何 prose-shape 门。

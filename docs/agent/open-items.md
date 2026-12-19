@@ -843,8 +843,11 @@ it waits honestly; every behavior change named here rides an existing flag or re
 - **A turn that produced nothing now says so, keeps its record, and keeps the feed invariant** (UI/). The
   three dishonesties of the D1 shape (probe 40 LFM3 arm: 8 successful `exec_command` calls, 4119 tokens,
   died on the per-step budget, wire `finish=length tool_calls_echoed=0 answer=''`) are fixed: a turn with
-  no text, no cards and no budget badge carries the always-visible `TranscriptPart.emptyTurn` word (both
-  locale tables, neutral tint — silence is not an error); the persist gate
+  no text and no budget badge carries the always-visible `TranscriptPart.emptyTurn` word (both
+  locale tables, neutral tint — silence is not an error). **12-19: the word rule widened — cards no longer
+  count as an answer body.** Measured on the installed copy: a write the user denied ended the turn with the
+  `write_file` card as its last part and no answer behind it (session row = card only, no word, no way out);
+  a card names an intent, not an outcome, so a card-only closer now gets the word too. The persist gate
   (`ChatState.assistantTurnIsPersistable`: text OR cards OR reasoning OR the word) stores a tool-card-only
   or badge-only turn instead of vanishing it on reload; `fromMessageModel` re-opens a stored empty row with
   the word and a reasoning-only row keeps it after the thinking. The replay-shape verdict this row owed is

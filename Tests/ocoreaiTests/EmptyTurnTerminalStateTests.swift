@@ -83,12 +83,22 @@ struct EmptyTurnWordRuleTests {
         #expect(out == [.text("answer")])
     }
 
-    @Test("Tool cards speak for the turn; no word is appended")
+    @Test("A card-only turn is silence after a dispatch; the word is appended")
     func toolCards() {
+        // A denied call ends the turn with its card as the last part and no
+        // answer behind it; the card must not stand in for the outcome word.
         let card = TranscriptPart.toolCall(
             ToolCallPart(callId: "c1", name: "exec_command"))
         let out = ChatState.appendingEmptyTurnWordIfNeeded([card])
-        #expect(out == [card])
+        #expect(out == [card, .emptyTurn])
+    }
+
+    @Test("Text behind the cards keeps the turn untouched")
+    func cardThenText() {
+        let card = TranscriptPart.toolCall(
+            ToolCallPart(callId: "c1", name: "exec_command"))
+        let out = ChatState.appendingEmptyTurnWordIfNeeded([card, .text("done")])
+        #expect(out == [card, .text("done")])
     }
 
     @Test("The budget badge already names a terminus; no word is appended")
