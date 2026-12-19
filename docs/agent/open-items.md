@@ -1463,3 +1463,12 @@ it waits honestly; every behavior change named here rides an existing flag or re
   (那是 defensive clutter,且 Parsers/ 是 marker 契约面)。关闭条件:记分板上出现该形状的
   任务失败臂并被模型层修复(指令或更强检查点),或出现真实消费者要求 UI 侧识别该语法;届时先对齐
   upstream 解析器再动。
+- **Probe 32 records margin-probe rows only on 2 of 4 shapes per boot (instrument red, measured
+  12-20, deterministic across two runs)** — at the dd9d655b pin, LFM3 arm: `shape bare` self-premise
+  check fires (`declares 0 tool(s) but carried [1]`) and `unrequired`/`history` report `boots=0`
+  while every logged shape's determinism itself holds (`distinct promptHash=1` across 3 boots).
+  The shape→line mapping is positional, so a boot that logs fewer than 4 `promptHash=` rows shifts
+  every later shape's bucket; whether the missing rows are this tree's margin-probe path (a cache
+  lane that now skips the probe) or predate the bump is the discriminator the next round owes:
+  rerun `scripts/probes/run.sh 32` against a 191bdfa76 build. Not a wire-truth claim; whose call:
+  probe maintenance, not a freeze-queue item (it reds every battery run that reaches it).

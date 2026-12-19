@@ -639,27 +639,42 @@ PY
     probe_note "model $PROBE_MODEL — named by OCOREAI_PROBE_MODEL, not by listing order"
     return 0
   fi
-  PROBE_MODEL="$(probe_json "$PROBE_BODY" 'data.0.id')"
-  if [ -z "$PROBE_MODEL" ]; then
-    # Prefer an explicitly ready entry; `state` is how this server says "loadable".
-    PROBE_MODEL="$(python3 - "$PROBE_BODY" <<'PY'
+  # A candidate is trusted only once probed (one resolver, one ladder; the probe-53
+  # 12-12 lesson, applied to the default arm after 12-19/20: the MTP drafter
+  # checkpoint sorts first in /v1/models and passes listing `ready` — disk truth —
+  # then answers 400 as a chat target, and a battery run that inherited `data.0.id`
+  # turned 6 probes red on an innocent build). The arm is the first ready entry that
+  # ANSWERS a 1-token turn.
+  local arm ping
+  local -a ping_hdrs=(-H 'Content-Type: application/json')
+  if [ -n "${OCOREAI_API_KEYS:-}" ]; then
+    ping_hdrs+=(-H "Authorization: Bearer ${OCOREAI_API_KEYS%%,*}")
+  fi
+  while IFS= read -r arm; do
+    [ -n "$arm" ] || continue
+    ping="$(curl -sS -m "${OCOREAI_PROBE_CURL_TIMEOUT:-180}" -o /dev/null -w '%{http_code}' \
+      -X POST "$PROBE_BASE/v1/chat/completions" \
+      "${ping_hdrs[@]}" \
+      -d "{\"model\":\"$arm\",\"max_tokens\":1,\"messages\":[{\"role\":\"user\",\"content\":\"ping\"}]}" \
+      2>/dev/null || echo 000)"
+    if [ "$ping" = "200" ]; then PROBE_MODEL="$arm"; break; fi
+  done < <(python3 - "$PROBE_BODY" <<'PY'
 import json, sys
 try:
     data = json.loads(sys.argv[1]).get("data", [])
 except Exception:
     sys.exit(0)
 for m in data:
-    if str(m.get("state", "ready")) == "ready":
-        print(m.get("id", ""))
-        break
+    mid = str(m.get("id", ""))
+    if str(m.get("state", "ready")) == "ready" and "embedding" not in mid.lower():
+        print(mid)
 PY
-)"
-  fi
+)
   if [ -z "$PROBE_MODEL" ]; then
-    probe_fail "no ready model reported by /v1/models — nothing to run against. Put a model in ~/.ocoreai/models or POST /v1/models/download first."
+    probe_fail "no ready model answered a 1-token turn — nothing to run against. Put a chat model in ~/.ocoreai/models or POST /v1/models/download first."
     probe_summary "${PROBE_NAME:-probe}"
   fi
-  probe_note "model $PROBE_MODEL"
+  probe_note "model $PROBE_MODEL — first ready entry that answered a 1-token turn"
 }
 
 PROBE_STATUS=""

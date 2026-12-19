@@ -900,3 +900,29 @@ Borrow: consumed as spec. Every 12-02 refuse-by-name field on chat/completions, 
    have the problem. Keep the three tiers distinct. **worth-studying** (relevant + shipped somewhere) licenses
    reading and prototyping; **proven-effective-without-controls** licenses a local before/after on our own
    board; only **proven-net-advantage** licenses adoption as a default.
+
+## Clones 12-16/17 — registered 12-20 without adjudication
+
+The `audit-registry-coverage` leg went red 12-16 on trees arriving faster than any round
+registered them (registry last touched 12-12; clone birth dates `stat -f %SB`). These rows close
+the coverage hole with what was actually read — each README's identity section, hand-read 12-20 —
+and carry **no verdict**; studying any of them still owes the worth-studying test above.
+
+- `INTACT-JEPA`. World-model research (PyTorch): "isomorphic intent-to-action learning for
+  search-free world models" — end-to-end JEPA control without broad action search. Robotics
+  research; no agent-serving surface read yet.
+- `SADL`. PyTorch research accompanying INTACT ("supply-and-demand loss" for representation
+  collapse; trains/evals LeWM and INTACT). Research only as far as read.
+- `Roller`. Python, PyPI `roller-agent` (11-15): CLI that scaffolds agent tasks/config
+  (`roller init`); README also fronts Valen-Decision (multimodal System-One decision models,
+  0.8B–27B). Identity beyond the scaffold layer not yet read.
+- `SERA`. AllenAI coding-agent data tooling: data generation from arbitrary personal codebases;
+  claude-code driver `sera-cli` referenced. Read from README lead only.
+- `SWE-smith`. Python, SWE-bench-family synthetic bug/task generation (swesmith.com). Generator,
+  not a harness; board-relevant only.
+- `mlxcel`. Swift/MLX: "runs language and multimodal models" (spreadsheet-shaped niche unconfirmed
+  — README lead only). Nearest MLX-app comparator; unread.
+- `rllm`. Python: "agentic RL on any harness, with any backend, on any benchmark". RL wrapper;
+  unread.
+- `uni-agent`. "An open training framework towards frontier agentic intelligence". Training-side;
+  unread.

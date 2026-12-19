@@ -11,7 +11,13 @@ release note and `README.md`, not this file. The live window holds the three mos
 under `[Unreleased]`; older rounds move verbatim to `CHANGELOG-archive.md` (greppable by date `**MM-DD`
 or symbol), and heading dates are when the work landed (measured from git).
 
-## [Unreleased], 2026-12-13 → 2026-12-19
+## [Unreleased], 2026-12-13 → 2026-12-20
+
+**12-20 chore(upstream):mlx-swift-lm pin 追平 origin/main——25 个提交,消费面三重全绿**
+- 改进了:owner 问「有使用最新的 mlx-swift-lm 吗」——当时没有,pin 落后 25 提交(191bdfa76,12-12 → dd9d655b,12-18,api.github.com 权威 + 镜像树一致)。窗口审计:打到我方消费面的为 #923(MTP 计数语义)、#801/#928(ChatSession checkpoint/cache)、#916(受约束轮采样透传)、#908(ChunkedKVCache)、#921(配置期 throw);我方 ChatSession 27 文件/MLXLanguageModel 8/MTP 2,`$defs` 不消费,CXGrammar 自有 vendored(#749 不触及),qwen35-MTP 模型文件与注册窗口内 diff 为空。按协议 bump 后装机副本活验。顺带两项定罪:① `_lib.sh` 默认臂沿用 `data.0.id`,而 MTP 草稿检查点以 `ready` 排列表首、chat 诚实 400(12-09 既有记录)——首轮 6/6 探针红即此因,改判为 probe-53 已立的「候选经探测才可信」阶梯(首个应答 1-token 轮者当选;复跑跳过草稿、选入 LFM3、28/0 绿);② 注册表自 12-16 起红(8 棵新克隆树无行),各按 README 身份段落手写落行、不带裁决,`make audit` 自 12-16 以来首次全绿。pin 注释记录本机镜像事实:判决实验(回退旧 pin→checkout 回 191bdfa)证明镜像按 pin 检出、非跟随克隆树 HEAD——历史产物从未被镜像污染。
+- 证明:`make audit` RC=0(resolved-sync 逮住实验残留并自愈;registry-coverage OK);`make test FILTER='DependencyPin|Engine|Constrain|Guided|Tool|Parser|MTP|KV|Prefix|Chat|Speculat'` → 1067 tests/227 suites passed(含 pin 门「Package.swift says what it pins」与消费面臂「10 sites / 5 APIs」);装机探针:01 前缀账 28/0、11 工具投递 19/0、12 json-mode 9/0(known-open 1)、13 anthropic-tool 40/0、38 reasoning 诚实 11/0。32-prompt-byte 两红按仪器本分记 open-items(字节确定性本身未倒:各 shape 3 boots `distinct promptHash=1`;红是其自前提检查——每 boot 只录到 4 条中 2 条 margin-probe 行,位置映射位移)。
+- 红门:`make audit` 双腿(registry-coverage、resolved-sync)即门——本轮它们各逮到一次真红;1067 测试随每 `make test` 面跑;探针阶梯的活复验面是 `scripts/probes/run.sh 01`(默认臂)。
+- 账:MTP 遥测数字下次复测须按 #923 新计数语义披露;probe-32 新旧二进制判别留给下一轮(复现命令在其 open-items 行)。
 
 **12-19 fix(gui):重开会话真正回到正文——恢复与续聊打通,picker 绑定会话模型**
 - 改进了:装机副本实测(owner 日常路线,仪表盘→聊天):聊天页在 8 条既存消息上显示「开始对话」空态——恢复只挂在 `SessionManager.load()`,而它唯一调用者是会话页 `.task`,启动后不访问会话页就永不发生;按选项式恢复同样死:transcript 加载只挂在 ChatView 的 `.onChange(selectedSession)`,按选项发生在会话页、ChatView 已卸载,观察者永不触发(23:10 实测:PRESS_OK 出摘要面板,切回聊天仍是空态)。同根还挖出分叉缺陷:picker 在 `.task` 默认取列表首项,与恢复会话的 `activeModelId` 不一致,恢复后 model-change 走 `onModelChanged` 建新会话、把续聊悄悄分叉;`ensureSession`/模型切换/worktree 三个建会话点都不写恢复台账,启动总恢复到旧会话(DB 现存 9 个零消息会话;机制在切换即建会话,归因属推断)。修复按「副作用在声明处被门控」:`selectSession` 自身 `await reloadSession`(worktree 创建同例);ChatView `.task` 调 `ensureRestored()`(每进程一次,引擎未就绪则下次显示重试),picker 恒先取绑定 transcript 的模型(`activeModelId`→列表首→引擎默认,一个梯子),transcript 已绑定该会话时 restore 跳过重载;三个建会话点 `adoptActiveSession` 跟写台账;删除 ChatView 的死观察者。
