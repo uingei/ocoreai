@@ -83,7 +83,7 @@ struct SessionView: View {
             } else {
                 ForEach(viewModel.searchSessions(viewModel.searchQuery), id: \.id) { session in
                     Button {
-                        viewModel.selectSession(session)
+                        Task { await viewModel.selectSession(session) }
                     } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {

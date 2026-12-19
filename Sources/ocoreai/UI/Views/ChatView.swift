@@ -216,13 +216,24 @@ struct ChatView: View {
         //  .task{} lifecycle: start health polling + load models
         .task {
             chatState.start()
+            // Boot resume must not depend on ever opening the 会话 page (the owner's
+            // route is 仪表盘 → 聊天); restore binds the transcript inside SessionManager.
+            await SessionManager.shared.ensureRestored()
             await ModelManager.shared.loadModels()
             let idStrings = ModelManager.shared.modelIdStrings()
-            if idStrings.isEmpty {
-                // No local models yet. Use configured default model ID
-                currentModel = OcoreaiEngine.shared.activeEnginePool?.config.defaultModelId ?? ""
-            } else {
-                currentModel = idStrings.first ?? ""
+            // The picker shows the model the bound transcript was written with.
+            // Seeding the list default instead mismatches `activeModelId`, and the
+            // next model-change creates a fresh session — forking the open chat.
+            if currentModel.isEmpty {
+                if let bound = chatState.activeModelId, !bound.isEmpty {
+                    currentModel = bound
+                } else if idStrings.isEmpty {
+                    // No local models yet. Use configured default model ID
+                    currentModel =
+                        OcoreaiEngine.shared.activeEnginePool?.config.defaultModelId ?? ""
+                } else {
+                    currentModel = idStrings.first ?? ""
+                }
             }
         }
         // Provenance rides the model picker: switching models re-reads that model's
@@ -272,16 +283,11 @@ struct ChatView: View {
             }
         }
         #endif
-        // observe session selection from Session tab. Reload chat when user switches
-        .onChange(of: SessionManager.shared.selectedSession?.id) { _, newSessionId in
-            if let newId = newSessionId {
-                if let session = SessionManager.shared.sessions.first(where: { $0.id == newId }) {
-                    Task { @MainActor in
-                        await chatState.reloadSession(for: session)
-                    }
-                }
-            }
-        }
+        // Session selection reloads the transcript at its declaration site
+        // (SessionManager.selectSession). A view-side observer here was measured
+        // (12-19) to fire never: selection happens on the 会话 page, where this
+        // view is not installed, and 聊天 then showed the welcome state over an
+        // 8-message session.
         // Voice loop: observe MultimodalState.pendingVoiceTranscript via @Observable,
         // replaces NotificationCenter (avoids cross-module coupling through @Observable singleton)
         #if os(macOS)

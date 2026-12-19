@@ -1453,3 +1453,13 @@ it waits honestly; every behavior change named here rides an existing flag or re
   additions (aider, SWE-agent, mini-swe-agent, unsloth, nginx, llm.c, nanochat, autoresearch) never swept; CHANGELOG
   stays a dated diary whose live claims only the named instruments re-derive. Every red found is reported, not repaired
   silently. Restoration is the owner's declaration only. "done" is never self-declared (invariant 2).
+- **Pseudo-call text lines close a turn without an outcome word (UI 诚实面,模型层根因)** — 实测
+  12-19:LFM3-1.7B 检查点在被拒工具轮把 `write_file{content: "57", path: …}`(Lua 式伪调用语法)作为
+  整个最终输出返回;`parseToolCalls` 不识别该语法、`OutputSanitizer.removeToolCallArrays` 只剥 JSON 数组,
+  于是它按 `.text` 渲染成气泡,终词规则(只认 `.text` 为 body)正确地不启动——恢复路复验 44492 行
+  实测无词(`grep -c` = 0,`build/drive-evidence/tree-snapshot-233453.txt`)。表面读感是「一句声称动作、
+  无任何结果」的话,与同晚 `DENYRESULT=executed`(无工具调用而宣称已执行)同裁决:1.7B 检查点越过
+  `toolActionDirective`,属模型层,检验场是记分板(`scripts/eval`),不在 UI 加码渲染期文本形状启发式
+  (那是 defensive clutter,且 Parsers/ 是 marker 契约面)。关闭条件:记分板上出现该形状的
+  任务失败臂并被模型层修复(指令或更强检查点),或出现真实消费者要求 UI 侧识别该语法;届时先对齐
+  upstream 解析器再动。

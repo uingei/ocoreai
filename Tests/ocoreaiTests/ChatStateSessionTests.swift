@@ -13,6 +13,28 @@ import ocoreaiTestUtilities
 
 @testable import ocoreai
 
+@Suite("SessionManager: resume ledger adoption")
+struct SessionResumeLedgerTests {
+
+    @MainActor
+    @Test("adoptActiveSession writes the ledger exactly; absent id fabricates no selection")
+    func adoptWritesLedger() {
+        // The session page is not the only writer of "which chat is active": the
+        // first message (ensureSession) and a model switch each open a new SQLite
+        // session. If the ledger does not follow them, resume lands on a stale
+        // conversation and the boot sync hijacks the live one.
+        let suite = UserDefaults(suiteName: "test.ocoreai.adopt.\(UUID().uuidString)")!
+        let m = SessionManager()
+        m.settings = SettingsStore(defaults: suite)
+        #expect(m.settings.lastSessionId == nil)
+        m.adoptActiveSession(4242)
+        #expect(m.settings.lastSessionId == 4242)
+        // 4242 is not in the (unloaded) session list: the pointer stays nil
+        // instead of claiming a session the manager never read.
+        #expect(m.selectedSession == nil)
+    }
+}
+
 @Suite("ChatState: sessionId and activeModelId lifecycle")
 struct ChatStateSessionTests {
 

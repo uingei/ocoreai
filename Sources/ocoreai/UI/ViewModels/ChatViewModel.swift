@@ -498,7 +498,9 @@ final class ChatState {
 
     /// SQLite-backed session ID for the current conversation.
     /// nil means no session yet (will be created on first chat).
-    private var sessionId: Int64?
+    /// The session this transcript is bound to. Read by the restore/selection
+    /// sites to tell a stale binding from the session the user asked for.
+    private(set) var sessionId: Int64?
 
     /// Stable UUID string passed to InferenceRequest.sessionId.
     /// persists across multiple chat() calls within the same conversation,
@@ -506,7 +508,10 @@ final class ChatState {
     private var inferenceSessionId: String?
 
     /// Current model for session scoping.
-    private var activeModelId: String?
+    /// The model the bound transcript was written with. The picker must seed
+    /// from this, not a list default: a mismatch makes the next model-change
+    /// create a fresh session and fork the open conversation.
+    private(set) var activeModelId: String?
 
     /// SessionCompressor accessor. Nil when engine not booted.
     private var compressor: SessionCompressor? {
@@ -798,6 +803,10 @@ final class ChatState {
                         // Blank session carries no worktree binding. Drop the
                         // previous session's pointer so exec/file don't leak in.
                         SessionWorkspace.clear()
+                        // The ledger follows the chat the user is now in (resume lands here).
+                        if let sid = self.sessionId {
+                            SessionManager.shared.adoptActiveSession(sid)
+                        }
                     } catch {
                         Self.logger.warning(
                             "Model switch: failed to create session: \(error.localizedDescription)")
@@ -919,6 +928,8 @@ final class ChatState {
             // Blank session carries no worktree binding. Drop the previous
             // session's pointer so exec/file tools don't leak into it.
             SessionWorkspace.clear()
+            // The ledger follows the chat the user is now in (resume lands here).
+            if let sid = sessionId { SessionManager.shared.adoptActiveSession(sid) }
             // Project container: a chat started while a project is open runs
             // IN that folder (DB binding + live pointer. The verified
             // ExecTools.effectiveCwd / FileTools.resolve chain).

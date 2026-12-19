@@ -11,7 +11,10 @@ import Observation
 final class SessionManager {
     /// Shared singleton. Survives view recreation (tab switch, NavigationSplitView).
     static let shared = SessionManager()
-    private init() {}
+    init() {}
+
+    /// Seam for tests: the ledger a fresh instance writes (RoutingPolicy suite's pattern).
+    var settings: SettingsStore = .shared
 
     // MARK: - Session data
 
@@ -52,16 +55,16 @@ final class SessionManager {
         do {
             sessions = try await compressor.listSessions(limit: 200)
             // P8: auto-restore previously selected session
-            restoreLastSelectedSession()
+            await restoreLastSelectedSession()
         } catch {
             errorMessage = StringKey.sessionLoadFailed.l
         }
     }
 
-    func selectSession(_ session: SessionModel) {
+    func selectSession(_ session: SessionModel) async {
         selectedSession = session
         // P8: persist selected session ID for restore on next app launch
-        SettingsStore.shared.lastSessionId = session.id
+        settings.lastSessionId = session.id
         // Clear stale error when user selects a session
         errorMessage = nil
         // Cancel previous summary fetch. Rapid session switching would otherwise
@@ -76,6 +79,35 @@ final class SessionManager {
                 self.errorMessage = StringKey.sessionSummaryLoadFailed.l
             }
         }
+        // The transcript loads here, not in ChatView: selecting happens on the 会话
+        // page, where ChatView is not installed, so no view-side observer of this
+        // selection can ever fire (measured 12-19: pressing a session on a fresh
+        // build rendered its summary panel while 聊天 stayed at the welcome state).
+        await ChatState.shared.reloadSession(for: session)
+    }
+
+    /// The live chat opened its own SQLite session (first message in
+    /// `ensureSession`, model switch in `onModelChanged`, worktree create). The
+    /// ledger follows the conversation the user is actually in, so resume and the
+    /// 会话 panel land on it instead of a stale press.
+    func adoptActiveSession(_ id: Int64) {
+        settings.lastSessionId = id
+        if let s = sessions.first(where: { $0.id == id }) {
+            selectedSession = s
+        }
+    }
+
+    private var didRestore = false
+
+    /// Run the boot-time restore once even when the 会话 page is never opened —
+    /// the owner's daily route is 仪表盘 → 聊天, and `load()` (the only restore
+    /// caller) otherwise runs only from SessionView. Skips, retrying on the next
+    /// chat appear, while the engine has not installed a compressor yet.
+    func ensureRestored() async {
+        guard !didRestore else { return }
+        guard OcoreaiEngine.shared.activeSessionCompressor != nil else { return }
+        didRestore = true
+        await load()
     }
 
     func deleteSession(_ session: SessionModel) async {
@@ -87,8 +119,8 @@ final class SessionManager {
                 selectedSession = nil
                 sessionSummary = nil
                 // P8: clear persisted selection if deleted session was the last selected
-                if SettingsStore.shared.lastSessionId == session.id {
-                    SettingsStore.shared.lastSessionId = nil
+                if settings.lastSessionId == session.id {
+                    settings.lastSessionId = nil
                 }
                 // The deleted session supplied the active worktree. Drop the
                 // pointer (otherwise exec/file keep reading the orphaned dir).
@@ -135,6 +167,9 @@ final class SessionManager {
                 sessions.insert(fresh, at: 0)
                 selectedSession = fresh
             }
+            // A created session is the active chat: the ledger must know, or the
+            // next launch resumes a stale conversation instead of this worktree.
+            adoptActiveSession(newId)
             SessionWorkspace.setDirectory(created.root)
             let m = selectedSession
             Task { @MainActor in
@@ -189,17 +224,18 @@ final class SessionManager {
     /// P8: Auto-restore the previously selected session after listSessions loads.
     /// Selects the persisted session if it still exists and reloads its messages
     /// into ChatState so the chat tab is ready on app launch.
-    private func restoreLastSelectedSession() {
-        guard let persistedId = SettingsStore.shared.lastSessionId else { return }
+    private func restoreLastSelectedSession() async {
+        guard let persistedId = settings.lastSessionId else { return }
         guard let session = sessions.first(where: { $0.id == persistedId }) else {
             // Persisted session was deleted or expired. Clean up
-            SettingsStore.shared.lastSessionId = nil
+            settings.lastSessionId = nil
             return
         }
         selectedSession = session
-        // Load messages into ChatState synchronously so the chat tab has content
-        Task { @MainActor in
-            await ChatState.shared.reloadSession(for: session)
-        }
+        // The transcript reload is awaited so `load()` returning means the chat is
+        // bound (ChatView reads the bound model right after). A transcript already
+        // bound to this session — the ledger adopts the live chat — skips it.
+        guard ChatState.shared.sessionId != session.id else { return }
+        await ChatState.shared.reloadSession(for: session)
     }
 }
