@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-19
 
+**12-19 docs(rules):owner 裁决落进注入层——冻结的是低价值工作队列,不是修复产品缺陷的权利**
+- 改进了:root § Adoption 的冻结条文按 owner 12-19 裁决重写(CLAUDE.md 是 `AGENTS.md` 的 symlink,两名一名实一致,`ls -la` 亲验)。四条:① 安全、隐私、数据完整性、崩溃与核心正确性缺陷不受任何冻结束缚,确认事实与根因后当轮最小修复并验证,不排队、不等解冻;② 缺陷即修非盲改——暂不能修或验证不了的,先取合理缓解,剩余风险与验证条件记 `docs/agent/open-items.md`;③ 缺陷所需的回归测试属于缺陷修复本身,不受 Gate Freeze 阻止,优先复用现有测试,确无合身者才加针对性测试;④ 无需求的功能扩张、无需求的架构改造、文档润色、独立工程管理项目继续冻结——工程管理服务于产品,不得反过来限制产品纠错。12-18 红线(owner 是日常消费者、GUI core loop、wedge 轮不得抢占)原样保留。同轮顺带下线死锚 `(record: open-items § GUI RED)`:open-items 无该名小节(`grep -n "GUI RED"` = 0 hits),aea7f3a5 写下的引用落地即悬空。
+- 证明:改前 `grep -n "GUI RED" docs/agent/open-items.md` 0 hits、`ls -la CLAUDE.md` → `CLAUDE.md -> AGENTS.md`;裁决本身是 owner 12-19 原话,同一 session 记录。owner 令本轮不再启动规则审计——未新增任何 prose-shape 门。
+- 红门:无新门,且如实记录:这是文本级裁决,没有机器门为它续航;它的检验场是下一轮——缺陷是否仍被排队,由 owner 直接使用直接可见。
+- 账:owner 同令「文档调整后回到实际开发」——本条即该轮的工程管理部分,随裁决提交。
+
 **12-19 fix(gui):装机副本追上了仓库——首启有出路、仪表盘不再伪造 0 ms、健康条不再向中文 VoiceOver 念英文**
 - 改进了:`/Applications/ocoreai.app` 的二进制停在 12-16,12-18 五连修(ghost 答案、假「已中断」、仪表盘 3× 复读)从未到达 owner 的日常副本(实测 `kMDItemLastUsedDate` 今晨仍在读它,活 AX 树仍是定罪前的形状)。经 delivery 路线重建并安装。随后在同一条装机副本上定罪并修掉三处 HEAD 仍有的缺陷:① `DashboardView` 健康条 `.accessibilityLabel("System status: …")` 硬编码英文——中文 VoiceOver 念出 "System status: 系统在线";`StringKey.systemStatusLabel` 双表落地,这是全树唯一一处字面量 a11y 前缀(`git grep 'accessibilityLabel("[A-Za-z]'` = 0)。② TTFT/TTFB 与推理平均在没有任何一轮完成时印 `0 ms`/`0 0 ms`——没有样本与测得 0 是两件事(不变量 2),首样本前打「—」/省略。③ 首启 loading/verifying 相的出路(收编上一 session 未提交的 `bypass()` 跳过按钮 WIP,副本标点转全角)。
 - 证明:装机副本活 AX 树前后对照——前:每指标 2–3 份、"系统信息" ×6 吞徽章、"首字延迟: 0 ms";后:指标各 1 份、徽章自读、「系统状态: 系统在线」、「首字延迟: —」、「推理数: 0」无伪零。真任务两轮跑通:`TURN_DONE waited=18 APPROVAL_PRESSED`,产物 `/tmp/x.txt` = `3432 0a`、`3737 0a` 逐字节准确,答案 `DONE`,无「已中断」。`make test FILTER='LocaleResolutionTests|FirstRun|Dashboard|MetricTile'` 38+23+7 全绿;红样:守卫行 revert 后新扫描点名变红。`make release` 过 R1 产物判定(核过 otool 无 CoreAI 依赖),`build-app.sh` 落 bundle。

@@ -109,9 +109,17 @@ routes; where each line lives is `Sources/ocoreai/Engine/AGENTS.md`.
   new product surfaces, prose/comment polish queues and new gates are frozen, and a round counts
   only if it ends on an external touch — an install, a real harness session, an outside consumer.
   Internal gates verify claims about the repo; a red adoption line is the state of the world and
-  outranks them. The freeze's scope is queues, not defects: **12-18 — the owner is a daily
-  consumer and the GUI core loop is the red line**; fixing a GUI core defect always counts as the
-  round, and a wedge round may not preempt it (record: `docs/agent/open-items.md` § GUI RED).
+  outranks them. **A freeze holds the low-value work queue, never the right to fix a product
+  defect** (owner 12-19; 12-18: the owner is a daily consumer, the GUI core loop is the red line).
+  Security, privacy, data-integrity, crash and core-correctness defects stand outside every freeze:
+  confirm fact and root cause first, then fix minimally and verify — in the current round, no queue,
+  no thaw-waiting. Where a fix or its verification cannot land now, apply a proportionate
+  mitigation and record the residual risk and its closing condition in `docs/agent/open-items.md`.
+  The regression test a defect demands is part of the fix, never a new gate: reuse existing tests,
+  add a targeted one only where none fits. Still frozen — unrequested feature growth, unrequested
+  architecture work, prose-polish queues, standalone engineering-management projects: engineering
+  management serves the product and never binds its correction. A GUI core defect fix always counts
+  as the round; a wedge round may not preempt it.
 - **A release is a cadence, not a green suite or one tag.** The tag *is* the version
   (`scripts/version.sh` prints it), so no doc re-types one; build/publish must split.
 - **Agents are a channel they cannot find:** `/v1/capabilities` serves `endpoints[]`,
