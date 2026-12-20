@@ -516,17 +516,10 @@ actor EnginePool {
         } else {
             logger.info("Speculative decoding disabled")
         }
-        // Register MTP drafter types (idempotent, async).
-        // Gemma-4: separate assistant checkpoint (gemma4_assistant / gemma4_unified_assistant).
-        // Qwen3.5/3.6: self-spec drafter. The mtp.* weights live in the main model's
-        // checkpoint; the drafter borrows the target tokenizer. Type strings are `qwen3_5`,
-        // `qwen3_5_text`, `qwen3_5_mtp`, `qwen3_5_moe` (upstream #351 registration surface).
-        Task {
-            await Gemma4AssistantRegistration.register()
-            await Qwen35TextMTPRegistration.register()
-            await Qwen35VLMMTPRegistration.register()
-            logger.info("MTP drafter types registered (gemma4 / qwen3.5-text / qwen3.5-vlm)")
-        }
+        // No drafter registration is owed: MTPDrafterModelFactory discovers the
+        // architectures through the MLXLLM/MLXVLM trampoline classes (qwen3.5, lfm2d,
+        // qwen4exp LLM; qwen3.5-vlm, qwen4moe, gemma4-assistant VLM). The former
+        // `<Family>MTPRegistration.register()` calls are deprecated upstream no-ops.
     }
 
     // MARK: - Tokenization
@@ -1374,13 +1367,13 @@ actor EnginePool {
         model.setSpecDecodingConfig(config.specDecoding)
         if config.specDecoding.enabled {
             // MTP mode: load drafter via MLXModelLoader.
-            // Guard: only families with a known compatible drafter may self-spec:
+            // Guard: only families with a drafter architecture upstream discovers may
+            // self-spec:
             //  - Gemma-4: separate assistant checkpoint (gemma4_assistant / gemma4_unified_assistant)
-            //  - Qwen3.5/3.6/3.8: self-spec drafter. Mtp.* weights live in the main model's
-            //     checkpoint. All three share the upstream `qwen3_5` MTP arch (model_type
-            //     "qwen3_5"/"qwen3_5_text" with mtp_num_hidden_layers), so the same registered
-            //     drafter (Qwen35TextMTPRegistration / Qwen35VLMMTPRegistration) serves them,
-            //     upstream resolves by model_type, not by generation, so 3.8 rides the 3.5 drafter.
+            //  - Qwen3.5/3.6/3.8: the `qwen3_5` MTP arch (model_type "qwen3_5"/"qwen3_5_text"
+            //     with mtp_num_hidden_layers); upstream resolves by model_type, not generation.
+            //  - Qwen3.8-Flash-Next (qwen4_exp) and Qwen4-35B-A3B (qwen4_moe): their own
+            //     Qwen4ExpMTPDraftModel, same model_type resolution.
             // Unknown families skip loading to prevent token-table mismatch.
             // The container lives on the model that earned it, so this guard is per-model:
             // a second admitted model cannot overwrite the first drafter, and a model
@@ -1390,10 +1383,9 @@ actor EnginePool {
                 // seam (pureMTPDrafterSelection) so the generation whitelist can't silently
                 // regress. Only families with a known compatible drafter may self-spec;
                 // unknown families skip to prevent token-table mismatch.
-                //  - Qwen3.5/3.6/3.8: self-spec. The mtp.* weights live in the main model's
-                //     own checkpoint and all three share the upstream `qwen3_5` MTP arch
-                //     (model_type "qwen3_5"), so the SAME registered drafter serves them and
-                //     drafterModelId reuses the main model id.
+                //  - Qwen (3.5/3.6/3.8 incl. Flash-Next, and Qwen4-35B-A3B): self-spec. The
+                //     mtp.* weights live in the main model's own checkpoint; the drafter class
+                //     resolves by model_type, so drafterModelId reuses the main model id.
                 //  - Gemma-4: a distinct assistant checkpoint, selected by size marker.
                 // The head-embedded fact is read post-load, so a first-run hub
                 // model sees its real weights here (modelURL is resolved before
@@ -1406,7 +1398,7 @@ actor EnginePool {
                             MLXModelLoader.readyWeightsDir(for: modelId) ?? modelURL))
                 if !selection.admit {
                     logger.warning(
-                        "Speculative decoding in 'mtp' mode requires a Gemma-4 or Qwen3.5/3.6/3.8 model — model \(modelId) has no registered MTP drafter, skipped. Set specDecoding.mode to 'traditional' or disable specDecoding."
+                        "Speculative decoding in 'mtp' mode requires a Gemma-4 or Qwen (3.5–3.8, Qwen4) model — model \(modelId) has no discovered MTP drafter, skipped. Set specDecoding.mode to 'traditional' or disable specDecoding."
                     )
                 } else if let drafterModelId = selection.drafterModelId {
                     do {
@@ -1926,15 +1918,15 @@ internal func pureDefaultModelId(defaults: [String: ModelSamplingConfig]) -> Str
 /// Pure, exact-value-testable MTP-drafter admission + drafter-model-id selection, factored
 /// out of `EnginePool`'s self-spec path so the generation whitelist is a single source of
 /// truth (and can never silently regress in two places). Mirrors upstream mlx-swift-lm,
-/// which resolves the drafter by `model_type`, so every Qwen generation that ships the
-/// `qwen3_5` MTP arch routes to the same registered drafter.
+/// which discovers drafter architectures and resolves them by `model_type`, so the
+/// admission here decides only family and companion id, never a drafter class.
 ///
 /// - Returns `(admit: false, drafterModelId: nil)` for families with no known compatible
 ///   drafter (unknown → skip, to prevent token-table mismatch).
-/// - Qwen3.5/3.6/3.8 self-spec: when the checkpoint ships the MTP module itself, the
-///   `mtp.*` weights live in the main model's checkpoint and all three carry
-///   `model_type: "qwen3_5"` (e.g. Qwen3.8-27B's config.json), so
-///   `drafterModelId == modelId` (no separate assistant repo; one drafter serves all three).
+/// - Qwen self-spec (3.5/3.6/3.8, Qwen3.8-Flash-Next, Qwen4-35B-A3B): the `mtp.*` weights
+///   live in the target's own checkpoint; `model_type` (`qwen3_5`, `qwen4_exp`,
+///   `qwen4_moe`) picks the architecture, so `drafterModelId == modelId` — no separate
+///   assistant repo.
 /// - Gemma-4: a distinct assistant checkpoint selected by size marker (12B/31B/26B-default),
 ///   per upstream mlx-swift-lm#415 (78eaa5b).
 internal func pureMTPDrafterSelection(
@@ -1946,6 +1938,7 @@ internal func pureMTPDrafterSelection(
     let isGemma = lower.contains("gemma")
     let isQwen =
         lower.contains("qwen3.5") || lower.contains("qwen3.6") || lower.contains("qwen3.8")
+        || lower.contains("qwen4")
     if !isGemma && !isQwen {
         return (false, nil, false)
     }

@@ -1,24 +1,15 @@
 // Copyright © 2026 uingei@163.com.
 // Licensed under MIT.
 /// Exact-value verification that the MTP drafter-type registry (shared with
-/// upstream `MTPDrafterModelFactory`) covers:
-///   - Gemma-4 assistant drafter (separate assistant checkpoint)
-///   - Qwen3.5 / Qwen3.6 / Qwen3.8 self-spec drafter (mtp.* weights in the main model's checkpoint)
+/// upstream `MTPDrafterModelFactory`) covers the families ocoreai's id-whitelist
+/// admits: Gemma-4 assistant, the Qwen3.5-generation self-spec drafters, and the
+/// Qwen4 architectures (`qwen4_exp` = Qwen3.8-Flash-Next, `qwen4_moe` =
+/// Qwen4-35B-A3B). A family the guard admits but the registry cannot answer means
+/// the load throws `ModelFactoryError.unsupportedModelType` after the guard passed.
 ///
-/// These are the ONLY MTP-drafter families the ocoreai EnginePool id-whitelist
-/// (`config.specDecoding.mode == "mtp"`) accepts. The guard at
-/// `EnginePool.loadModel` branches on model-id substrings but relies on the
-/// registry's creator entries (`MTPDrafterTypeRegistry.shared`) to actually
-/// resolve a `model_type` → drafter. A missing registration means the
-/// guard passes but the load throws `ModelFactoryError.unsupportedModelType`.
-///
-/// Upstream registration surface (mlx-swift-lm #351):
-///   - `Gemma4AssistantRegistration.register()` → "gemma4_assistant", "gemma4_unified_assistant"
-///   - `Qwen35TextMTPRegistration.register()` → "qwen3_5", "qwen3_5_text", "qwen3_5_mtp", "qwen3_5_moe"
-///   - `Qwen35VLMMTPRegistration.register()`  → "qwen3_5" (VLM match), "qwen3_5_mtp", "qwen3_5_moe"
-///
-/// Qwen3.6 rides the same "qwen3_5*" type-string family in the upstream
-/// registration comments. One registration covers both 3.5 and 3.6.
+/// The registry self-populates: `MTPDrafterModelFactory` discovers architectures
+/// through the `MLXLLM`/`MLXVLM` `TrampolineModelFactory` classes at registry
+/// construction. The old `…Registration.register()` calls are deprecated no-ops.
 
 import Foundation
 import MLXLLM
@@ -31,17 +22,11 @@ import Testing
 @Suite("MTP DrafterType Registration surface")
 struct MTPDrafterRegistrationSurfaceTests {
 
-    /// Ensure the registration Task in `EnginePool.init` has been exercised
-    /// for the three upstream registration families. Idempotent (actor-isolated,
-    /// first write wins; `registerModelType` appends `matches`-tagged entries).
-    private static func ensureRegistered() async {
-        // Text + VLM Qwen3.5/3.6, plus Gemma-4 assistant. Order does not matter,
-        // each registration family owns a distinct model_type string and, for the
-        // shared "qwen3_5", the config-shape predicate (`matches:`) disambiguates.
-        await Gemma4AssistantRegistration.register()
-        await Qwen35TextMTPRegistration.register()
-        await Qwen35VLMMTPRegistration.register()
-    }
+    /// The registry self-populates: `MTPDrafterModelFactory` discovers the drafter
+    /// architectures through the `MLXLLM`/`MLXVLM` trampoline classes when the shared
+    /// registry is built, so the former `register()` calls are deprecated no-ops and
+    /// neither EnginePool nor a test owes one. Reading the registry is the seam.
+    private static func ensureRegistered() async {}
 
     // MARK: - Qwen3.5 (dense text)
 
@@ -99,6 +84,23 @@ struct MTPDrafterRegistrationSurfaceTests {
         #expect(
             present == true,
             "Gemma-4 assistant drafter must be registered (EnginePool depends on it)")
+    }
+
+    // MARK: - Qwen4 family (Qwen3.8-Flash-Next and Qwen4-35B-A3B)
+
+    @Test(arguments: ["qwen4_exp", "qwen4_moe", "qwen4_moe_text"])
+    func qwen4ArchitecturesAreDiscovered(modelType: String) async {
+        await Self.ensureRegistered()
+        #expect(
+            await MTPDrafterTypeRegistry.shared.contains(modelType) == true,
+            "Qwen4ExpMTPDraftModel must answer \(modelType) without any explicit registration")
+    }
+
+    @Test(arguments: ["qwen4_exp", "qwen4_moe"])
+    func qwen4IsAlsoInVisionLanguageRegistry(modelType: String) async {
+        await Self.ensureRegistered()
+        // Qwen4MoEMTPDraftModel (MLXVLM trampoline) serves VLM-registry targets.
+        #expect(await MTPDrafterTypeRegistry.visionLanguage.contains(modelType) == true)
     }
 
     // MARK: - Negative: families NOT in ocreai's guard must be unregistered
@@ -256,6 +258,23 @@ struct MTPAdmissionGateTests {
         // Gemma-4's assistant declares no visionLanguage registry: VLM never
         // re-routes it.
         ("gemma-4-31b-it", true, true, "mlx-community/gemma-4-31B-it-assistant-bf16", false),
+        // Qwen4 family: the -mtp checkpoints ship the head (self-spec); a headless
+        // checkpoint falls to the companion shape. Upstream resolves the architecture
+        // by model_type (qwen4_exp / qwen4_moe), so only the family gate lives here.
+        (
+            "mlx-community/Qwen4-35B-A3B-oQ4e-mtp", false, true,
+            "mlx-community/Qwen4-35B-A3B-oQ4e-mtp", false
+        ),
+        (
+            "mlx-community/Qwen4-35B-A3B-4bit", false, false,
+            "mlx-community/Qwen4-35B-A3B-MTP-4bit", false
+        ),
+        // Qwen3.8-Flash-Next's id rides the qwen3.8 substring; its own -mtp head
+        // self-specs like every embedded case.
+        (
+            "mlx-community/Qwen3.8-Flash-Next-oQ4h-ngram-mtp", false, true,
+            "mlx-community/Qwen3.8-Flash-Next-oQ4h-ngram-mtp", false
+        ),
     ])
     func registryKindAndCompanionSelection(
         modelId: String, targetIsVlm: Bool, embeddedMTPHead: Bool,

@@ -11,7 +11,13 @@ release note and `README.md`, not this file. The live window holds the three mos
 under `[Unreleased]`; older rounds move verbatim to `CHANGELOG-archive.md` (greppable by date `**MM-DD`
 or symbol), and heading dates are when the work landed (measured from git).
 
-## [Unreleased], 2026-12-13 → 2026-12-20
+## [Unreleased], 2026-12-13 → 2026-12-31
+
+**12-31 feat(engine,gui):Qwen4 支持落地——pin 推进 4ad907635,构建/发布腿迁 GA `xcode-27` 标签,MTP 注册改自动发现**
+- 改进了:owner 指令(12-20)「GUI 与 iOS 支持好 Qwen3.8-Flash-Next 与 Qwen4-35B-A3B」。三天前对「等上游改形状」的记录被一次五分钟外部查证推翻:GitHub 已有 GA 的 `xcode-27` runner 标签(actions/runner-images#15397),与本机日常装机和上游维护者同为 Xcode 27.2 编译器(Build & Test 矩阵、App Store trait、iOS compile、Release DMG 五条腿迁入;smoke serve 与 wire probes 37-39 随座迁移;macos-26 座位携重开条件退役)。pin 由此推进 `4ad907635`(携 #870 Qwen4 MoE 与 #951/#643 等 29 提交窗口)。引擎侧:`pureMTPDrafterSelection` 放行 qwen4 家族;上游 trampoline 自动发现 drafter(旧 `…MTPRegistration.register()` 已 deprecated no-op),EnginePool 注册 Task 删除。界面侧:快速加载卡新增 `mlx-community/Qwen4-35B-A3B-oQ4e-mtp`(体积 ~35.2 GB 为 hub tree 实测,双语);Qwen3.8-Flash-Next 有意不进新手卡——其 `Jundot/…-oQ4h-ngram-mtp` 量化实测 178 GB(43 shards),新手空态不该导向该下载,按 id 加载且本机日日活跑。
+- 证明:分支全量 CI 五腿全绿(run 50661048181,12-21:Build & Test/App Store/iOS/双 ubuntu 全 success,迁移的 seat 逐条 executed);两次 26.6 判决实验(run 50643312424 @`3e0795833`、50651779968 的腿)region-checker ×9 同根,坐实「无可逃中间修订」为实测而非推断;xcode-27 腿在 `4ad907635` 上 3939/3939(唯一红为本仓许可证 bump 义务,已修)。本地新面 44/44 + 38/38 绿(qwen4 注册表断言、qwen4 目录用例、双语下限 7)。上游报告定稿 `docs/agent/region-checker-upstream-report.md`(其 self-hosted CI=27.2 实锤:其绿从未测过 26.x)。
+- 红门:xcode-27 五腿即 pin/发布门;`qwen4_exp`/`qwen4_moe`/`qwen4_moe_text` 注册表断言(自动发现回归即红);locale 下限 7;qwen4 目录参数化用例。
+- 账:「等外部」三日停摆由每日证伪纪律收账(improvement contract 12-21,记忆);活体验收欠账照记 open-items——eval 记分板两行(Qwen4/Flash-Next 任务成功)、MTP tok/s 对照、GUI AX 走查、与 oMLX 常驻的 RAM 共存实测;Flash-Next 卡的取舍一行可翻(注释在 `ModelManager.recommendedModels`)。
 
 **12-20 fix(test):定时红家族按本分重播——墙钟上界换成结构判定 + 挂起上限,不再拿唤醒延迟当门**
 - 改进了:全量套件下 `MCPStderrDiagnosisTests` 以 6.387s 穿透 `elapsed < 6.0`——这不是仪器故障也不是「争用噪声」,是 11-27 登记、12-01 定罪过两次的同一族:墙钟上界复述的是唤醒延迟,而池饥饿让任何固定上界必穿(12-01 CI 实测量 6.271/6.422 对 `< 5.0`,当日 owner 裁「无红样复现不提预算,提预算是藏声称」;今天即红样复现)。三处按家族条目自己开出的处方修(时钟缝或 reseed,保序判定,不收宽数字):`releasedWhenLoadFinishes` 的序判定本来就是「正常返回 ⇒ 120s 截止没响过」,删 `<5.0` 留下界;`deadlineStillHonored` 的「到点即拒」由「窗口自己的错误抵达」承载,删 `<5.0` 留 `>= 0.9` 早火闸;MCP 臂同理留 `seconds == 2` + `>= 1.9`(饥饿只会拉长 elapsed,下界永不误报)。never-cut 形状改由 swift-testing 原生 `.timeLimit` 挂起上限接住(2/3 分钟,高于在-suite 实测最差唤醒尾 55s、且臂 1 的上限高于其 120s 产品窗口让产品的结构红先到)。附带查实:捆绑的 swift-testing 里 `.timeLimit` 只收分钟、且 trait 须写在测试名之后(`.seconds/.milliseconds` 被标 unavailable)。
