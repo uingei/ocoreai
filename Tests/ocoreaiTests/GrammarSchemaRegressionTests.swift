@@ -151,19 +151,15 @@ struct GrammarSchemaRegressionTests {
         )
     }
 
-    /// The shape a client really sends when it wants both: `tools[]` + `response_format` in
-    /// one turn, `tool_choice` unset. Four shapes were run on this engine and this is the
-    /// only one that keeps a decidable promise: envelope-first delivered the caller's JSON
-    /// 0/3 with every turn ending `finish: tool_calls` (one of them a schema-valid but
-    /// semantically absurd `edit_file{oldString:"read_file",…}`); an `anyOf` of both members
-    /// compiled and then reported the document finished after one brace
-    /// (`grammarTerm=true tokens=1`, content `'{'` / `'}'`); and no grammar at all fenced the
-    /// answer in ```json, so nothing downstream could parse it (3/3). sglang installs a tool
-    /// grammar only for a demand (`serving_chat.py:1488-1501`) and calls the schema response
-    /// data (`serving_chat.py:1349-1353`). What JSON-first still cannot do is ground a turn
-    /// that must call a tool before answering. Probe 12 §7 holds that open.
-    @Test("tools + json_object: the caller's JSON wins, the envelope must not")
-    func jsonObjectBeatsToolEnvelope() throws {
+    /// The shape a client really sends when it wants both: `tools[]` + `response_format`
+    /// in one turn, `tool_choice` unset/auto. One structural tag with two arms — the
+    /// caller's JSON answers, the tool envelope grounds (a turn that must read before it
+    /// answers emits the call, then answers on the next turn). sglang composes the same
+    /// or-form for auto (`serving_chat.py:3285`, `function_call_parser.py:714`); a
+    /// schema-level `anyOf` of both was measured dead on this engine (the document
+    /// finished after one brace) and must not come back.
+    @Test("tools + json_object: one tag, arms = open object then envelope")
+    func jsonObjectWithTagEnvelope() throws {
         let tools = try decodeTools(
             """
             [{"type":"function","function":{"name":"echo","description":"Echo back.",
@@ -173,13 +169,20 @@ struct GrammarSchemaRegressionTests {
         let rf = try JSONDecoder().decode(
             ResponseFormat.self, from: Data(#"{"type":"json_object"}"#.utf8))
         let out = try #require(buildGrammarSchema(from: tools, responseFormat: rf, toolChoice: nil))
-        #expect(out == jsonObjectSchema, "json_object must be the open object here, got \(out)")
-        #expect(!out.contains("oneOf"), "the tool envelope is back on the wire")
-        #expect(!out.contains("echo"), "tool names leaked into the answer grammar")
+        let armsValue = try tagArms(out)
+        let arms = try #require(armsValue)
+        #expect(arms.count == 2)
+        let answer = arms[0]
+        #expect(
+            grammarSchemaString(answer) == jsonObjectSchema,
+            "json_object's answer arm must be the open object, got \(arms[0])")
+        let envelope = arms[1]
+        #expect(envelope["type"] as? String == "array", "the envelope arm lost its array root")
+        #expect(out.contains("\"const\":\"echo\""), "the declared tool vanished from the tag")
     }
 
-    @Test("tools + json_schema: the caller's schema is the grammar")
-    func jsonSchemaBeatsToolEnvelope() throws {
+    @Test("tools + json_schema auto: the caller's schema is arm zero, envelope arm one")
+    func jsonSchemaWithTagEnvelope() throws {
         let tools = try decodeTools(
             """
             [{"type":"function","function":{"name":"edit_file","description":"Edit a file.",
@@ -196,13 +199,62 @@ struct GrammarSchemaRegressionTests {
                 """#.utf8))
         let out = try #require(
             buildGrammarSchema(from: tools, responseFormat: rf, toolChoice: "auto"))
-        let parsed = try JSONDecoder().decode([String: AnyCodable].self, from: Data(out.utf8))
-        #expect(parsed["type"]?.value as? String == "object")
+        let armsValue = try tagArms(out)
+        let arms = try #require(armsValue)
+        #expect(arms.count == 2)
+        let answer = arms[0]
+        #expect(answer["type"] as? String == "object")
         #expect(
-            (parsed["properties"]?.value as? [String: Any])?["n"] != nil,
-            "the caller's key vanished: \(out)")
-        #expect(parsed["oneOf"] == nil, "the tool envelope is back on the wire")
-        #expect(!out.contains("edit_file"), "tool names leaked into the answer grammar")
+            (answer["properties"] as? [String: Any])?["n"] != nil,
+            "the caller's key vanished: \(arms[0])")
+        let envelope = arms[1]
+        #expect(envelope["type"] as? String == "array")
+        #expect(out.contains("\"const\":\"edit_file\""), "the declared tool vanished from the tag")
+    }
+
+    /// The source decides which xgrammar constructor a string reaches; a schema root and
+    /// a tag root must never alias in the constraint cache or the wrong compile entry.
+    @Test("GrammarSchemaSource classifies by the parsed root, not convention")
+    func sourceClassification() throws {
+        #expect(
+            GrammarSchemaSource(serialized: jsonObjectSchema) == .json(jsonObjectSchema))
+        let tools = try decodeTools(
+            """
+            [{"type":"function","function":{"name":"echo","description":"Echo back.",
+              "parameters":{"type":"object",
+                 "properties":{"text":{"type":"string"}}, "required":["text"]}}}]
+            """)
+        let tag = try #require(
+            grammarTagString(answer: ["type": "object"], tools: ["type": "array"]))
+        #expect(GrammarSchemaSource(serialized: tag) == .structuralTag(tag))
+        // A caller schema that literally names "structural_tag" as a property type still
+        // classifies as json: the sentinel is the ROOT type key plus a format sibling.
+        let lookalike = #"{"type":"string","description":"structural_tag"}"#
+        #expect(GrammarSchemaSource(serialized: lookalike) == .json(lookalike))
+        let source = GrammarSchemaSource(serialized: tag)
+        #expect(source.reserveArms == [#"{"type":"object"}"#, #"{"type":"array"}"#])
+        #expect(source.callerAnswerSchema == #"{"type":"object"}"#)
+        #expect(
+            GrammarSchemaSource(serialized: jsonObjectSchema).callerAnswerSchema == jsonObjectSchema
+        )
+    }
+
+    /// Pull the `json_schema` arms out of a tag string, in order.
+    private func tagArms(_ tag: String) throws -> [[String: Any]]? {
+        guard case .structuralTag = GrammarSchemaSource(serialized: tag) else { return nil }
+        let root = try object(Data(tag.utf8))
+        let format = try #require(root["format"] as? [String: Any])
+        #expect(format["type"] as? String == "or", "the tag root is not an or-format")
+        let elements = try #require(format["elements"] as? [[String: Any]])
+        return elements.map { element in
+            #expect(element["type"] as? String == "json_schema")
+            return (element["json_schema"] as? [String: Any]) ?? [:]
+        }
+    }
+
+    private func object(_ data: Data) throws -> [String: Any] {
+        try #require(
+            try JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 
     /// A demand IS the answer shape: `tool_choice: "required"`/pinned function means the

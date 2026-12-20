@@ -238,7 +238,7 @@ extension EnginePool {
                 constraint = try loaded.getOrCreateConstraint(
                     grammarTokenizer: grammarTokenizer,
                     hostTokenizer: context.tokenizer,
-                    jsonSchema: grammarSchema,
+                    constraintJSON: grammarSchema,
                     fastForward: true
                 )
             } catch {
@@ -282,10 +282,12 @@ extension EnginePool {
             //  structuralReserve = token count of minimal valid JSON for schema
             //  completionReserve = max(structuralReserve * 3, maxTokens / 4)
             //  hardReserve = structuralReserve * 8
-            let structuralReserve = CompletionReserve.estimate(
-                schemaJSON: grammarSchema,
-                tokenizer: context.tokenizer
-            )
+            // A structural tag closes each arm on its own, so the widest arm pays.
+            let structuralReserve =
+                GrammarSchemaSource(serialized: grammarSchema)
+                .reserveArms.map {
+                    CompletionReserve.estimate(schemaJSON: $0, tokenizer: context.tokenizer)
+                }.max() ?? 0
             // Clamped to the budget. A reserve that meets or exceeds maxTokens
             // puts every step in the force-closing zone and corrupts small-budget
             // structured calls (see `guidedCompletionReserves`).

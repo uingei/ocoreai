@@ -140,7 +140,8 @@ final class LoadedModel: @unchecked Sendable {
 
     /// Constraint template cache. Mirrors upstream ModelCache.constraintTemplates.
     /// Grammar compilation is expensive (~5-20ms); caching + cloning (~0.1ms) lets
-    /// Cached compiled constraint templates, keyed "json:\(schema)".
+    /// Cached compiled constraint templates, keyed "json:"/"tag:" + source
+    /// (`GrammarSchemaSource` — the two kinds must never alias).
     /// Internal (not private) so the cache property itself is assertable.
     var _constraintTemplates: [String: GrammarConstraint] = [:]
 
@@ -156,21 +157,35 @@ final class LoadedModel: @unchecked Sendable {
     func getOrCreateConstraint(
         grammarTokenizer: GrammarTokenizer,
         hostTokenizer: any MLXLMCommon.Tokenizer,
-        jsonSchema: String,
+        constraintJSON: String,
         fastForward: Bool
     ) throws -> GrammarConstraint {
-        let cacheKey = "json:\(jsonSchema)"
-        if let template = _constraintTemplates[cacheKey] {
-            return try template.freshMatcher()
+        let source = GrammarSchemaSource(serialized: constraintJSON)
+        let cacheKey: String
+        let template: GrammarConstraint
+        switch source {
+        case .json(let schema):
+            cacheKey = "json:\(schema)"
+            template = try GrammarConstraint(
+                tokenizer: grammarTokenizer,
+                jsonSchema: schema,
+                fastForward: fastForward,
+                hostTokenizer: hostTokenizer
+            )
+        case .structuralTag(let tag):
+            cacheKey = "tag:\(tag)"
+            template = try GrammarConstraint(
+                tokenizer: grammarTokenizer,
+                structuralTag: tag,
+                fastForward: fastForward,
+                hostTokenizer: hostTokenizer
+            )
         }
-        let constraint = try GrammarConstraint(
-            tokenizer: grammarTokenizer,
-            jsonSchema: jsonSchema,
-            fastForward: fastForward,
-            hostTokenizer: hostTokenizer
-        )
-        _constraintTemplates[cacheKey] = constraint
-        return try constraint.freshMatcher()
+        if let cached = _constraintTemplates[cacheKey] {
+            return try cached.freshMatcher()
+        }
+        _constraintTemplates[cacheKey] = template
+        return try template.freshMatcher()
     }
 
     /// Get or build the cached GrammarTokenizer for guided generation.

@@ -863,7 +863,11 @@ in-flight turn has no cancellation path that a client can reach (root `AGENTS.md
 half-open case).
 
 **`response_format` + `tools[]` in the same turn loses the answer, and the scoreboard is the only place
-that sees it.** Every structured task here is 0/6 across three windows, while `scripts/probes/12-json-mode-delivery.sh`
+that sees it.** RESOLVED 12-31 for the grammar half, recorded 12-12 for the judgment half: the pair now compiles
+one or-form structural tag (`OpenAIModels.grammarTagString`), so the turn can call and still answer schema-valid;
+the three `json-*` tasks stay red because LFM3 answers the tag turn without calling (probe 12 §7 xfail-open,
+2/2 call competence under `tool_choice:"required"`). Everything below is the measurement as taken.
+Every structured task here is 0/6 across three windows, while `scripts/probes/12-json-mode-delivery.sh`
 §1–§4 pass on the same build. §6 closes the gap by making the two variables cross, k=3, temp 0, the same
 six tool specs `scripts/eval/_eval.py` reads from `/v1/tools`:
 

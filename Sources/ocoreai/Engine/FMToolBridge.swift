@@ -447,13 +447,18 @@ enum FMOptionResolver {
     /// → FoundationModels.GenerationSchema via the DynamicGenerationSchema tree
     /// (same route as FMToolProxy. GenerationSchema's Codable is the canonical
     /// shape with x-order/title, so a plain JSON Schema must NOT be decoded).
+    /// A structural tag carries no or-format here, so this lane takes its answer arm
+    /// while the native template routes calls — the answer-only form sglang gives its
+    /// response-template detectors.
     /// Returns nil when absent or malformed (caller falls back to unguided).
     static func guidedSchema(
         from grammarSchema: String?
     ) -> FoundationModels.GenerationSchema? {
         (try? {
             guard
-                let schemaJSON = grammarSchema,
+                let schemaJSON = grammarSchema.flatMap({
+                    GrammarSchemaSource(serialized: $0).callerAnswerSchema
+                }),
                 let data = schemaJSON.data(using: .utf8),
                 let dict = try JSONSerialization.jsonObject(with: data)
                     as? [String: Any]

@@ -522,14 +522,15 @@ Fails when: a numeric JSON-RPC id is refused or echoed as a string, `tools/list`
     the list-order chat checkpoint (Qwen3.6-35B-A3B-4bit), exact-value match, 8 engine-served turns.
     Fails when: the harness vanishes (missing subject, like 41's absent DMG), or it finishes while the
     engine assembled fewer than two prompts.
-- `54-structured-output-composition.sh` — is the `tools[]` + `response_format` composition limit
-    readable before the request and true in the turn? A combination turn is single-pass (the answer
-    grammar wins, `OpenAIModels.swift` "the JSON wins"), so it cannot read a file before answering —
-    the board's structured tasks paid for that in fabricated JSON on both arms 11-08 while the wire
-    said nothing. §1 asserts `/v1/capabilities` carries the `structured_output` row naming the limit;
-    §2 asserts the live turn matches it: schema-valid, no `tool_calls`, and the file's distinctive
-    values absent (a grounded answer reds here as a *stale-disclosure* finding, not a pass). sglang
-    treats the pair the same (`serving_chat.py:1130`). Green 11-08 both sections.
+- `54-structured-output-composition.sh` — does the `tools[]` + `response_format` composition read
+    true on the wire and in the turn? A combination turn compiles one or-form structural tag
+    (`OpenAIModels.buildGrammarSchema` + `grammarTagString`; sglang composes the same or-form for
+    auto choice, `function_call_parser.py:714`), so the turn can call a tool and still answer
+    schema-valid. §1 asserts `/v1/capabilities` carries the `structured_output` row naming the
+    or-form and the next-turn promise; §2 asserts the live turn grounds: either the engine's tool
+    loop reaches the file's distinctive values inside one request, or the turn hands back a
+    `read_file` call and the probe's second turn (tool result supplied) reaches them. Fabricated
+    integers — the fabricated-JSON pair the board paid 11-08 — red here.
 - `55-connect-harness-launch.sh` — does `ocoreai connect` earn the trust it prints? probe 53 proved
     the wire route with a real loop; this one pins our CLI face at k=1 and weight-free: argv refusals
     exit 64 naming the token, detection reports exactly the binary a PATH fixture provides (and says

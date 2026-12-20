@@ -408,7 +408,7 @@ struct ConstraintTemplateCacheTests {
         return try model.getOrCreateConstraint(
             grammarTokenizer: tokenizer,
             hostTokenizer: GrammarTestTokenizer(vocab: grammarTestVocab),
-            jsonSchema: schema,
+            constraintJSON: schema,
             fastForward: fastForward)
     }
 
@@ -423,6 +423,25 @@ struct ConstraintTemplateCacheTests {
         #expect(first !== second)
         _ = try Self.matcher(model, schema: Self.objectSchema, fastForward: true)
         #expect(model._constraintTemplates.count == 1)
+    }
+
+    /// The two constraint kinds must not alias in the cache even where their texts share
+    /// substrings, and a tag must actually compile on this vendored xgrammar.
+    @Test("a tag source compiles and keys apart from its json arms")
+    func tagAndJsonKindsDoNotAlias() throws {
+        let answerData = Data(Self.objectSchema.utf8)
+        let envelopeData = Data(Self.arraySchema.utf8)
+        let answer = try #require(
+            try JSONSerialization.jsonObject(with: answerData) as? [String: Any])
+        let envelope = try #require(
+            try JSONSerialization.jsonObject(with: envelopeData) as? [String: Any])
+        let tag = try #require(grammarTagString(answer: answer, tools: envelope))
+        let model = makeLoadedModel()
+        _ = try Self.matcher(model, schema: Self.objectSchema, fastForward: true)
+        _ = try Self.matcher(model, schema: tag, fastForward: true)
+        #expect(model._constraintTemplates.count == 2)
+        #expect(model._constraintTemplates["json:\(Self.objectSchema)"] != nil)
+        #expect(model._constraintTemplates["tag:\(tag)"] != nil)
     }
 
     @Test("distinct schemas keep distinct templates")

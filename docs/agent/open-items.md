@@ -33,7 +33,7 @@ it waits honestly; every behavior change named here rides an existing flag or re
   `python3` confound closed; that run, not the convicted veto, decides.
 - AutoAB self-baselining: no. The loop keeps the operator-supplied base and stays parked under the freeze.
 - CRLF fixture in the frozen set: no; `LineEndingFidelityTests` is the gate; byte fidelity is not the wedge.
-- `response_format` beside `tools[]`: stay disclosed (sglang parity); the final-turn grammar waits a real consumer.
+- `response_format` beside `tools[]`: or-form tag landed 12-31 (engine veto gone); residual = checkpoint judgment, per-iteration enforcement waits the owner's call.
 - Stall terminal word: one named `error_code` carrying the ladder's counters (mini-swe-agent shape) replaces the
   std lane's throw out of `toolDispatch`. Ruled; funded by the wedge.
   **12-09 premise read — the ruling waits honestly, and the row now says what it waits on.** Since
@@ -554,15 +554,25 @@ it waits honestly; every behavior change named here rides an existing flag or re
   strip-proposal would return "inside noise" because the instrument is blind, not because the change is
   free. Seeding a CRLF fixture means editing a path `autoloop-protected.txt` names a human act, so the
   call is the owner's. Gate meanwhile, and byte-exact: `LineEndingFidelityTests`.
-- **A `response_format` turn cannot ground itself; the limit is disclosed, the fix is a call** (Engine/, Handlers/),
-  with `tools[]` declared beside `response_format` the answer grammar wins (`OpenAIModels.swift` "the JSON wins",
-  four orderings measured there) and the turn cannot emit a tool call first, so it fabricates instead of reading
-  (board structured tasks, both arms 11-08, deterministic at temp 0, 3/45 tasks priced). The disclosure shipped
-  same day: tier row `structured_output` + probe 54 pins disclosure↔behaviour; sglang treats the pair the same
-  (`serving_chat.py:1130`), so staying is defensible. The fix shape is a per-iteration grammar: tool grammar while
-  the loop runs, the caller's schema only on the final turn. Engine surgery, and it would DIVERGE from sglang
-  while matching the OpenAI spec's final-message semantics. Owner call: stay disclosed or build the final-turn
-  constraint.
+- **A `response_format` turn could not ground itself — grammar FIXED 12-31, the judgment gap stays open**
+  (Engine/, Handlers/). Historical: with `tools[]` declared beside `response_format` the answer grammar won
+  (`OpenAIModels.swift` "the JSON wins", four orderings measured there) and the turn could not emit a tool call
+  first, so it fabricated instead of reading (board structured tasks, both arms 11-08, deterministic at temp 0,
+  3/45 tasks priced). The disclosure shipped same day: tier row `structured_output` + probe 54 pins
+  disclosure↔behaviour.
+  **12-31 the veto is gone (landed, CHANGELOG 12-31 or-form entry)**: both channels + `tool_choice` auto now
+  compile one structural tag, `or[caller-schema, tool-envelope]` (`grammarTagString`), the same composition sglang
+  ships for auto at its current HEAD (`~/references/sglang serving_chat.py:3285`, `function_call_parser.py:714`)
+  — which OVERTURNS the 12-14 hand-read below (the parity premise aged out; sglang moved). Compiles and drives
+  generation on this host's vendored xgrammar (unit + probe 54 §2c: demanded arm fires 2/2).
+  **What remains is the checkpoint, not the grammar**: LFM3 temp 0 answers the tag turn ungrounded 3/3
+  (probe 12 §7 xfail-open) while the same model calls `read_file` 2/2 under `tool_choice:"required"` —
+  competence measured present, choice measured absent. The board's json trio stays red on LFM3 (42/45).
+  Two honest closes, neither taken yet: (a) a stronger checkpoint takes the call arm on its own (xfail promotes
+  on 3/3); (b) per-iteration enforcement — iteration 1 envelope-only, caller schema only on the answer
+  iteration — engine-side surgery inside the guided turn that FORCES one tool round on every combination turn,
+  a latency and §6-shape cost, owner call. Arm order is not a lever: an or-format's first-token mask is the
+  union of its arms (inference from the mask algebra; arm-order A/B would prove nothing worth a round).
   **12-12 re-measured on the designated baseline (LFM3, today's release binary), four arms by curl**: schema
   WITHOUT tools 3/3 clean and truthful; WITH tools the turn answers immediately — no tool call can pass the
   winning answer grammar — so it fabricates: `"chars": "??"`, `"first": "The user says: "`. The log confirms

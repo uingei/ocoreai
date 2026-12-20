@@ -363,13 +363,10 @@ sys.stdout.write("%s finish=%s completion=%s tool_calls=%d tail=%r"
     elif [ "$TOOLS_OK" -eq 3 ]; then
       probe_ok "$shape + tools: 3/3 closed with the declared keys — the answer channel survived the tool channel on this shape"
     else
-      # The caller's JSON wins the turn when tools are declared but `tool_choice` does not
-      # demand a call: `shouldConstrainOutput` (Models/OpenAIModels.swift:2273) returns true on
-      # the JSON shape alone, and `buildGrammarSchema` then compiles the CALLER's schema, not the
-      # tool envelope, so the answer arrives clean while the tool channel is ungeneratable for
-      # that turn. Every grammar that picks a side loses the other channel; measured four ways
-      # in CHANGELOG 10-24(1) and again in §7. A recurrence here means the keys stopped arriving
-      # with the tools still declared.
+      # With tools declared and no demand, `buildGrammarSchema` compiles one or-form tag
+      # whose arm zero is the caller's schema — answering is still the shape the tag opens
+      # with, so the keys must arrive whether or not the turn also grounds (§7 judges the
+      # values). A recurrence here means the answer arm stopped being arm zero.
       probe_fail "$shape + tools: only $TOOLS_OK/3 turns delivered the declared keys while the identical prompt WITHOUT tools delivered 3/3 — the answer channel lost to the tool channel again, and the wire reports 200 for it (measured$TOOLS_NOTES)"
     fi
   done
@@ -488,10 +485,16 @@ sys.stdout.write("finish=%s completion=%s tool_calls=%d carried_the_numbers=%s n
     probe_note "§7 control $ctrl (3 rounds):$cv"
   done
 
+# The or-form tag (OpenAIModels `grammarTagString`) removed the ENGINE's veto: the call and
+# the schema-valid answer are both generatable in one turn now. What it cannot install is
+# the model's decision to call — measured 12-31 on LFM3: 0/3 grounded here, while the same
+# model answers `tool_choice:"required"` 2/2 (probe 54 §2c): competence, not grammar, is
+# missing. The closure this xfail waits on is a stronger checkpoint or the per-iteration
+# enforcement ruling (open-items), not another grammar.
 if [ "$SEVEN_OK" -eq 3 ]; then
-  probe_xfail fixed "json + tools on a read-turn grounded 3/3 (rows=47, cols=13) — promote §7 to probe_ok: the loop can now answer a JSON shape it had to work for"
+  probe_xfail fixed "json + tools on a read-turn grounded 3/3 (rows=47, cols=13) — the model takes the call arm on its own: record the checkpoint that did it"
 else
-  probe_xfail open "json + tools on a read-turn: $SEVEN_OK/3 carried the file's numbers — a response_format grammar forbids the call the integers come from, so the face returns 200 with schema-valid JSON that was never grounded ($SEVEN_NOTES)"
+  probe_xfail open "json + tools on a read-turn: $SEVEN_OK/3 carried the file's numbers — the tag admits the call; the checkpoint still answers without it ($SEVEN_NOTES)"
 fi
 
 probe_summary "$PROBE_NAME"

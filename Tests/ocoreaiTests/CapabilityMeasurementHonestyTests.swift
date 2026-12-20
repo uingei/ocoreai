@@ -103,24 +103,23 @@ struct CapabilityMeasurementHonestyTests {
         #expect(names.filter { $0 == "video_input" }.count == 1)
     }
 
-    @Test("structured_output discloses its composition limit, not just its existence")
+    @Test("structured_output discloses how the composition behaves, not just its existence")
     func structuredOutputRowDisclosesLimit() throws {
         let row = try Self.row(RuntimeCapability.measured(.unmeasured), "structured_output")
-        // The row exists unmeasured. A client must learn the limit before its first request.
+        // The row exists unmeasured. A client must learn the composition shape before its
+        // first request — including that the grounded answer is a SECOND turn.
         #expect(
             RuntimeCapability.lines.contains { $0.name == "structured_output" },
             "the prompt/info-tool audience reads the tier matrix only; a wire-only row would leave them the liars"
         )
-        // Pure response_format turns DO work, so `true` is the measured value; the honest
-        // part is the note. A row that said only "structured output: yes" is exactly the
-        // overclaim the board's structured tasks paid for (fabricated answers, 11-08 pair).
         #expect(row.available)
         #expect(
-            row.note.contains("single-pass"),
-            "the limit must be readable from the wire: \(row.note)")
+            row.note.contains("or-form"),
+            "the composition mechanism must be named, so the behavior is predictable: \(row.note)")
         #expect(
-            row.note.contains("tools declared beside it cannot run first"),
-            "the combination limit must be named, not hinted: \(row.note)")
+            row.note.contains("next turn"),
+            "the one deferred promise (grounded answer arrives after the tool result) must be stated: \(row.note)"
+        )
     }
 
     @Test("the overlay never upgrades a row the tier gate turned off")

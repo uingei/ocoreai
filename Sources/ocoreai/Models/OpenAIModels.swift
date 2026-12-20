@@ -3259,13 +3259,12 @@ func buildGrammarSchema(
         (flattenJSONValue(dict) as? [String: Any]) ?? [:]
     }
 
-    // Which constraint wins. `shouldConstrainOutput` decided WHETHER this turn is
-    // constrained; this decides WITH WHAT. A tool grammar goes on the wire only when
-    // `tool_choice` demands a call. Sglang installs one solely for `required`/named
-    // choices (serving_chat.py:1488-1501) and calls the schema "response data"
-    // (serving_chat.py:1349-1353). With a JSON `response_format` beside undeclared-as-demand
-    // tools the JSON wins; the four orderings tried on this engine, and what each cost, are
-    // recorded at the decision below.
+    // Which constraint shape this turn compiles. `shouldConstrainOutput` decided WHETHER
+    // this turn is constrained; this decides WITH WHAT. A demanded call constrains to the
+    // envelope alone. A JSON `response_format` beside undeclared-as-demand tools compiles
+    // ONE structural tag with both arms, so the turn can answer or call (sglang composes
+    // the same or-form for `tool_choice: "auto"`,
+    // ~/references/sglang serving_chat.py:3285 + function_call_parser.py:714).
     let jsonShapeAsked =
         responseFormat?.type == "json_schema" || responseFormat?.type == "json_object"
     var toolGrammar: [String: Any]?
@@ -3321,17 +3320,97 @@ func buildGrammarSchema(
     if toolChoiceDemandsCall(toolChoice) {
         return grammarSchemaString(tool)
     }
-    // Both channels asked, no demand: the JSON wins. Four shapes were run on this engine
-    // and this is the only one that keeps a decidable promise (§6: keys arrive 3/3 with the
-    // tools still declared, both shapes). The others each cost a channel. Envelope-first
-    // delivered the caller's JSON 0/3 with every turn ending `finish: tool_calls`; an
-    // `anyOf` of both compiled and then reported the document finished after one brace
-    // (`grammarTerm=true tokens=1`, content `'{'` / `'}'`); and no grammar at all fenced the
-    // answer in ```json so the client could not parse it (3/3, probe 12 §6/§7). What JSON-first
-    // still cannot do is ground the answer: a turn that must call a tool before it answers
-    // cannot emit the call, measured by §7. The gap is the loop's per-iteration grammar, not
-    // an ordering, so it is recorded open rather than fixed by picking a different loser.
+    // Both channels asked, no demand: one structural tag keeps both arms generatable —
+    // the caller's JSON answers, the tool envelope grounds. Schema-level unions are NOT
+    // this route and were measured dead here (an `anyOf` of both compiled then finished
+    // the document after one brace); the or-FORMAT is xgrammar's dispatch form, the same
+    // composition sglang installs for auto choice (~/references/sglang
+    // function_call_parser.py:714) and what upstream calls the multi-format dispatch
+    // case (Libraries/MLXFoundationModels/GuidedGeneration/SchemaConverter.swift,
+    // `encodeToolCallingGrammar`). The answer arm is arm zero because the native lanes
+    // extract it by position, not because arm order steers sampling — an or-format's
+    // first-token mask is the union of its arms, so order is not a behavior lever.
+    if let tag = grammarTagString(answer: json, tools: tool) {
+        return tag
+    }
     return grammarSchemaString(json)
+}
+
+/// One xgrammar constraint admitting two document shapes in the same turn. The arms are
+/// plain JSON-schema formats, which the bridge compiles with the same `FromJSONSchema`
+/// the bare `jsonSchema:` route uses, and a body without token formats needs no bound
+/// tokenizer (Libraries/MLXGuidedGeneration/XGrammarBridge.swift, `structuralTag:` init).
+func grammarTagString(answer: [String: Any], tools: [String: Any]) -> String? {
+    grammarSchemaString([
+        "type": "structural_tag",
+        "format": [
+            "type": "or",
+            "elements": [
+                ["type": "json_schema", "json_schema": answer],
+                ["type": "json_schema", "json_schema": tools],
+            ] as [Any],
+        ] as [String: Any],
+    ])
+}
+
+/// Which xgrammar constructor a serialized `buildGrammarSchema` output needs. The
+/// structural-tag root is xgrammar's own wire shape, so classification reads the data;
+/// a schema root and a tag root must never alias in a cache or reach the wrong compile
+/// entry (upstream separates the same way: `ConstraintKind` in
+/// Libraries/MLXFoundationModels/ModelCache.swift).
+enum GrammarSchemaSource: Equatable {
+    case json(String)
+    case structuralTag(String)
+
+    init(serialized: String) {
+        let root =
+            try? JSONSerialization.jsonObject(with: Data(serialized.utf8))
+            as? [String: Any]
+        if let root, root["type"] as? String == "structural_tag", root["format"] != nil {
+            self = .structuralTag(serialized)
+        } else {
+            self = .json(serialized)
+        }
+    }
+
+    /// The `or` arms of a tag root, re-serialized as plain schemas; nil unless this is a
+    /// tag holding at least one json_schema arm.
+    private var tagArms: [[String: Any]]? {
+        guard case .structuralTag(let tag) = self,
+            let root = try? JSONSerialization.jsonObject(with: Data(tag.utf8))
+                as? [String: Any],
+            let format = root["format"] as? [String: Any],
+            let elements = format["elements"] as? [[String: Any]]
+        else { return nil }
+        let arms = elements.compactMap { element -> [String: Any]? in
+            guard element["type"] as? String == "json_schema",
+                let arm = element["json_schema"] as? [String: Any]
+            else { return nil }
+            return arm
+        }
+        return arms.isEmpty ? nil : arms
+    }
+
+    /// JSON documents whose minimal completions set the closing reserve. Tag arms close
+    /// independently, so the widest arm budgets the turn; a tag root is not a schema and
+    /// estimating on it would silently drop to the default reserve.
+    var reserveArms: [String] {
+        switch self {
+        case .json(let schema): [schema]
+        case .structuralTag(let tag):
+            tagArms?.compactMap { grammarSchemaString($0) } ?? [tag]
+        }
+    }
+
+    /// The first arm: the caller's answer schema. The native FoundationModels lane has no
+    /// or-format, so it constrains the answer while its own template routes calls —
+    /// sglang likewise gives its response-template detectors the answer-only form.
+    var callerAnswerSchema: String? {
+        switch self {
+        case .json(let schema): schema
+        case .structuralTag: tagArms?.first.flatMap { grammarSchemaString($0) }
+        }
+    }
 }
 
 /// One home for "compile a grammar object into the string GuidedGeneration takes".

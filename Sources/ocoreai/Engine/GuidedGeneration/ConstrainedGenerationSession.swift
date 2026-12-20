@@ -104,7 +104,14 @@ struct ConstrainedGenerationSession: ~Copyable {
         self.schema = jsonSchema
         self.tokenizerInfo = tokenizerInfo
         self.compiler = GrammarCompiler(tokenizerInfo: tokenizerInfo)
-        self.compiledGrammar = try compiler.compileJSONSchema(jsonSchema)
+        // A `tools[]` + `response_format` turn arrives as one structural tag; its arms
+        // compile inside xgrammar's FromStructuralTag, same as the MLX guided lane.
+        switch GrammarSchemaSource(serialized: jsonSchema) {
+        case .json(let schema):
+            self.compiledGrammar = try compiler.compileJSONSchema(schema)
+        case .structuralTag(let tag):
+            self.compiledGrammar = try compiler.compileStructuralTag(tag)
+        }
         self.matcher = GrammarMatcher(
             compiledGrammar: compiledGrammar, maxRollbackTokens: Self.maxRollbackTokens)
         self.vocabularySize = tokenizerInfo.vocabularySize

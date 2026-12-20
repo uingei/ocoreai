@@ -1289,7 +1289,7 @@ extension EnginePool {
             let constraint = try loaded.getOrCreateConstraint(
                 grammarTokenizer: grammarTokenizer,
                 hostTokenizer: host,
-                jsonSchema: options.grammarSchema ?? jsonObjectSchema,
+                constraintJSON: options.grammarSchema ?? jsonObjectSchema,
                 fastForward: false
             )
 
