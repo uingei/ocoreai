@@ -138,24 +138,37 @@ struct FirstRunDriverTests {
         #expect(calls.checks == 1)
     }
 
+    /// The in-flight window is an order claim, not a latency bet (the timer-wake
+    /// family's recipe): a bare `Task.yield()` let a fast runner finish the kick and
+    /// clear the guard before the driving tick ran, and the driver then legitimately
+    /// re-kicked — measured red on CI 12-21 (run 50651779968). The kick now parks on
+    /// the gate, so the tick provably lands while it is in flight.
+    private final class KickGate {
+        var entered = false
+        var released = false
+    }
+
     @Test("a kick in flight is never re-kicked, even when facts flip to cached-idle under it")
     func kickInFlightIsNotReKicked() async {
         var factsNow = Self.facts()  // stranger: nothing on disk yet
+        let gate = KickGate()
         let (driver, calls) = makeDriver(
             [Self.facts()],
             kick: {
-                // The bytes land under an in-flight kick, then the load fails across an
-                // actor hop: the yield makes that hop explicit inside the test. Without
-                // the kickTask guard the tick below starts a second load (kicks == 2).
+                // The bytes land under the kick; the kick then suspends here until
+                // the test releases it. Without the kickTask guard the guarded tick
+                // below starts a second load (kicks == 2).
                 factsNow = Self.facts(cached: true)
-                await Task.yield()
+                gate.entered = true
+                while !gate.released { await Task.yield() }
                 return .failed("boom")
             })
         driver.readFacts = { factsNow }
         await driver.tick()  // .needsModel
         driver.confirmDownload()
-        await Task.yield()  // let the kick task reach its in-flight suspension
+        while !gate.entered { await Task.yield() }  // the kick is now in flight
         await driver.tick()  // cached+idle with a kick in flight: must NOT re-kick
+        gate.released = true
         await driver.settle()
         #expect(calls.kicks == 1)
         #expect(
