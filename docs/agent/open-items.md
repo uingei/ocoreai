@@ -58,7 +58,21 @@ it waits honestly; every behavior change named here rides an existing flag or re
   7+ open reports of this checker family, e.g. #88569, and mlx-swift-lm has none — filing needs the
   owner's token, this host's PAT is write-blocked off-own-repo) or a newer upstream revision that
   dodges the checker; the 25-commit window (#923 counting, #801 cache moves, #928 checkpoints, #856
-  pipeline parallelism) waits blocked meanwhile. Related standing row: local `make test-ci` SIGSEGV on this host — the CI compiler
+  pipeline parallelism) waits blocked meanwhile. **12-20 later same day:** the report is finished at
+  `docs/agent/region-checker-upstream-report.md` (dupe re-check: mlx-swift-lm issues still 0); filing is
+  the owner's paste — the host PAT is write-blocked off-own-repo. No escape found: `ChatSession.swift`
+  is byte-identical `3e0795833..dd9d655bc` and the Debug batch leg fails too, so every Qwen4-capable
+  revision (≥`3e0795833`, = #870) carries the trigger as compiled on Xcode 26.6; the runner image
+  (20261207.0551.1) preinstalls only Xcode 26.4.1–26.6, and the same revision builds green on this
+  host's Xcode 27.2 (the v0.1.20 装机 copy was built at the pin). **Owner directive 12-20: Qwen3.8-Flash-Next
+  and Qwen4-35B-A3B must be supported, and supported well.** Current state on the pin: Flash-Next serves
+  with tools on this host daily (it powers this host's harness sessions); its MTP self-spec waits on the
+  window — the pin's port drops the `mtp.*` head (`Qwen4Exp.swift:1185`) — and Qwen4-35B-A3B cannot load
+  at all (factory has no `qwen4_moe` at `191bdfa76`; honest 4xx via the unsupported-model-type path).
+  Rides the pin-bump round, gated on CI-green at a window revision: `pureMTPDrafterSelection` admits
+  qwen4 ids + drafter registration for `Qwen4ExpMTP`/`Qwen4MoEMTPDraftModel` (#870), GUI catalog rows
+  for both models, and a live probe battery per model. Whose call next: the owner's issue filing or an
+  upstream window revision; nothing here waits on a queue. Related standing row: local `make test-ci` SIGSEGV on this host — the CI compiler
   surface has no local equivalent, which is exactly what this row just paid in a version number.
 - Local `make test-ci` xctest SIGSEGV (this host only): bundle dies loading `EngineImpl`/`CoreAIPipelinedEngine` metadata (nil completion); old-pin control crashes identically → not a tree regression. Instrument: `make test-ci`; authority: CI legs green at 042ac348, bump re-verifies there post-push. Whose call: environment repair (owner's machine), no code fix owed yet.
 - **Client-abandon does not cancel the turn (Engine/, Handlers/)** — closed 12-14; full record in
