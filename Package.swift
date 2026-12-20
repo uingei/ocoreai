@@ -45,7 +45,10 @@ let package = Package(
         // (verified 12-19: the checkout sits at the pinned sha, not the clone's HEAD).
         // A bump therefore needs that clone to contain the new sha (pull it first, or CI's
         // GitHub route resolves anyway).
-        .package(url: "https://github.com/ml-explore/mlx-swift-lm.git", revision: "191bdfa76"),
+        // 3e0795833 = origin/main minus #947: carries #870 (Qwen4 MoE / Qwen4-35B-A3B).
+        // Deliberately behind HEAD: the region-checker experiment (12-20) measures whether
+        // any Qwen4-capable revision survives the runner's Xcode 26.6 checker.
+        .package(url: "https://github.com/ml-explore/mlx-swift-lm.git", revision: "3e0795833"),
         // mlx-swift: pinned exact 0.33.1 (resolved revision 4838dd679). This sentence is
         // gated against the pin below and against Package.resolved by
         // DependencyPinStatementTests — this sentence named 0.32.2 as the pin long after
