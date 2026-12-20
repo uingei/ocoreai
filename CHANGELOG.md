@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-31 fix(engine):coreai-models #568 移植到 vanilla 解码策略——流式增量改按 Unicode scalar 比对**
+- 改进了:上游审计(「正确使用 coreai-models 吗」)在 drift 窗口里逮到一处 fork 不对称:constrained/pipelined 两份 fork 早已带 scalar 前缀修复(#613 渠道),vanilla fork 停在 Character 级 diff——合并进上一字素的 token(ZWJ emoji、`\r\n` 的 `\n`、组合符)落进 `emittable != pendingText` 分支整段重发(cluster 模型复现:`line1\r` → `line1\rline1\r\n…`)。CoreAI 后端流式输出在 emoji/组合符/`\r\n` 上重复或丢字符,属数据完整性缺陷,随手修。
+- 证明:同会话先以 cluster 感知模型复现旧缺陷、验证新逻辑(三 corpus 全等);`VanillaStreamingDeltaTests` 上游语料 + `\r\n` 对,座位 macOS-27(xcode-27 CI 腿实跑,与 #248 座位同规);窗口裁决与 #597 的 n/a 判定(其改动文件本树未 fork,策略全量重解码 + `flushTrailingText`,两缺陷形状均不在本树)记 `coreai-fork-window-log.md § Window read 12-31`。
+- 红门:`VanillaStreamingDeltaTests`(增量重发回归即红);`make drift` 读点已戳 `e0be0c0`。
+- 账:窗口余量(#628 Qwen4-bundle、cacd309、5ace3ca 等 llm-server/bundle 层提交)照记 drift,下轮窗口读;无本树行为主张悬空。
+
 **12-31 feat(engine):`response_format`×`tools[]` 改为 or-form structural tag 双臂——答案轮的工具调用禁令解除**
 - 改进了:owner 指令(12-31)「用 LFM3-1.7B 就能把 ocoreai 做好」直指记分板唯一稳定红区。json 三题(`json-object-closes`/`json-schema-report`/`json-two-integers-closes`)历史全红,根因是 `buildGrammarSchema` 双通道单挑:声明 tools 又要求 JSON 的轮次里,文法禁 tool call,模型只能编造(10-24 §7、12-12 四臂实测)。判决由 ~/references 现 HEAD 精读改判:sglang 对 auto+`response_format` 已合成 OrFormat(json_answer, tool_calls) structural tag(`serving_chat.py:3285`、`function_call_parser.py:714`),12-14 的「两个头部实现都单挑」parity 前提已被其上游推翻。机制本家已建而未接线:上游 `GrammarConstraint.init(structuralTag:)`、本家 vendored shim `xgrammar_compile_structural_tag`(`xgrammar_c_bridge.cpp:154`)、`ConstraintKind` 分种缓存,全部就位、零调用者。落地:双通道无 demand ⇒ 编译 `or[caller-schema, tool-envelope]` 单文法(`grammarTagString`);约束缓存按 `json:`/`tag:` 分键防混叠;关闭 reserve 逐臂估算取最大;CoreAI 约束腿同吃 tag,vendored xgrammar 0.2.2 的 `OrFormat` 实锤;FM 原生腿取答案臂(模板自路由调用)。disclosure(`structured_output` tier 行 + `/v1/capabilities`)从「single-pass,工具不能先跑」翻为组成契约 + next-turn 承诺。
 - 证明:同机 vendored xgrammar 对 tag 实编译绿(`LoadedModelTests` 新用例,精确键形断言);GrammarSchema+Capability 面 66/66(tag 双臂逐元素、source 分类防混叠、伪装 root 不误判);probe 54 4/4(§2 臂完整性 + §2c demanded 双臂必调起 = 调用臂可生成、免模型判定);probe 12 10 绿 0 红 + §7 xfail-open 如实记账,控制臂把判定缺口钉进记录:envelope-only 3/3 发起调用(能力在),tag 轮 LFM3 3/3 直接作答(选择不立)。LFM3 板载三题照红(42/45 不变)——本轮增量是 wire 不再说谎、引擎不再禁止接地路径;板载分数增量等 checkpoint 判定或 per-iteration 强制裁决(§ Open)。or 臂序对采样无语义(mask 取首 token 并集),不是行为杠杆,别在臂序上再花轮次。

@@ -422,3 +422,26 @@ no mirror's content diverges from its stamp, and the seat's existing read-point 
 no-baseline files + the `CompositeSampler`→`ReferenceSampler` rename above) stands unchanged. The root
 § Upstream row re-types no baseline SHA under the current convention (the headers and the state file carry
 it), so the audit record lives here and in the CHANGELOG line, not in the root.
+
+## Window read 12-31. #568 ported at the vanilla site; #597 read, n/a with evidence
+
+- **Ported (the one)**: e0be0c0 (#568, stream text deltas by Unicode scalars) into
+  `Engine/GuidedGeneration/VanillaDecodingStrategy.swift` at both delta sites. The fork asymmetry was
+  the tell: the constrained (`computeTextDelta`, #613-via-mlx-swift-lm) and pipelined copies already
+  measured the prefix in scalars; the vanilla copy kept the Character-wise diff, so a token merging
+  into the previous grapheme (ZWJ family, the \n of \r\n) fell into the `emittable != pendingText`
+  branch and re-emitted the whole text (reproduced against a cluster-aware model: `line1\r` →
+  `line1\rline1\r\n…`). Gate: `VanillaStreamingDeltaTests` (byte-per-token mock vocab, upstream's
+  corpus + the \r\n pair) — macOS-27 seat, runs on the xcode-27 CI leg; the algorithm-level
+  old-vs-new divergence was shown same-session before the port.
+- **Read, n/a (the window's rest at the touched files)**: 5a1abfc (#597, `StreamingTextDecoder`)
+  changes `CoreAILanguageModel.swift`/`CoreAIVisionLanguageModel.swift` — files this tree does not
+  fork. Neither defect shape lives in our copies: the strategies re-decode from the full
+  `newlyGeneratedTokens` (no last-token decode context to go permanently U+FFFD), the tail text
+  reaches the wire through `flushTrailingText` (scalar-diffed at HEAD shape), and the pipelined
+  FFFD guard trips only at `maxConsecutiveDecodeFailures = 10`, above any multi-byte character's
+  partial-token run. No port owed there.
+- **Stamped**: vanilla `Adjudicated: e0be0c0` (+ the #597 n/a note in the header). The rest of the
+  files' read-points stand; the drift instrument keeps the remaining pending counts on the record
+  (#628 Qwen4-bundle, cacd309, 5ace3ca and friends are llm-server/bundle-layer commits — adjudicate
+  next window pass; none has shown a behavior claim this tree makes).

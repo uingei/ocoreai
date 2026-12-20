@@ -5,6 +5,10 @@
 
 // Adjudicated: 128d2f3 (window to c8e00c0 read; verdicts in
 // docs/agent/coreai-fork-window-log.md § Window read 11-23)
+// Adjudicated: e0be0c0 (#568 streamed text deltas by Unicode scalars — ported to both
+// delta sites here; the constrained/pipelined forks already carried it. #597 read same
+// round: its changes land in CoreAILanguageModel/VLM, files this tree does not fork, and
+// this strategy keeps the full decode context, so neither of its shapes lives here.)
 #if canImport(CoreAI)
 
 import Foundation
@@ -206,8 +210,16 @@ extension VanillaDecodingStrategy.VanillaDecodedSequence {
                 let emittable = String(fullDecode[fullDecode.startIndex ..< safeEnd])
 
                 let newText: String
-                if emittable.count > pendingText.count, emittable.hasPrefix(pendingText) {
-                    newText = String(emittable.dropFirst(pendingText.count))
+                // Compare Unicode scalars, not Characters: a token that merges into the previous
+                // grapheme (ZWJ emoji, combining marks, Indic vowel signs) leaves the Character
+                // count unchanged.
+                let emittedScalars = emittable.unicodeScalars
+                let pendingScalars = pendingText.unicodeScalars
+                if emittedScalars.count > pendingScalars.count,
+                    emittedScalars.starts(with: pendingScalars)
+                {
+                    newText = String(
+                        String.UnicodeScalarView(emittedScalars.dropFirst(pendingScalars.count)))
                     pendingText = emittable
                 } else if emittable != pendingText {
                     newText = emittable
@@ -286,8 +298,13 @@ extension VanillaDecodingStrategy.VanillaDecodedSequence {
 
             let finalDecode = tokenizer.decode(tokens: newlyGeneratedTokens)
             let trailing: GenerationResult?
-            if finalDecode.count > pendingText.count, finalDecode.hasPrefix(pendingText) {
-                let remaining = String(finalDecode.dropFirst(pendingText.count))
+            let finalScalars = finalDecode.unicodeScalars
+            let pendingScalars = pendingText.unicodeScalars
+            if finalScalars.count > pendingScalars.count,
+                finalScalars.starts(with: pendingScalars)
+            {
+                let remaining = String(
+                    String.UnicodeScalarView(finalScalars.dropFirst(pendingScalars.count)))
                 trailing =
                     remaining.isEmpty
                     ? nil
