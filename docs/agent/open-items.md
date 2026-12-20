@@ -44,7 +44,19 @@ it waits honestly; every behavior change named here rides an existing flag or re
   synthetic repros escaped inside budget). The trigger is a measured non-compliant-model spin:
   terminal wording on the wire, model calls the same tool again, turns trade refusals against
   generation passes until `finish=length`.
-- mlx-swift-lm bump: stays a hand on the owner's push window, unchanged.
+- mlx-swift-lm bump: cadence is the ship round's own (owner full charge 12-20; the 12-09 "hand on the
+  owner's push window" premise is retired — pushes are routine now, the bump rides the round that proves it).
+- **`dd9d655bc` is CI-blocked, pin retreated to `191bdfa76` (12-20)** (upstream/, CI). CI's three macOS-26
+  legs crash the region-isolation checker at `ChatSession.swift:1483:20` (`Task`-capture-list pattern,
+  upstream's own 11-02 line — present under the old pin too; the trigger is the 12-18 window's context
+  changes #801/#928/#856 to the same file, or runner-compiler drift — the retreat's CI run is the
+  discriminating experiment: green ⇒ window-shaped trigger, red ⇒ toolchain drift, pin choice moves again).
+  First paid at the v0.1.20 tag leg (number consumed, ship.sh rule; next number v0.1.21). Closing
+  conditions: upstream issue (after duplicate check; the compiler's own `Please file a bug` words and the
+  exact runner/job lines are in `gh run view 50587293661 --log-failed`) or a newer upstream fix; the
+  25-commit window (#923 counting, #801 cache moves, #928 checkpoints, #856 pipeline parallelism) waits
+  blocked meanwhile. Related standing row: local `make test-ci` SIGSEGV on this host — the CI compiler
+  surface has no local equivalent, which is exactly what this row just paid in a version number.
 - Local `make test-ci` xctest SIGSEGV (this host only): bundle dies loading `EngineImpl`/`CoreAIPipelinedEngine` metadata (nil completion); old-pin control crashes identically → not a tree regression. Instrument: `make test-ci`; authority: CI legs green at 042ac348, bump re-verifies there post-push. Whose call: environment repair (owner's machine), no code fix owed yet.
 - **Client-abandon does not cancel the turn (Engine/, Handlers/)** — closed 12-14; full record in
   `docs/agent/closed-items-log.md`. The fix is `DisconnectCancellation` (the token is born at

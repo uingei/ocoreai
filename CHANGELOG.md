@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-20
 
+**12-20 chore(upstream):pin 回退 191bdfa76——CI 判了 dd9d655bc,v0.1.20 被红消耗**
+- 改进了:发布车道首跑(tag push→CI tag leg)被 CI 判红,macOS-26 三条 leg 同一根因:region-isolation 检查器在 `ChatSession.swift:1483`(upstream 11-02 老行、旧 pin 内同样存在)crash(`Please file a bug`);红起点精确等于 386653ac(pin bump 提交),触发量是窗口内 #801/#928/#856 对同文件的上下文改动。本地 3939/694 全绿与装机活验都救不了 CI 的不同编译器版本——「没跑的闸不是绿」今天以发布车道的形式兑现。按 bump 协议回退到最后一个 CI 绿 pin 191bdfa76,`make audit` 双锁全对,消费面 388 测试/89 套全绿。
+- 证明:三条 CI 红同(`gh run view 50587293661 --log-failed`:`ChatSession.swift:1483:20` region 检查器 + `error: cancelled`,App Store trait/Build & Test/iOS compile 同根);回退后本机 `swift build` 绿 + `FILTER='DependencyPin|Engine|Chat|Parser|MTP|Speculat|KV|Prefix'` 388/89 绿。v0.1.20 的 tag 已推、其 leg 已红,按 ship.sh 规则该号不回收,下一个号 v0.1.21 待 CI 绿。
+- 红门:CI 的 macos-26 三条 leg 即门——本条的验收就是回退后的 main run 转绿,不绿即回退未完成。
+- 账:dd9d655bc 的 25 提交窗口(MTP 计数 #923、cache 迁移 #801、checkpoint #928、pipeline 并行 #856)blocked,重开条件记 open-items;upstream issue 走查重后以最小复现提交(编译器 bug,非我们的代码形状,错误文本自证);386653ac 篇的 `make test-ci` 声称在 CI runner 编译器上不成立——test-ci 与 CI 的编译器面差异记 open-items。
+
 **12-20 fix(wire):`/v1/models` 的草稿检查点自报 `capabilities:["drafter"]`——`data[0]` 客户端不再需要自行避雷**
 - 改进了:12-15 实机定罪时线面同样在案(MTP 草稿以 `state:"ready"` 排列表内、harness 取 `data[0]` 踩中无答题产物),12-15 只修了 GUI picker 一档,`/v1/models` 一直没说话。本轮补上线面一档:判决仍是一个家(`ModelStore.isDrafterOnlyArtifact`,读检查点自身的 `model_type`),行挂在 embedder 已开出的 `capabilities` 轴上,标准客户端据此跳过、无需学一张 `model_type` 表。`state` 语义不动(12-09 规则原样:只有观测过的拒绝才说 `unsupported`),普通检查点无 `capabilities` 键(缺席=对话)。同轮修一个被新门逮到的潜伏竞态:`ModelsWireShapeTests` 折叠臂两处求值读盘的全局 `canonicalContextLength`(经 `readyWeightsDir` 走进程全局模型根),与新套件并发时回填臂读到 nil 翻红;该臂对象是折叠判定而非窗口真数,改用哨兵值后盘无关,真实窗口仍由路由行与活探针面负责。
 - 证明:装机活验(release `serve` + curl,空闲端口):`mlx-community/Qwen3.6-35B-A3B-MTP-4bit` 行 `capabilities:["drafter"]`——且它正是 `data[0]`,12-15 的形状原样复现、这次带标签;LFM3/gemma/Qwen3.6 三个对话行无此键;`LFM2.5-Embedding-350M` 保持 `["embed"]`,两轴共存。
