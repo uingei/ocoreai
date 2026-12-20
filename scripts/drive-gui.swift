@@ -18,6 +18,7 @@
 ///   focus-field <pid>       AXFocused=true on the composer; prints FOCUS_OK / the focused role
 ///   field-value <pid>       AXValue of the focused element (the paste readback)
 ///   press <pid> <label>     AXPress the first AXButton whose AXDescription == label; PRESS_OK / PRESS_ABSENT
+///   pick <pid> <menu> <item>  open the AXMenuButton (by AXDescription), AXPick the menu item by title
 ///   nav <pid> <label>       AXSelected=true on the sidebar row whose subtree holds that static text
 ///
 /// The main window is the largest one: an active input source owns transient
@@ -152,6 +153,41 @@ case "nav":
     // Measured 12-15: a List row exposes no AXPress; AXSelected is the route.
     let r = AXUIElementSetAttributeValue(row, kAXSelectedAttribute as CFString, kCFBooleanTrue!)
     print(r == .success ? "NAV_OK \(label)" : "NAV_FAILED \(r.rawValue)")
+    exit(r == .success ? 0 : 1)
+case "pick":
+    // pick <pid> <menu-button AXDescription> <item title>
+    // A SwiftUI Menu opens as its own window; menu rows expose AXPick, not AXPress
+    // (measured 12-15). Match on AXTitle, fall back to AXValue/AXDescription.
+    guard argv.count > 4 else { print("usage: pick <pid> <menu> <item>"); exit(2) }
+    let menuDesc = argv[3], itemTitle = argv[4]
+    guard let w = mainWindow(appEl) else { print("AX_BLIND"); exit(1) }
+    var menu: AXUIElement?
+    walk(w, 0) { e, _ in
+        if menu == nil, role(e) == "AXMenuButton", str(e, kAXDescriptionAttribute as String) == menuDesc {
+            menu = e
+        }
+    }
+    guard let mb = menu else { print("MENU_ABSENT \(menuDesc)"); exit(1) }
+    guard AXUIElementPerformAction(mb, kAXPressAction as CFString) == .success else {
+        print("MENU_OPEN_FAILED"); exit(1)
+    }
+    usleep(700_000)
+    var seen: [String] = []
+    var hit: AXUIElement?
+    if let wins = attr(appEl, kAXWindowsAttribute as String) as? [AXUIElement] {
+        for win in wins {
+            walk(win, 0) { e, _ in
+                guard role(e) == "AXMenuItem" || role(e) == "AXStaticText" else { return }
+                let t = str(e, kAXTitleAttribute as String) ?? str(e, kAXValueAttribute as String)
+                    ?? str(e, kAXDescriptionAttribute as String) ?? ""
+                if !t.isEmpty { seen.append(t) }
+                if hit == nil, t == itemTitle { hit = e }
+            }
+        }
+    }
+    guard let mi = hit else { print("PICK_ABSENT \(itemTitle) seen=\(seen.joined(separator: " | "))"); exit(1) }
+    let r = AXUIElementPerformAction(mi, "AXPick" as CFString)
+    print(r == .success ? "PICK_OK \(itemTitle)" : "PICK_FAILED \(r.rawValue)")
     exit(r == .success ? 0 : 1)
 default:
     print("unknown cmd \(cmd)")

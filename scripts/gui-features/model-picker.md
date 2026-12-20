@@ -11,9 +11,11 @@ click the checkpoint. State is a fact (load state), not a promise of servability
 
 ## Driving it
 Measured 12-15 route (the menu items expose `AXPick`; a `List` row exposes no
-`AXPress`): open the menu button, read rows verbatim, `AXPick` the menu item
-by title. `scripts/drive-gui.sh snapshot` before/after; the selected arm must
-appear in the menu button's own area of the tree.
+`AXPress`): `.build/drive-gui-ax pick <pid> 模型选择器 "<model id>"` opens the
+menu button and AXPicks the item by title (prints `PICK_OK` / the seen rows).
+`scripts/drive-gui.sh snapshot` before/after; the selected arm must appear in
+the menu button's own area of the tree. Raise the app frontmost by pid first —
+the menu opens under HID focus, same rule as the composer.
 
 Observable end state: the chat lane answers on the chosen checkpoint (drive a
 `turn` and check the artifact), or refuses honestly with a named reason.
