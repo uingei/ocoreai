@@ -161,6 +161,17 @@ final class ModelManager {
                 descriptionKey: .quickModelQwen36,
                 hub: .modelScope
             ),
+            // Qwen4-35B-A3B (mlx-community oQ4e-mtp, self-spec MTP head). The quant
+            // is HF-side (mlx-community); the size on the card is the live tree
+            // measurement, not an estimate. Qwen3.8-Flash-Next is deliberately NOT
+            // here: its oQ4h-ngram-mtp quant measures 178 GB (43 shards, measured
+            // 12-21) — a stranger's empty state must not lead to that download;
+            // it loads by id like any other model and runs on this host daily.
+            RecommendedQuickModel(
+                id: "mlx-community/Qwen4-35B-A3B-oQ4e-mtp",
+                descriptionKey: .quickModelQwen4A3B,
+                hub: .huggingFace
+            ),
             // Gemma 系列 → HuggingFace 为主
             RecommendedQuickModel(
                 id: "mlx-community/gemma-4-e2b-it-4bit",

@@ -668,6 +668,7 @@ public enum StringKey: String, CaseIterable, Sendable {
     case quickModelQwen35 = "QuickModel.Qwen35"
     case quickModelQwen38 = "QuickModel.Qwen38"
     case quickModelQwen36 = "QuickModel.Qwen36"
+    case quickModelQwen4A3B = "QuickModel.Qwen4A3B"
     case quickModelGemmaE2B = "QuickModel.GemmaE2B"
     case quickModelGemma26B = "QuickModel.Gemma26B"
 
@@ -1265,6 +1266,7 @@ enum L10nTables {
         .quickModelQwen35: "Qwen3.5 0.8B 4-bit · light and fast · ~652 MB",
         .quickModelQwen38: "Qwen3.8 27B 4-bit · strong reasoning · ~16.1 GB",
         .quickModelQwen36: "Qwen3.6 35B MoE 4-bit · strong reasoning · ~20.4 GB",
+        .quickModelQwen4A3B: "Qwen4 35B-A3B MoE 4-bit · self-spec MTP · ~35.2 GB",
         .quickModelGemmaE2B: "Gemma 4 E2B 4-bit · lightweight instruction-tuned · ~3.58 GB",
         .quickModelGemma26B: "Gemma 4 26B 4-bit · strong hybrid attention · ~15.4 GB",
 
@@ -1815,6 +1817,7 @@ enum L10nTables {
         .quickModelQwen35: "Qwen3.5 0.8B 4-bit · 轻量快速 · ~652 MB",
         .quickModelQwen38: "Qwen3.8 27B 4-bit · 强推理 · ~16.1 GB",
         .quickModelQwen36: "Qwen3.6 35B MoE 4-bit · 强推理 · ~20.4 GB",
+        .quickModelQwen4A3B: "Qwen4 35B-A3B MoE 4-bit · 自投机 MTP · ~35.2 GB",
         .quickModelGemmaE2B: "Gemma 4 E2B 4-bit · 轻量指令微调 · ~3.58 GB",
         .quickModelGemma26B: "Gemma 4 26B 4-bit · 强混合注意力 · ~15.4 GB",
 

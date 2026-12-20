@@ -144,10 +144,11 @@ struct LocaleTableCompletenessTests {
     @MainActor
     func quickLoadCardsResolveTheirKeys() {
         let models = ModelManager.recommendedModels
-        // 6 since 12-11: the first-run default (LFM3-1.7B) joined the quick-load set — it
-        // had been missing since the 12-05 default move, so a stranger on the Models page
-        // could not quick-load the very model the first-run flow names.
-        #expect(models.count == 6, "recommended list changed shape: \(models.count)")
+        // 7 since 12-21: Qwen4-35B-A3B (oQ4e-mtp) joined the quick-load set — the
+        // 6 since 12-11 had counted the first-run default (LFM3-1.7B) joining after
+        // the 12-05 default move, so a stranger on the Models page could quick-load
+        // the very model the first-run flow names.
+        #expect(models.count == 7, "recommended list changed shape: \(models.count)")
         for rec in models {
             let en = rec.descriptionKey.localized(for: .en)
             let zh = rec.descriptionKey.localized(for: .zhHans)

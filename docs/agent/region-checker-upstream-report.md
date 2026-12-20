@@ -45,14 +45,19 @@ What we have ruled out, with evidence:
 - **Not the line alone.** `191bdfa76336a5103bc5e8d8687f03ba57cc4532` contains the same line and
   built green in our CI on the same runner day. The trigger appeared with the `191bdfa76..dd9d655bc`
   window's changes to the same file (#801 cache moves, #928 checkpoints, #856 pipeline parallelism).
-- **Not our build settings.** The same window builds green in this package's own CI, and our build
-  injects nothing into this target beyond `-swift-version 6`.
+- **Not our build settings.** Our build injects nothing into this target beyond `-swift-version 6`.
+  Your CI is green because it runs self-hosted on Xcode 27.2 (`/Applications/Xcode-latest.app`
+  prints `Xcode 27.2 / 27B52` in run 50623739360) — no CI job anywhere, yours or ours, has compiled
+  this file on a 26.x compiler since the window landed.
 - **Toolchain-version-specific.** The identical revision compiles green on Xcode 27.2 (27B52) on our
   downstream host — a release build of this exact pin shipped locally 12-20. Every runner image of
   `macos-26` we can select carries only Xcode 26.4.1–26.6, so we cannot dodge it by version selection.
-- **Not dodgeable by pin choice.** `ChatSession.swift` is byte-identical between `3e0795833ee882be42b8291e979a27e868f7ab9a`
-  and `dd9d655bc`, and the failure reproduces in the Debug batch-mode leg, so every revision from
-  `3e07958` onward carries the trigger as compiled today.
+- **Not dodgeable by pin choice — measured, not inferred.** Downstream CI (GitHub `macos-26`
+  image, Xcode 26.6) fails the same 26.6-checker error at both `3e0795833` (run 50643312424) and
+  `4ad907635` (run 50646351789, current main — five more `ChatSession.swift` edits in #951/#643
+  did not move it); `ChatSession.swift` is byte-identical between `3e0795833` and `dd9d655bc`,
+  and the failure reproduces in the Debug batch-mode leg. Meanwhile our `xcode-27`-label leg
+  compiles the whole window and runs our full 3939-test suite green at `4ad907635`.
 
 Impact: we are pinned to `191bdfa76` and blocked from the `191bdfa76..dd9d655bc` window, which
 includes the Qwen4 MoE (Qwen4-35B-A3B) support we need downstream.
