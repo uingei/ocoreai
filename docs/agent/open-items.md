@@ -49,13 +49,16 @@ it waits honestly; every behavior change named here rides an existing flag or re
 - **`dd9d655bc` is CI-blocked, pin retreated to `191bdfa76` (12-20)** (upstream/, CI). CI's three macOS-26
   legs crash the region-isolation checker at `ChatSession.swift:1483:20` (`Task`-capture-list pattern,
   upstream's own 11-02 line — present under the old pin too; the trigger is the 12-18 window's context
-  changes #801/#928/#856 to the same file, or runner-compiler drift — the retreat's CI run is the
-  discriminating experiment: green ⇒ window-shaped trigger, red ⇒ toolchain drift, pin choice moves again).
-  First paid at the v0.1.20 tag leg (number consumed, ship.sh rule; next number v0.1.21). Closing
-  conditions: upstream issue (after duplicate check; the compiler's own `Please file a bug` words and the
-  exact runner/job lines are in `gh run view 50587293661 --log-failed`) or a newer upstream fix; the
-  25-commit window (#923 counting, #801 cache moves, #928 checkpoints, #856 pipeline parallelism) waits
-  blocked meanwhile. Related standing row: local `make test-ci` SIGSEGV on this host — the CI compiler
+  changes #801/#928/#856 to the same file, or runner-compiler drift). **Verdict 12-20: the retreat's
+  CI run went green on the same runner-day ⇒ window-shaped trigger, toolchain drift excluded** —
+  the old line is fine alone, only with the window's context does that runner's checker choke.
+  First paid at the v0.1.20 tag leg (number consumed, ship.sh rule; v0.1.21 shipped green 12-20).
+  Closing conditions: a shape workaround from mlx-swift-lm (the downstream report is drafted with the
+  runner/job evidence `gh run view 50587293661 --log-failed`; duplicate check done — apple/swift has
+  7+ open reports of this checker family, e.g. #88569, and mlx-swift-lm has none — filing needs the
+  owner's token, this host's PAT is write-blocked off-own-repo) or a newer upstream revision that
+  dodges the checker; the 25-commit window (#923 counting, #801 cache moves, #928 checkpoints, #856
+  pipeline parallelism) waits blocked meanwhile. Related standing row: local `make test-ci` SIGSEGV on this host — the CI compiler
   surface has no local equivalent, which is exactly what this row just paid in a version number.
 - Local `make test-ci` xctest SIGSEGV (this host only): bundle dies loading `EngineImpl`/`CoreAIPipelinedEngine` metadata (nil completion); old-pin control crashes identically → not a tree regression. Instrument: `make test-ci`; authority: CI legs green at 042ac348, bump re-verifies there post-push. Whose call: environment repair (owner's machine), no code fix owed yet.
 - **Client-abandon does not cancel the turn (Engine/, Handlers/)** — closed 12-14; full record in
@@ -411,6 +414,16 @@ it waits honestly; every behavior change named here rides an existing flag or re
   The family's shape: a wall-clock bound asserts wake latency, and full-run starvation passes any fixed bound —
   these arms assert release-vs-deadline ORDER, so their fix rung must keep the order claim (a clock seam or a
   reseed like the fixture's), not a wider number.
+  **12-20 landed for the two convicted suites at the prescribed rung.** Third red sample (MCP arm
+  6.387 s vs its widened `< 6.0`). `EnginePoolLoadingGateTests` + `MCPStderrDiagnosisTests` now assert
+  the ORDER structurally — a normal return means the deadline never fired; the deadline's own error
+  arriving is the at-the-window claim — keeping every starvation-safe lower bound (early-fire guard)
+  and dropping every wall-clock upper bound; never-cut is caught by the native `.timeLimit` hang
+  ceiling (2–3 min, above the worst wake tail measured, product-reds-first where the product has its
+  own window). All three claims red-sampled (early-fire and never-cut surgeries, receipts in the
+  12-20 CHANGELOG round); full 3939-run green under the load that used to pierce. Not touched per
+  the ruling: `SleepSteerWake`/`EngineBusyAdmission` stay registered until each earns its own red
+  sample; the serial-lane option is moot — the surviving claims need no quiet environment.
 
 
 - **The nameless `tool_reference` still exits by silent drop; the availability claim closed 11-26**

@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-20
 
+**12-20 fix(test):定时红家族按本分重播——墙钟上界换成结构判定 + 挂起上限,不再拿唤醒延迟当门**
+- 改进了:全量套件下 `MCPStderrDiagnosisTests` 以 6.387s 穿透 `elapsed < 6.0`——这不是仪器故障也不是「争用噪声」,是 11-27 登记、12-01 定罪过两次的同一族:墙钟上界复述的是唤醒延迟,而池饥饿让任何固定上界必穿(12-01 CI 实测量 6.271/6.422 对 `< 5.0`,当日 owner 裁「无红样复现不提预算,提预算是藏声称」;今天即红样复现)。三处按家族条目自己开出的处方修(时钟缝或 reseed,保序判定,不收宽数字):`releasedWhenLoadFinishes` 的序判定本来就是「正常返回 ⇒ 120s 截止没响过」,删 `<5.0` 留下界;`deadlineStillHonored` 的「到点即拒」由「窗口自己的错误抵达」承载,删 `<5.0` 留 `>= 0.9` 早火闸;MCP 臂同理留 `seconds == 2` + `>= 1.9`(饥饿只会拉长 elapsed,下界永不误报)。never-cut 形状改由 swift-testing 原生 `.timeLimit` 挂起上限接住(2/3 分钟,高于在-suite 实测最差唤醒尾 55s、且臂 1 的上限高于其 120s 产品窗口让产品的结构红先到)。附带查实:捆绑的 swift-testing 里 `.timeLimit` 只收分钟、且 trait 须写在测试名之后(`.seconds/.milliseconds` 被标 unavailable)。
+- 证明:红样三发全部指名——早火手术(MCP 切在 0.1s)→ `✘ cut fired before its 2s bound, measured 0.159s`;EnginePool 立即拒手术 → 臂 1 「Caught error: still loading」(事件驱动断言逮到截止驱动)、臂 4 「✘ progress」(测量载荷断言逮到无窗口即拒);never-cut 手术(截止永不响)→ `✘ Time limit was exceeded: 120.000 seconds`(挂起变指名红,不再永挂)。复原后全量 3939/694 绿——同一批臂在全并发负载下不再可穿,因为它们已不再断言唤醒延迟。
+- 红门:三处结构性断言 + 挂起上限即门(全部红样在本会话实测,见上);家族里未定罪的 `SleepSteerWake`/`EngineBusyAdmission` 按「无红样不动」留在 open-items。
+- 账:同日发布线两枚 v 号——v0.1.20 被 region-checker 红消耗(判决实验:pin 回退后 CI 转绿 ⇒ 窗口形状触发,非 runner 工具链漂移),v0.1.21 于绿 HEAD 打标推送、发布 leg 在 CI;`make test` 本地全量不是 CI 同构门(编译器面不同),发布前置改记「CI-绿-at-HEAD」。
+
 **12-20 chore(upstream):pin 回退 191bdfa76——CI 判了 dd9d655bc,v0.1.20 被红消耗**
 - 改进了:发布车道首跑(tag push→CI tag leg)被 CI 判红,macOS-26 三条 leg 同一根因:region-isolation 检查器在 `ChatSession.swift:1483`(upstream 11-02 老行、旧 pin 内同样存在)crash(`Please file a bug`);红起点精确等于 386653ac(pin bump 提交),触发量是窗口内 #801/#928/#856 对同文件的上下文改动。本地 3939/694 全绿与装机活验都救不了 CI 的不同编译器版本——「没跑的闸不是绿」今天以发布车道的形式兑现。按 bump 协议回退到最后一个 CI 绿 pin 191bdfa76,`make audit` 双锁全对,消费面 388 测试/89 套全绿。
 - 证明:三条 CI 红同(`gh run view 50587293661 --log-failed`:`ChatSession.swift:1483:20` region 检查器 + `error: cancelled`,App Store trait/Build & Test/iOS compile 同根);回退后本机 `swift build` 绿 + `FILTER='DependencyPin|Engine|Chat|Parser|MTP|Speculat|KV|Prefix'` 388/89 绿。v0.1.20 的 tag 已推、其 leg 已红,按 ship.sh 规则该号不回收,下一个号 v0.1.21 待 CI 绿。
