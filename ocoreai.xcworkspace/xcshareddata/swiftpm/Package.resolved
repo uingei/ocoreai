@@ -42,8 +42,8 @@
       "kind": "remoteSourceControl",
       "location": "https://github.com/ml-explore/mlx-swift-lm.git",
       "state": {
-        "branch": "dd9d655bc",
-        "revision": "dd9d655bc52963a955f2adc593c1b91c9554906c"
+        "branch": "191bdfa76",
+        "revision": "191bdfa76336a5103bc5e8d8687f03ba57cc4532"
       }
     },
     {
@@ -265,7 +265,7 @@
     {
       "identity": "swift-system",
       "kind": "remoteSourceControl",
-      "location": "https://github.com/apple/swift-system",
+      "location": "https://github.com/apple/swift-system.git",
       "state": {
         "revision": "704705c5c51156ede21172a38654d522ce487074",
         "version": "1.8.0"
