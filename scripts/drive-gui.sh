@@ -37,6 +37,13 @@ if [ ! -x "$BIN" ] || [ scripts/drive-gui.swift -nt "$BIN" ]; then
   swiftc -O -o "$BIN" scripts/drive-gui.swift || { echo "swiftc failed for scripts/drive-gui.swift"; exit 2; }
 fi
 
+# AXFocused ≠ HID key focus: System Events delivers keystrokes to the
+# frontmost process, so every keystroke path re-raises the app by pid first.
+front() {
+  osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $PID) to true" >/dev/null
+  sleep 0.5
+}
+
 case "$CMD" in
   doctor)
     OUT="$("$BIN" doctor "$PID")"
@@ -75,6 +82,7 @@ case "$CMD" in
     # typing cannot deliver a task verbatim. Paste goes around the input
     # source; the AXValue readback still proves what the binding holds.
     printf '%s' "$ARG2" | pbcopy
+    front
     "$BIN" focus-field "$PID" > "$TREE"
     RC=$?
     [ "$(head -1 "$TREE")" = "FOCUS_OK" ] || RC=1
