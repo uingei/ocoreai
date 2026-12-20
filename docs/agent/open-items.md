@@ -201,6 +201,20 @@ it waits honestly; every behavior change named here rides an existing flag or re
   embedders alone, so a checkpoint this name table misjudges answers with the engine's own 400
   `model_unsupported` instead of a refusal this tree invented, and `/v1/models` keeps the 12-09
   rule (only an observed refusal may say `unsupported` — `EnginePool.unsupportedLoads`).
+  **12-20 — the wire rung closed: `/v1/models` now says `capabilities:["drafter"]` on such a
+  row.** The 12-15 measurement was about this face too (`data[0]` picks by clients on the wire),
+  and the picker rung only fixed the GUI's own list. One fact, the same home
+  (`ModelStore.isDrafterOnlyArtifact` at the row's `weightsDir`), published on the axis the
+  embedder tag already opened, so a standard client skips the row without learning a
+  `model_type` table. The 12-09 rule stands — `state` semantics untouched (only an observed
+  refusal says `unsupported`); the disclosure rides a second axis. A plain checkpoint carries
+  no `capabilities` key (absent = chat), pinned as an exact-value arm alongside. Gate
+  `ModelsWireArtifactDisclosureTests`: in-process route over fake artifacts on a leased
+  `OCOREAI_MODELS_DIR` root, red-sampled (route tag removed → the one named arm), and it
+  convicted a latent race on first joint run — `ModelsWireShapeTests`' embed-fold arm evaluated
+  the disk-reading `EmbeddingService.canonicalContextLength` (via `readyWeightsDir`, process-
+  global root) twice and flipped to `nil == 128000` under a concurrent lease; the arm now uses
+  a sentinel window (its subject is the fold decision), keeping the file's disk-free claim.
   Unchanged remainder, same kind: an artifact class neither the id table nor the type table knows
   still reaches the picker, pays one load attempt, and is then refused honestly.
 

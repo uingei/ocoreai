@@ -184,9 +184,15 @@ struct ModelsWireShapeTests {
     @Test("embedder 能力折叠进已有行,一个 id 永不两行(12-07 重复行定罪)")
     func embedderRowFoldsNeverDuplicates() {
         let canonical = ModelStore.normalizeModelId(EmbeddingService.canonicalModelId)
+        // 合成行的窗口用哨兵值:本臂的对象是 `publishEmbedderCapability` 的折叠判定,不是盘上
+        // 窗口的真数。`canonicalContextLength` 经 `readyWeightsDir` 读进程全局的模型根目录,
+        // 任何持有 `OCOREAI_MODELS_DIR` 租约的套件并发时都会让它翻值(实测 12-20:与
+        // `ModelsWireArtifactDisclosureTests` 同跑,回填臂读到 nil);真实窗口由路由行
+        // (`ChatCompletionsRouter` 以 `canonicalContextLength` 填 `embedderRow`)与活探针面负责。
+        let embedderWindow = 2048
         let embedder = ModelObject(
             id: EmbeddingService.canonicalModelId, state: "ready", capabilities: ["embed"],
-            maxModelLen: EmbeddingService.canonicalContextLength,
+            maxModelLen: embedderWindow,
             maxModelLenBasis: ContextWindowSource.modelDefined.wireWord)
 
         // 磁盘行已在(前缀写法不同也算同一 id):折叠 embed 标签,行数不变,窗口不重复覆盖。
@@ -202,7 +208,7 @@ struct ModelsWireShapeTests {
         var bare = [ModelObject(id: canonical, state: "ready")]
         publishEmbedderCapability(into: &bare, embedderRow: embedder)
         #expect(bare.count == 1)
-        #expect(bare[0].maxModelLen == EmbeddingService.canonicalContextLength)
+        #expect(bare[0].maxModelLen == embedderWindow)
 
         // 磁盘上没有这行:合成行照常出现,embeddings 面保持可发现。
         var none: [ModelObject] = [ModelObject(id: "other/model", state: "ready")]

@@ -227,6 +227,12 @@ func buildRouter(
             let resolved = await enginePool.effectiveContextWindow(modelId: id)
             object.maxModelLen = resolved.tokens
             object.maxModelLenBasis = resolved.source.wireWord
+            // A standalone drafter answers no chat turn. Say so on the axis clients
+            // already route on (`capabilities`, where `["embed"]` routes the embedder),
+            // so a data[0] pick can skip it without learning a model_type table.
+            if ModelStore.isDrafterOnlyArtifact(weightsDir: r.weightsDir) {
+                object.capabilities = ["drafter"]
+            }
             objects.append(object)
         }
         for m in loaded {
