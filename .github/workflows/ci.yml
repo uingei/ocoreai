@@ -165,8 +165,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-26
-            build_release: true
+          # macos-26 retired 12-21: its default Xcode 26.6 region checker rejects
+          # mlx-swift-lm ChatSession.swift:1483 (measured at 3e0795833 and 4ad907635,
+          # runs 50643312424/50646351789 — docs/agent/region-checker-upstream-report.md).
+          # Re-add the leg the day the image ships a checker that passes or upstream
+          # reshapes the line; the xcode-27 label is the GA toolchain image and runs
+          # the full suite + smoke + wire probes now seated here.
           - os: xcode-27
             build_release: true
     steps:
@@ -288,8 +292,8 @@ jobs:
       # instrument: GitHub reports them, no token is needed to read them, and each bound is
       # now its own verdict. What the stall was NOT is measured: an empty $OCOREAI_MODELS_DIR
       # costs probe 37 nothing — 20 assertions pass, a turn round-trips in 39 ms (10-29).
-      - name: Locate the Debug smoke binary (macos-26)
-        if: ${{ matrix.os == 'macos-26' }}
+      - name: Locate the Debug smoke binary (xcode-27)
+        if: ${{ matrix.os == 'xcode-27' }}
         timeout-minutes: 3
         run: |
           set -euo pipefail
@@ -298,8 +302,8 @@ jobs:
           printf '%s\n' "$BIN" > /tmp/ocoreai-smoke-bin
           echo "smoke binary: $BIN"
 
-      - name: Headless serve smoke (macos-26)
-        if: ${{ matrix.os == 'macos-26' }}
+      - name: Headless serve smoke (xcode-27)
+        if: ${{ matrix.os == 'xcode-27' }}
         timeout-minutes: 3
         run: |
           set -euo pipefail
@@ -330,18 +334,18 @@ jobs:
 
       # Three contract tiers, none of which needs weights, each with its own bound so a stall
       # names the probe. scripts/probes/ci-step.sh carries the budgets and the annotation shape.
-      - name: Wire probe 37 — scripted engine (macos-26)
-        if: ${{ matrix.os == 'macos-26' }}
+      - name: Wire probe 37 — scripted engine (xcode-27)
+        if: ${{ matrix.os == 'xcode-27' }}
         timeout-minutes: 3
         run: bash scripts/probes/ci-step.sh 37
 
-      - name: Wire probe 38 — reasoning_effort honesty (macos-26)
-        if: ${{ matrix.os == 'macos-26' }}
+      - name: Wire probe 38 — reasoning_effort honesty (xcode-27)
+        if: ${{ matrix.os == 'xcode-27' }}
         timeout-minutes: 3
         run: bash scripts/probes/ci-step.sh 38
 
-      - name: Wire probe 39 — published skill contract (macos-26)
-        if: ${{ matrix.os == 'macos-26' }}
+      - name: Wire probe 39 — published skill contract (xcode-27)
+        if: ${{ matrix.os == 'xcode-27' }}
         timeout-minutes: 3
         run: bash scripts/probes/ci-step.sh 39
 
@@ -384,7 +388,9 @@ jobs:
   # 否则 ad-hoc (本地可运行, 首启需右键放行 — 文档已注明)。
   release:
     name: "Release DMG (${{ github.ref_name }})"
-    runs-on: macos-26
+    # xcode-27 (GA label) since 12-21: the shipping compiler matches the daily host
+    # (Xcode 27.x on macOS 26), and the 26.6 checker cannot compile the Qwen4 window.
+    runs-on: xcode-27
     timeout-minutes: 90
     needs: [build-and-test]
     if: startsWith(github.ref, 'refs/tags/v')
@@ -591,8 +597,8 @@ jobs:
   # locally (2026-09-17). This leg is the compile gate for the appStore
   # / build-app.sh delivery path.
   build-appstore:
-    name: "App Store trait compile (macOS 26)"
-    runs-on: macos-26
+    name: "App Store trait compile (xcode-27)"
+    runs-on: xcode-27
     timeout-minutes: 40
     # Independent of the style gate: compile validation outranks style.
     steps:
@@ -684,13 +690,14 @@ jobs:
 
       # A measurement, not a verdict: does this route compile .metal itself? It now has an answer WITH a
       # cause, and the cause is the version printed on the next line: native `.metal` compilation is a
-      # SwiftPM 6.4 capability, the macos-26 CLT is 6.3.3, and so this route builds green, compiles no
+      # SwiftPM 6.4 capability, the macos-26 CLT was 6.3.3, and so this route built green, compiled no
       # `.metal`, and prints `rung: swiftpm-product · nothing usable (scanned 0)` even while holding a
       # compiler it can spawn — silent, where xcodebuild would have said `cannot execute tool 'metal'`.
       # On this image the producer is therefore required, not expensive. The step stays a notice and not an
       # assertion (the reason it was written: the question is what the producer COSTS; build-app.sh 3b and
       # probe 41 §1 assert correctness), and it becomes interesting again the day the image ships a 6.4
-      # CLT — that is the day the producer can be deleted with evidence instead of a guess. The ladder is
+      # CLT — that is the day the producer can be deleted with evidence instead of a guess. The leg moved to the
+      # xcode-27 image 12-21: re-read the version notice this step prints before trusting either branch. The ladder is
       # asked, not re-implemented here, because the ladder prints WHICH RUNG WON and a glob would read a
       # pip wheel as a SwiftPM hit.
       - name: Did the SwiftPM route materialize the shader payload?
@@ -714,12 +721,12 @@ jobs:
 
   ## ── iOS compile-validation (independent job — no matrix sharing) ──
   # ocoreai declares .iOS(.v17) first-class; the #if os(iOS) branches had no CI
-  # compile gate. Build-only on the macos-26 runner (Mac runners ship the iOS
+  # compile gate. Build-only on a macOS runner (Mac runners ship the iOS
   # SDK) — macOS legs above remain the full build+test gate; the test target
   # links macOS-only frameworks and cannot xctest on iOS.
   build-ios:
-    name: "macOS 26 · iOS compile-only"
-    runs-on: macos-26
+    name: "xcode-27 · iOS compile-only"
+    runs-on: xcode-27
     timeout-minutes: 60
     # Independent of the style gate: compile validation outranks style.
     steps:
