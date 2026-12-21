@@ -971,7 +971,6 @@ extension EnginePool {
         var thinkParser = ThinkTagParser(
             open: openMarker, close: closeMarker, primedInside: primedInside)
         var toolParser = ToolCallParser()
-        var accumulatedTokens: [Int32] = []
         var accumulatedReasoningChars = 0
 
         do {
@@ -997,7 +996,6 @@ extension EnginePool {
                 if metrics.generatedTokenCount == 1 {
                     metrics.firstTokenMs = metrics.overallMs
                 }
-                accumulatedTokens.append(result.tokenId)
 
                 let text = result.text
                 guard !text.isEmpty else { continue }
@@ -1031,10 +1029,14 @@ extension EnginePool {
                 }
             }
 
-            // Grammar/EOS termination → flush residual + .done (same flush
-            // convention as the sequential constrained loop).
+            // The strategy owns decoding, so `result.text` above already is the
+            // complete stream and no token residual belongs here: upstream's
+            // `CoreAILanguageModel.respondConstrained` sends exactly that and
+            // keeps no accumulator. This call is the parsers' held tail and the
+            // `.done` frame.
+            var undecodedTokens: [Int32] = []
             await self._flushResidualTokensAsync(
-                &accumulatedTokens,
+                &undecodedTokens,
                 modelId: modelId,
                 thinkParser: &thinkParser,
                 toolParser: &toolParser,
@@ -1130,7 +1132,6 @@ extension EnginePool {
         var thinkParser = ThinkTagParser(
             open: openMarker, close: closeMarker, primedInside: primedInside)
         var toolParser = ToolCallParser()
-        var accumulatedTokens: [Int32] = []
         var accumulatedReasoningChars = 0
 
         do {
@@ -1156,7 +1157,6 @@ extension EnginePool {
                 if metrics.generatedTokenCount == 1 {
                     metrics.firstTokenMs = metrics.overallMs
                 }
-                accumulatedTokens.append(result.tokenId)
 
                 let text = result.text
                 guard !text.isEmpty else { continue }
@@ -1186,8 +1186,11 @@ extension EnginePool {
                 }
             }
 
+            // No token residual: see the pipelined runner's note — the strategy
+            // decodes, so re-feeding its tokens would reach the parsers twice.
+            var undecodedTokens: [Int32] = []
             await self._flushResidualTokensAsync(
-                &accumulatedTokens,
+                &undecodedTokens,
                 modelId: modelId,
                 thinkParser: &thinkParser,
                 toolParser: &toolParser,

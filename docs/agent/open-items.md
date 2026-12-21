@@ -14,6 +14,19 @@ its own account (the 12-03 repair-queue ruling). Exempt from the count: pinned c
 row). The script is a report, not a gate: new gates are frozen until `ours-adoption` moves, and the
 line-cite-anchor gate that blocked on this shape was retired 11-16.
 
+## Batch 12-22. One row opened by the constrained-decoding round
+
+- **The constrained runners' no-double-feed has no gate that can go red on this host.** `EngineInference`
+  's pipelined and legacy constrained runners used to accumulate every token and hand the whole list to
+  `_flushResidualTokensAsync`, which re-decodes it into parsers that only append — so a constrained turn's
+  answer reached the wire twice. Fixed 12-22 to the upstream shape
+  (`CoreAILanguageModel.respondConstrained` sends `result.text` and keeps no accumulator). Verified by
+  grep → compile → line read; **not** verified live, because all three constrained runners sit behind
+  `#if canImport(CoreAI)` + `@available(macOS 27)` and this host reports `CoreAI SDK present but platform
+  < macOS 27`. Closing condition: one `response_format` request against `/v1/chat/completions` on a macOS 27
+  host, asserting the answer text appears once. Whose call: whoever runs a macOS 27 machine. `LegacyConstrainedDecodingStrategyTests` is the nearest home and drives the strategy, not the runner's tail, so
+  it cannot carry this; no new gate was added (freeze).
+
 ## Batch rulings 12-03. The owner-call queue closes here
 
 The owner handed the sweep ("继续", 12-03). Each ruling below is the decision; where a row still reads
