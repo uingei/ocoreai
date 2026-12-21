@@ -65,6 +65,36 @@ func yieldSSERaw(
     }
 }
 
+/// A failure frame on an OpenAI-compatible stream, then that stream's terminator.
+///
+/// The `data:` field of this endpoint is JSON: vllm serializes an `ErrorResponse` into the
+/// frame (`vllm/entrypoints/openai/chat_completion/serving.py:455-464`) and sglang
+/// `json.dumps`es the same envelope
+/// (`sglang/python/sglang/srt/entrypoints/openai/serving_base.py:261-275`). A bracketed
+/// plain-text marker is not parseable — measured 12-22, openai-python 2.48.0 raised
+/// `JSONDecodeError` on `data: [diagnostic: budget_truncated]` and lost the turn. The frame
+/// carries the object the non-stream face answers with, off the one builder
+/// (``AppError/wireErrorObject()``), so a canonical client surfaces the cause as its
+/// own typed error. Nothing follows the frame: a terminal chunk after a failure would settle
+/// the turn as `finish_reason:"stop"`, and both references end the stream where it failed.
+///
+/// An envelope that will not serialize yields nothing at all, and the caller's `finish()`
+/// closes the stream. `[DONE]` on its own would announce a turn that failed as a turn that
+/// ended; a closed stream with no frame says only what is known.
+@Sendable
+func yieldSSEError(
+    _ error: AppError,
+    to continuation: AsyncStream<ByteBuffer>.Continuation,
+) {
+    guard
+        let data = try? JSONSerialization.data(
+            withJSONObject: error.wireErrorFrameBody(), options: []),
+        let jsonStr = String(data: data, encoding: .utf8)
+    else { return }
+    yieldSSERaw(jsonStr, to: continuation)
+    yieldSSERaw(SSE.doneMarker, to: continuation)
+}
+
 // MARK: - SSE Headers
 
 /// Standard SSE response headers applied to streaming endpoints.

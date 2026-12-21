@@ -497,10 +497,7 @@ private func completionsStream(
                                     logger.warning(
                                         "Completions stream output blocked: \(checkResult.triggeredCategories)"
                                     )
-                                    yieldSSERaw(
-                                        "[SSEError: Output blocked by content guard: \(checkResult.rejectionReason ?? "Safety violation")]",
-                                        to: continuation,
-                                    )
+                                    yieldSSEError(checkResult.appError, to: continuation)
                                     cancellation.cancel()
                                     return
                                 }
@@ -541,7 +538,13 @@ private func completionsStream(
             }
             yieldSSERaw(SSE.doneMarker, to: continuation)
         } catch {
-            yieldSSERaw("[SSEError: \(error.localizedDescription)]", to: continuation)
+            /// A thrown `AppError` keeps the status/type its non-stream rendering would have
+            /// given; anything else reads as the server's own failure.
+            yieldSSEError(
+                error as? AppError
+                    ?? AppError.generationError(error.localizedDescription),
+                to: continuation,
+            )
         }
         continuation.finish()
     }

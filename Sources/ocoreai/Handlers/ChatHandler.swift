@@ -1436,9 +1436,7 @@ private func streamWithToolCalling(
                 if !checkResult.passed {
                     logger.warning(
                         "Streaming output blocked: \(checkResult.triggeredCategories)")
-                    yieldSSERaw(
-                        "[SSEError: Output blocked by content guard: \(checkResult.rejectionReason ?? "Safety violation")]",
-                        to: continuation)
+                    yieldSSEError(checkResult.appError, to: continuation)
                     continuation.finish()
                     return false
                 }
@@ -1625,12 +1623,19 @@ private func streamWithToolCalling(
                     break
 
                 case .engineError(let errorMsg):
-                    // Raw diagnostic marker, never assistant content: the SSE consumer
-                    // appends every content delta to the transcript, and a yielded
-                    // `[error: ...]` once poisoned a recovered conversation with a fake
-                    // assistant turn.
+                    // The engine finishes its stream on this event, so the failure is terminal
+                    // here exactly as it is on the non-stream face above: the same mapping
+                    // (capacity reads 429, anything else 500) answers the frame, and no
+                    // terminal chunk follows to settle a failed turn as `stop`. The frame is
+                    // never assistant content — that rule is why this is an envelope, not a
+                    // delta.
                     logger.warning("SSE stream: engine error event — \(errorMsg)")
-                    yieldSSERaw("[diagnostic: engine_error \(errorMsg)]", to: continuation)
+                    yieldSSEError(
+                        EngineBusySignal.isBusy(errorMsg)
+                            ? AppError.engineBusy : AppError.generationError(errorMsg),
+                        to: continuation)
+                    continuation.finish()
+                    return
 
                 case .reasoning(let reasoningText):
                     try Task.checkCancellation()
@@ -1651,25 +1656,30 @@ private func streamWithToolCalling(
                     _ = yieldSSE(rChunk, to: continuation)
                     accumulatedEmittedReasoning += reasoningText
 
-                case .diagnostic:
-                    // Budget truncation: log + SSE marker for client visibility.
-                    logger.warning("SSE stream: generation truncated by budget")
-                    yieldSSERaw("[diagnostic: budget_truncated]", to: continuation)
+                case .diagnostic(let why):
+                    // No wire marker: truncation is the spec's own word, and the terminal
+                    // chunk carries it — `finish_reason:"length"` measured on both faces
+                    // 12-22, while the marker beside it was a bare line no canonical client
+                    // could parse. The other three faces log this event without a marker;
+                    // the log now names the reason the marker used to stand in for.
+                    logger.warning(
+                        why == .guidedGenIncomplete
+                            ? "Guided gen incomplete: budget exhausted before completion"
+                            : "Incomplete output: budget exhausted")
                 case .prefillProgress, .channel, .none:
                     break
                 }
             }
         } catch {
-            /// Stream consumption error. Yield a raw diagnostic marker + done.
-            /// Same transcript-poisoning rule as the `.error` case above: never
-            /// yield the failure as assistant content.
+            /// Stream consumption error. The frame carries the failure's own envelope, and a
+            /// thrown `AppError` keeps the status/type its non-stream rendering would have
+            /// given. Same transcript-poisoning rule as `.engineError` above: never yield the
+            /// failure as assistant content.
             logger.error("Stream token consumption failed: \(error)")
-            yieldSSERaw(
-                "[diagnostic: stream_consumption_error \(error.localizedDescription)]",
+            yieldSSEError(
+                error as? AppError
+                    ?? AppError.generationError(error.localizedDescription),
                 to: continuation)
-            /// OpenAI-compatible wire terminator [DONE] (canonical case;
-            /// matches CompletionsHandler + vllm/sglang/omlx/codex upstream).
-            yieldSSERaw(SSE.doneMarker, to: continuation)
             continuation.finish()
             return
         }
@@ -1698,9 +1708,7 @@ private func streamWithToolCalling(
                     logger.warning(
                         "Streaming output blocked (end-of-stream reasoning): \(checkResult.triggeredCategories)"
                     )
-                    yieldSSERaw(
-                        "[SSEError: Output blocked by content guard: \(checkResult.rejectionReason ?? "Safety violation")]",
-                        to: continuation)
+                    yieldSSEError(checkResult.appError, to: continuation)
                     continuation.finish()
                     return
                 }
@@ -1745,9 +1753,7 @@ private func streamWithToolCalling(
                     logger.warning(
                         "Streaming output blocked (end-of-stream content): \(checkResult.triggeredCategories)"
                     )
-                    yieldSSERaw(
-                        "[SSEError: Output blocked by content guard: \(checkResult.rejectionReason ?? "Safety violation")]",
-                        to: continuation)
+                    yieldSSEError(checkResult.appError, to: continuation)
                     continuation.finish()
                     return
                 }

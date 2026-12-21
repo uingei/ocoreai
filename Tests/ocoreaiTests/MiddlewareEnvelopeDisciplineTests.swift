@@ -268,6 +268,128 @@ struct MiddlewareEnvelopeDisciplineTests {
             "the envelope gained a second home: \(homes.sorted())")
     }
 
+    // MARK: - The stream face
+
+    /// The streaming sibling of the two arms above, and the reason it exists: a stream has
+    /// already sent its 200 head when a turn fails, so the failure rides a `data:` frame.
+    /// Measured 12-22 against the shipped wire, openai-python 2.48.0 raised `JSONDecodeError`
+    /// on the bracketed plain-text marker that used to occupy that line and lost the turn.
+    /// Three facts are held here, on bytes a client reads: every payload parses, the object is
+    /// the one `wireErrorObject()` builds (exact values, so a second spelling reddens here),
+    /// and the terminator follows the frame.
+    ///
+    /// The case list is the parameterization, not a sample: each entry names a status the
+    /// references give a different `type`, because "the stream wears the envelope" is only
+    /// worth asserting where a wrong envelope would be visible.
+    @Test("a failure on the stream face wears the same object, and every payload parses")
+    func streamFailureFrameIsParseable() async {
+        let cases: [(error: AppError, type: String, code: Int, errorCode: String)] = [
+            (.engineBusy, "rate_limit_error", 429, "engine_busy"),
+            (
+                .contentPolicyViolation(reason: "blocked by the guard", categories: ["hate"]),
+                "invalid_request_error", 400, "content_policy_violation"
+            ),
+            (
+                .modelUnsupported(modelId: "org/mtp", reason: "Unsupported model type: mtp"),
+                "invalid_request_error", 400, "model_unsupported"
+            ),
+        ]
+        // Self-premise: the list is the claim's floor, and a case that stopped rendering would
+        // otherwise shrink the arm instead of failing it.
+        #expect(cases.count == 3)
+
+        for testCase in cases {
+            let frames = await Self.streamFrames(for: testCase.error)
+
+            #expect(
+                frames.count == 2,
+                "\(testCase.errorCode): expected a frame + the terminator, got \(frames.count)")
+            guard frames.count == 2 else { continue }
+
+            // The fact the convicted defect broke: the payload is JSON. The `data: ` prefix
+            // comes off the way a consumer takes it (SSETerminatorContractTests strips and
+            // trims the same line), because the frame — not the payload — is what went wrong.
+            let payload = String(frames[0].dropFirst("data: ".count))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard
+                let data = payload.data(using: .utf8),
+                let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                let error = parsed["error"] as? [String: Any]
+            else {
+                #expect(
+                    Bool(false),
+                    """
+                    \(testCase.errorCode): the frame's payload is not a JSON error object — a                     canonical client cannot parse it. Frame was: \(frames[0].prefix(160))
+                    """)
+                continue
+            }
+
+            // The four members the local spec requires, present as null when nothing is at fault.
+            for key in ["type", "message", "param", "code"] {
+                #expect(
+                    error.keys.contains(key), "\(testCase.errorCode): error object lacks `\(key)`")
+            }
+            #expect(error["type"] as? String == testCase.type)
+            #expect(error["code"] as? Int == testCase.code)
+            #expect(error["error_code"] as? String == testCase.errorCode)
+
+            // The frame is an SSE frame, and the stream ends the way the references end it.
+            #expect(frames[0].hasPrefix("data: "))
+            #expect(frames[0].hasSuffix("\n\n"))
+            #expect(frames[1] == "data: \(SSE.doneMarker)\n\n")
+        }
+    }
+
+    /// `yieldSSERaw` writes whatever it is handed straight onto the `data:` line, so the only
+    /// thing it may carry now is the terminator. Scanned rather than asserted at one site: the
+    /// convicted shape was eight call sites, and a gate that reads one of them misses the other
+    /// seven. Floors its own hit count and reads its root by searching, for the reason recorded
+    /// on the scan above.
+    @Test("the raw SSE writer carries the terminator and nothing else")
+    func rawWriterCarriesOnlyTheTerminator() throws {
+        let root = try Self.repoRoot()
+        let sources = root.appendingPathComponent("Sources/ocoreai")
+        let writer = "Sources/ocoreai/Handlers/SSEHelpers.swift"
+
+        var read = 0
+        var routeSites = 0
+        var offenders: [String] = []
+        for url in Self.swiftFiles(in: sources) {
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+            read += 1
+            let relative = url.path.replacingOccurrences(of: root.path + "/", with: "")
+            guard relative != writer else { continue }  // the writer itself renders the frame
+            for line in text.split(separator: "\n") where line.contains("yieldSSERaw(") {
+                routeSites += 1
+                if !line.contains("SSE.doneMarker") {
+                    offenders.append("\(relative): \(line.trimmingCharacters(in: .whitespaces))")
+                }
+            }
+        }
+
+        // Premise floor: the walk read the tree, and the two route terminators are still there —
+        // a zero found by deleting them would prove nothing.
+        #expect(read > 100, "the scan read \(read) files — it is not walking Sources/ocoreai")
+        #expect(
+            routeSites >= 2, "only \(routeSites) raw write site(s) found; the terminators moved")
+        #expect(
+            offenders.isEmpty,
+            "a raw SSE write is back on the wire — a canonical client cannot parse it: \(offenders)"
+        )
+    }
+
+    /// Drain what `yieldSSEError` put on the wire, as bytes.
+    private static func streamFrames(for error: AppError) async -> [String] {
+        let (stream, continuation) = AsyncStream<ByteBuffer>.makeStream()
+        yieldSSEError(error, to: continuation)
+        continuation.finish()
+        var frames: [String] = []
+        for await var buffer in stream {
+            frames.append(buffer.readString(length: buffer.readableBytes) ?? "")
+        }
+        return frames
+    }
+
     // MARK: - Repo access
 
     /// Walk up until the marker file is found. The pattern in `OpenAPIContractTests`, for the

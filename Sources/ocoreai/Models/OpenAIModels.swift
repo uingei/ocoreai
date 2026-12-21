@@ -2853,11 +2853,15 @@ enum AppError: Error, CustomStringConvertible, LocalizedError, HTTPResponseError
         }
     }
 
-    /// ``HTTPResponseError.response(from:context:)``. Build a JSON error response.
-    nonisolated func response(
-        from request: Request,
-        context: some RequestContext
-    ) throws -> Response {
+    /// ``AppError.wireErrorObject()``. The `error` object this failure renders,
+    /// plus the one number its `Retry-After` header carries.
+    ///
+    /// One builder, two renderings. An HTTP response hangs this object on a status; a stream
+    /// has already sent its 200 head when a turn fails mid-flight, so its frame carries the same
+    /// object under `error` (``yieldSSEError(_:to:)``). The key set is the reason
+    /// ``GuardResult/appError``'s comment names: five sites that hand-copied it are how a block
+    /// on one wire once answered in another's envelope.
+    nonisolated func wireErrorObject() -> (object: NSMutableDictionary, retryAfterSeconds: Int?) {
         // The cases that can name a field, named once for the envelope below.
         // `modelNotFound` names `model` because that is the field at fault, and it is what
         // the standard retrieval 404 and sglang's retrieve refusal name
@@ -3037,6 +3041,26 @@ enum AppError: Error, CustomStringConvertible, LocalizedError, HTTPResponseError
         default:
             break
         }
+        return (detail, retryAfterSeconds)
+    }
+
+    /// The same failure as the body a **stream frame** carries: the object above under `error`.
+    ///
+    /// The OpenAI wrapping and nothing else — the Anthropic face renders its own events
+    /// (`AnthropicMessagesHandler`), so no frame built here can arrive on `/v1/messages`. Both
+    /// wrappings live in this file on purpose: `MiddlewareEnvelopeDisciplineTests`'s scan is what
+    /// keeps the envelope to one home, and a second `["error": …]` in a handler would be the
+    /// hand-built body that scan exists to refuse.
+    nonisolated func wireErrorFrameBody() -> NSDictionary {
+        NSDictionary(dictionary: ["error": wireErrorObject().object])
+    }
+
+    /// ``HTTPResponseError.response(from:context:)``. Build a JSON error response.
+    nonisolated func response(
+        from request: Request,
+        context: some RequestContext
+    ) throws -> Response {
+        let (detail, retryAfterSeconds) = wireErrorObject()
         // The Anthropic face answers in Anthropic's envelope, because that is the only envelope an
         // Anthropic client parses: `{"type":"error","error":{type,message}}`
         // (`sglang/python/sglang/srt/entrypoints/anthropic/protocol.py:25-36`,
