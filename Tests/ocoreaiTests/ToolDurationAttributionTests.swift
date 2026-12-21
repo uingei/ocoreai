@@ -68,18 +68,23 @@ struct ToolDurationAttributionTests {
             caller.cancel()
             throw InvocationFailure.noApprovalRow
         }
-        // The human takes 150 ms; the window must open after the answer. The assertion below is
-        // an Instant ordering, not a bound. This sleep only makes ask and decision separable.
+        // The human takes 150 ms; the window must open after the answer. This sleep only makes
+        // ask and decision separable. The bound is sampled BEFORE the resolve call, not after:
+        // the woken caller can report its start on another core while this test task is still
+        // resuming from resolve, so a post-resolve sample bets on executor order (CI red
+        // 12-20, same family as the kick-in-flight flake). Approval is applied inside resolve,
+        // which runs strictly after this instant — so `preResolve <= started` still bills zero
+        // thinking seconds to the tool without scheduling a race.
         try await Task.sleep(nanoseconds: 150_000_000)
+        let preResolve = ContinuousClock.now
         #expect(await broker.resolve(id: row.id, decision: .approved) == true)
-        let decision = ContinuousClock.now
         #expect(try await caller.value == "ran")
 
         let started = try #require(box.started, "call never reported the execution window")
         let wholeWindow = callStart.duration(to: started).components.seconds
         #expect(
-            decision <= started,
-            "window opened before the answer; the card would bill \(wholeWindow)s of thinking to the tool"
+            preResolve <= started,
+            "window opened before the decision call; the card would bill \(wholeWindow)s of thinking to the tool"
         )
         #expect(
             callStart < started,
