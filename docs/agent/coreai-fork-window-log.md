@@ -445,3 +445,15 @@ it), so the audit record lives here and in the CHANGELOG line, not in the root.
   files' read-points stand; the drift instrument keeps the remaining pending counts on the record
   (#628 Qwen4-bundle, cacd309, 5ace3ca and friends are llm-server/bundle-layer commits — adjudicate
   next window pass; none has shown a behavior claim this tree makes).
+
+## Pairing ledger, mlx axis. Current window 6/6; two historical sets named as the queue
+
+12-31: the current pin window (`189305bec`, 3e0795833..4ad907635) adjudicated 6/6 — #958 read
+(Qwen2/Qwen3MoE rope fix; no shipped card or baseline checkpoint maps to either class, passive
+benefit via the pin) and #945 read (OneJev lands in MLXDecisions, a product `Package.swift` does
+not depend on), verdicts in the 12-31 Qwen4 diary entry. Historical red the ledger keeps until a
+read round: `a06f4b3ed` window (20, #895…#878 era — that pin shipped green through the full suite
+but the items were never individually named) and the experiment-era window (`f254dd36a`/`386653ac7`,
+one 15-item set scanned twice: #726/#933/#929…#920). Not faked closed: `make drift` stays exit 10
+and this paragraph is the queue. A read round prices each item at a headline read + consumer grep,
+n/a or verdict named per item, never a bulk waive.
