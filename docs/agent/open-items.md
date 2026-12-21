@@ -1078,6 +1078,22 @@ it waits honestly; every behavior change named here rides an existing flag or re
   the per-turn `SemanticSearch` indexing path and the installed app (v0.1.19, which predates the fix)
   — this read exercised the `/v1/embeddings` wire path only. The error-taxonomy half (a permanent load
   failure must not wear the retryable 503) stays the owner's, now latent.
+  **12-22 measured — the indexing half closes; the same log names the next fact, and it is not weights.**
+  The row's "still unverified" half was the per-turn `SemanticSearch` path. Current debug binary, headless
+  `serve` + one streamed chat turn: the log carries `Embedding weights resolved from the model store (no
+  network)` and `Embedding model loaded: … embeddingDim=1024`, with no load failure and no breaker line —
+  the post-turn indexing no longer trips the 12-16 shape. The same log also carries **two** `resolved` lines
+  and **two** `loaded` lines for that one turn (`grep -c 'Embedding model loaded'` → 2). The mechanism is
+  readable, not inferred: `SemanticSearch.embedMessage` spawns one `Task` per message, and
+  `EmbeddingService` — an actor — opens `ensureContainer()` with `if let container { return container }`,
+  so every task that enters before the first `await loadContainer` resumes passes the guard and loads; the
+  last assignment drops the earlier containers. Mode: duplicate concurrent load on the cold post-turn path.
+  Likelihood: one occurrence, the first cold turn measured here — not counted across boots. Cost: a second
+  ~350M container resident until the first is released, and the load work paid per message. **Not fixed
+  here, and the reason is the gate, not the effort**: proving a coalescing latch needs two concurrent
+  `ensureContainer()` calls against a real embedder load, and no scripted-embedder seam or live-load seat
+  exists — an ungated loader change is a claim, not a fix (invariant 1). Whose call: engine, next round
+  that can seat the load. Instrument: `serve` + one turn, then the two `grep -c` counts above.
 - **Prefix questions ruled by the field's shipped shape**. Sglang keys identity in, so a cross-
   conversation share misses, never collides (`hicache_key_scheme.py:34`), and no serving tree refuses
   a changed instruction. Vllm logs and degrades to a standard completion (`message_assembly.py:99`).
