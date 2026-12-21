@@ -25,6 +25,16 @@
 ///   capability. Landing site when the lane is verifiable: beside `supportsLogits` below.)
 ///   Adjudicated: 819ec7e (window to c8e00c0 read; verdicts:
 ///   docs/agent/coreai-fork-window-log.md § Window read 11-23)
+///   Adjudicated: 1ad8689 (window 23d84e4..4922098 read 12-21; #550's hunk here adds a
+///   sampler-backend enum and makes validateSamplingStrategy a protocol requirement. No site
+///   in this fork: the protocol carries no such member and the pipelined refusals run
+///   inline at the generate entries, so upstream's extension-dispatch bug cannot occur
+///   locally; BNNS backend unported — § Window read 12-21)
+///   Adjudicated: 6b9312e (#564 adds the unsupportedDecoderOption case to the error enum;
+///   our wire has no token-ID field, so no throw site — inert, § Window read 12-21)
+///   Adjudicated: 5ace3ca (#635 ported: .requestRefused added to InferenceRuntimeError in
+///   CoreAIStubs.swift, refused lane-capability calls answer 400 through the
+///   HTTPResponseError conformance in OpenAIModels.swift — § Window read 12-21)
 /// EngineOptions, KVCacheStrategy, InferenceOptions, InferenceOutput redefined here
 /// to avoid importing reference repo (macOS 27 requirement). Types match reference API
 /// for compatibility.

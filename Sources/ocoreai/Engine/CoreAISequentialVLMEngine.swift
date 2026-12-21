@@ -15,6 +15,11 @@
 //   (`penaltyState` grep empty), so the carry-in bug it fixes has no face in this file)
 //   Adjudicated: 819ec7e (window to c8e00c0 read; verdicts:
 //   docs/agent/coreai-fork-window-log.md § Window read 11-23)
+//   Adjudicated: 4922098 (window 23d84e4..4922098 read 12-21; verdicts: same log § Window read
+//   12-21 — the eight upstream-pipelined commits since the stamp (550, 601, 602, 613, 620, 635,
+//   506, 628) touch routes this VLM copy does not carry: no inline divergence routing, no prefill
+//   graph, no lane-refusal throws. The ==2 input and state guards are this fork's VLM-decoder
+//   contract (KV pair only) and refuse an n-gram graph at load)
 
 #if canImport(CoreAI)
 import CoreAI

@@ -12,6 +12,10 @@
 /// Both the sequential and pipelined engines load it when the asset has it.
 // Adjudicated: 82c3488 (window to c8e00c0 read; verdicts:
 // docs/agent/coreai-fork-window-log.md § Window read 11-23)
+// Adjudicated: b18f605 (window 23d84e4..4922098 read 12-21; DEFERRED, § Window read 12-21 — the
+// prefill-graph auto policy sizes 2×weights against 90% of the recommended working set; this fork
+// has no weightBytes surface at the loadPrefillGraph call sites, so the policy cannot be ported
+// honestly yet — the blocking rung is named in docs/agent/open-items.md)
 
 #if canImport(CoreAI)
 import CoreAI

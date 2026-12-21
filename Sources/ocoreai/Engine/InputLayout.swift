@@ -22,6 +22,9 @@
 // buffer matches the descriptor contract exactly.
 // Adjudicated: df8f817 (window to c8e00c0 read; verdicts:
 // docs/agent/coreai-fork-window-log.md § Window read 11-23)
+// Adjudicated: b18f605 (window 23d84e4..4922098 read 12-21; the analyze() reorder this commit
+// pairs with PrefillGraph's policy is already the local shape (hasPrefillGraph is threaded);
+// the policy gate itself is deferred — see PrefillGraph.swift's header, § Window read 12-21)
 
 #if canImport(CoreAI)
 import CoreAI

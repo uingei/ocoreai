@@ -1,9 +1,9 @@
 {
   "note": "versioned upstream drift baseline \u2014 values are SHAs (full or short, compare tolerant). scripts/upstream-drift.sh",
-  "checked_at_utc": "2026-12-06T01:48:24Z",
+  "checked_at_utc": "2026-12-21T11:11:28Z",
   "baselines": {
     "mlx-swift-lm": "4ab2679",
-    "coreai-models": "23d84e4"
+    "coreai-models": "4922098"
   },
   "sources": {
     "mlx-swift-lm": "ml-explore/mlx-swift-lm",

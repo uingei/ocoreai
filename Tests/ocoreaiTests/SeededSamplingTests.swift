@@ -184,8 +184,22 @@ struct SeededSamplingTests {
     @available(macOS 27.0, iOS 27.0, *)
     func pipelinedGuardThrowsOnSeed() {
         let seeded = SamplingConfiguration(seed: 7, temperature: 1.0)
+        // The client asked for something this lane cannot deliver: a refusal the wire
+        // answers with 400, not a 500 claiming the server broke (#635).
         #expect(throws: InferenceRuntimeError.self) {
             try CoreAIPipelinedEngine.rejectSeedIfUnsupported(seeded)
+        }
+        do {
+            try CoreAIPipelinedEngine.rejectSeedIfUnsupported(seeded)
+            Issue.record("expected a refusal")
+        } catch let error as InferenceRuntimeError {
+            guard case .requestRefused = error else {
+                Issue.record("expected .requestRefused, got \(error)")
+                return
+            }
+            #expect(error.status == .badRequest)
+        } catch {
+            Issue.record("expected InferenceRuntimeError, got \(error)")
         }
     }
 

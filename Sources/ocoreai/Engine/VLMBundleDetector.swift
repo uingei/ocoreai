@@ -21,6 +21,9 @@
 // `VisionConfig` is declared un-gated in `CoreAIVisionConfig.swift` (L14-110).
 //   Adjudicated: 1e59152 (window to c8e00c0 read; verdicts:
 //   docs/agent/coreai-fork-window-log.md § Window read 11-23)
+//   Adjudicated: 9dc8193 (+ 8a75e8e; window read 12-21; verdicts: same log § Window read 12-21 —
+//   metadata 0.4 acceptance and the ngram_hash key never reach this deliberate 0.2-subset decode;
+//   #530's bundle-declared eos_token_ids stays the open row in docs/agent/open-items.md)
 
 import Foundation
 

@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-21 fix(engine):coreai-models `+38` 窗口整读落地——7 项移植、3 项点名拒绝/延期、轴采纳至 `4922098`**
+- 改进了:owner 问「正确使用最新的 mlx-swift-lm 和 coreai-models 吗」。实测两轴均已是最新点(lm pin `4ad907635` == GitHub API HEAD;coreai 镜像 HEAD `4922098` == API HEAD),窗口 `23d84e4..4922098` 逐条裁决并采纳。7 项移植中最大者 #640:模型吐 `-9.9e999` 作工具参数时 `JSONSerialization` 抛 ObjC 不可捕获异常,整个 server 进程死——`finiteJSON` 把超范围小数留成字符串,交给 schema 拒绝;#635 把 lane 能力拒绝(seed/includeLogits/forcedContinuation)从 500 改判 400 `invalid_request_error`(线面不再谎称服务器坏了);#506 中途分叉回退到共享前缀而非整段重置 KV;#602 解除 2–4 state 上限,六态混合模型(conv/recurrent/PLE)可加载;#624 Wan transformer 以 `expectFrequentReshapes` 加载,ANE 有 regions 时扩散不再必挂;#620 chunked prefill 后等待分块写再读状态;#613 约束生成走 `prefill()` 吃到 prefill-graph 与分块分支。
+- 证明:同会话验证——增量 `Build complete!`;门禁三套件实跑 `23 tests in 3 suites passed`(`ToolCallFloatOverflowTests` 红样 `-9.9e999`→`"-inf"` 存活、有限参数字节不动;`SeededSamplingTests` 断 400;`Pip5PrefixClampTests` 分叉路由;两条 CoreAI seed 用例座位 macOS-27,本机如实跳过)。裁决全文 `coreai-fork-window-log.md § Window read 12-21`;拒绝/延期三条各点名堵点入 `open-items.md`(#628 n-gram 运行时未移植、#601 缺 `weightBytes` 面、#580 待推理模型复现)。
+- 红门:`ToolCallFloatOverflowTests`(inf 参数回归即红=进程死);`SeededSamplingTests` 的 400 断言;`Pip5PrefixClampTests` 路由;`make drift` coreai 轴读 `0 new`(基线已推 `23d84e4→4922098`)。
+- 账:mlx 配对台账两条历史集(3/23、10/25)仍红,系 `befb2c30` 已声明的逐条点名积压,非最新性缺口;本文件三条「12-31」heading 与其 commit 实日期(12-21)相悖,系 heading 记法违反本页「以 git 为准」自规,留 owner 裁一次性改期。
+
 **12-31 fix(engine):coreai-models #568 移植到 vanilla 解码策略——流式增量改按 Unicode scalar 比对**
 - 改进了:上游审计(「正确使用 coreai-models 吗」)在 drift 窗口里逮到一处 fork 不对称:constrained/pipelined 两份 fork 早已带 scalar 前缀修复(#613 渠道),vanilla fork 停在 Character 级 diff——合并进上一字素的 token(ZWJ emoji、`\r\n` 的 `\n`、组合符)落进 `emittable != pendingText` 分支整段重发(cluster 模型复现:`line1\r` → `line1\rline1\r\n…`)。CoreAI 后端流式输出在 emoji/组合符/`\r\n` 上重复或丢字符,属数据完整性缺陷,随手修。
 - 证明:同会话先以 cluster 感知模型复现旧缺陷、验证新逻辑(三 corpus 全等);`VanillaStreamingDeltaTests` 上游语料 + `\r\n` 对,座位 macOS-27(xcode-27 CI 腿实跑,与 #248 座位同规);窗口裁决与 #597 的 n/a 判定(其改动文件本树未 fork,策略全量重解码 + `flushTrailingText`,两缺陷形状均不在本树)记 `coreai-fork-window-log.md § Window read 12-31`。

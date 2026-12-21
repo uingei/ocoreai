@@ -655,6 +655,17 @@ it waits honestly; every behavior change named here rides an existing flag or re
   upstream `Samplers/CompositeSampler.swift` became `ReferenceSampler.swift` (#545) and the ledger
   maps by the cited path, so our CPU-sampler copy tracks a dead path. The manual instrument is in
   the window log. `make drift` prints both counts every round.
+- **Three named follow-ups from the coreai `+38` window read** (Engine/; full evidence
+  `docs/agent/coreai-fork-window-log.md` § Window read 12-21). Each row owes the address only here.
+  1. **#628 Qwen4-bundle runtime unported** — the CoreAI lanes refuse an n-gram graph at load (named
+     guards, see the log); consuming it needs the n-gram input path ported and a Qwen4 CoreAI bundle
+     to verify against. Waits: a CoreAI Qwen4 n-gram bundle, owner's lane choice.
+  2. **#601 prefill-graph auto policy DEFERRED** — upstream sizes the graph against weight bytes; the
+     fork has no `weightBytes` surface at the `loadPrefillGraph` call sites, so the honest port needs
+     that plumbing first. Waits: my hand when a round costs the memory-pressure path.
+  3. **#580 tool calls written before the closing `</think>` PENDING** — the fix rides 273 upstream
+     lines against this fork; closing needs a live repro from a reasoning model that emits the call
+     before the closing marker, plus upstream's `ReasoningExitMarker` corpus. Waits: the repro.
 - **The mlx-swift-lm window (+15 at 11-28; the `+9` and `+6` below are the 11-23 and 11-05 readings) hands us a
   truth we cannot read until the bump** (Engine/). Read 11-05 in
   a local clone at `c8dabc6`: `GenerateCompletionInfo` gains `speculativeDecodingFallbackReason`

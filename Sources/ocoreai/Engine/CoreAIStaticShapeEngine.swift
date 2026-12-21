@@ -29,6 +29,9 @@
 /// Chunked prefill via multiple extend calls. CPU fallback sampler.
 //   Adjudicated: 8e16840 (window to c8e00c0 read; verdicts:
 //   docs/agent/coreai-fork-window-log.md § Window read 11-23)
+//   Adjudicated: 9dc8193 (window 23d84e4..4922098 read 12-21; verdicts: same log § Window read
+//   12-21 — the n-gram runtime is not ported; upstream's own static-shape hunk is a refusal and
+//   the refuse is ported at validateIOContract, the runtime deferred (open-items))
 
 #if canImport(CoreAI)
 
@@ -173,6 +176,14 @@ final class CoreAIStaticShapeEngine: InferenceEngine, @unchecked Sendable {
         guard descriptor.outputNames.contains(Self.logitsOutputName) else {
             throw InferenceRuntimeError.invalidState(
                 "\u{5c}\(functionName) missing output \u{5c}\(Self.logitsOutputName)")
+        }
+        // Upstream #628 has this engine refuse n-gram bundles outright; this fork has no input
+        // count guard here, so without this check an `ngram_ids` graph would fail later at
+        // binding instead of cleanly at load.
+        guard !descriptor.inputNames.contains("ngram_ids") else {
+            throw InferenceRuntimeError.invalidState(
+                "\(functionName) takes ngram_ids (hashed n-gram runtime, coreai-models #628), "
+                    + "which this engine does not compute")
         }
         if descriptor.stateNames.count == 1 {
             throw InferenceRuntimeError.invalidState(

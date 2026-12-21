@@ -3475,3 +3475,41 @@ private func buildGrammarSchemaRewriteRefs(
         return value
     }
 }
+
+#if canImport(CoreAI)
+// Engine refusals reach the wire through the generic rethrow in ChatHandler's error
+// paths. A request for a capability this engine lane lacks (seed on GPU sampling,
+// includeLogits, forcedContinuation) is the client's to fix: answer 400 with the
+// reason, not a 500 that claims the server broke (coreai-models #635).
+@available(macOS 27.0, iOS 27.0, *)
+extension InferenceRuntimeError: HTTPResponseError {
+    public nonisolated var status: HTTPResponse.Status {
+        switch self {
+        case .requestRefused:
+            .badRequest
+        default:
+            .internalServerError
+        }
+    }
+
+    public nonisolated func response(
+        from request: Request,
+        context: some RequestContext
+    ) throws -> Response {
+        let errorBody: [String: Any] = [
+            "error": [
+                "message": errorDescription ?? "inference error",
+                "type": status == .badRequest ? "invalid_request_error" : "server_error",
+            ]
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: errorBody, options: []) else {
+            return Response(status: status)
+        }
+        return Response(
+            status: status,
+            headers: [.contentType: "application/json"],
+            body: .init(byteBuffer: ByteBuffer(data: data))
+        )
+    }
+}
+#endif  // canImport(CoreAI)

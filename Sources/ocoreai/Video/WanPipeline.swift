@@ -5,6 +5,8 @@
 
 // Adjudicated: c8e00c0 (window to c8e00c0 read; verdicts in
 // docs/agent/coreai-fork-window-log.md § Window read 11-23)
+// Adjudicated: 660fd48 (#624 transformer loaded with expectFrequentReshapes — ported;
+// § Window read 12-21)
 import Accelerate
 import CoreGraphics
 import Foundation
@@ -103,7 +105,9 @@ public struct WanPipeline: VideoPipeline {
         let decoderURL = try metadata.assetURL(for: WanComponentKey.vaeDecoder)
 
         self.init(
-            transformer: CoreAIDiffusionModelFunction(modelURL: transformerURL),
+            // Only the transformer has a symbolic (latent-frame) axis; the text encoder and VAE are fixed-shape.
+            transformer: CoreAIDiffusionModelFunction(
+                modelURL: transformerURL, expectFrequentReshapes: true),
             textEncoder: CoreAIDiffusionModelFunction(modelURL: textEncoderURL),
             decoder: CoreAIDiffusionModelFunction(modelURL: decoderURL),
             tokenizer: tokenizer,

@@ -446,6 +446,67 @@ it), so the audit record lives here and in the CHANGELOG line, not in the root.
   (#628 Qwen4-bundle, cacd309, 5ace3ca and friends are llm-server/bundle-layer commits — adjudicate
   next window pass; none has shown a behavior claim this tree makes).
 
+## Window read 12-21. The +38 read in full — seven ports, three refusals/deferrals named, twenty untouched files
+
+Window `23d84e4..4922098` on the coreai axis. Every commit named; per-file read-points stamped at
+the fork headers. Ports verified by `swift build` + the named tests; a refusal names its guard site.
+
+- **Ported (7)**:
+  - fad3cfc #640 — `ToolCallParser.finiteJSON` keeps out-of-range decimal args as strings;
+    `JSONSerialization.data` raises an ObjC exception on inf (uncatchable by `try?`) — a model
+    emitting `-9.9e999` as a tool arg killed the whole server. Gate: `ToolCallFloatOverflowTests`
+    (`-9.9e999` → `"-inf"` survives, finite args byte-untouched).
+  - 5ace3ca #635 — lane-capability refusals (seed on GPU sampling, includeLogits,
+    forcedContinuation) raise `InferenceRuntimeError.requestRefused`; the wire answers 400 with
+    `invalid_request_error` through the `HTTPResponseError` conformance (`OpenAIModels.swift`),
+    not a 500 claiming the server broke. Gate: `SeededSamplingTests` asserts the case and `.badRequest`.
+  - a77f659 #620 — `awaitPrefillWrites(since:)` in the pipelined engine: the step after a chunked
+    prefill waits for the chunk writes before reading KV/recurrent state.
+  - af5e1d7 #613 — constrained generation prefills through `prefill()` (gaining the prefill-graph
+    and chunk branches); logits capacity floored at `1 + maxJumpForwardTokens`.
+  - 660fd48 #624 — `CoreAIDiffusionModelFunction(modelURL:expectFrequentReshapes:)`; only the Wan
+    transformer (symbolic latent-frame axis) loads with it — the default specialization fails
+    every run when the ANE is offered regions.
+  - 1d55466 #506 — mid-sequence divergence with a reusable prefix rewinds to the shared prefix
+    instead of resetting the KV; full reset kept where `commonPrefix == 0` or
+    `hasNonTruncatableStates`. Gate: `Pip5PrefixClampTests` divergence-routing cases.
+  - b6b1ef1 #602 — the stale 2–4 state cap removed in the sequential and pipelined load guards
+    (hybrid models reach six states with conv/recurrent/PLE).
+- **Refused or deferred, each with its site named (3)**:
+  - 9dc8193 #628 (Qwen4 bundles: metadata 0.4, runtime n-gram ids) — the runtime is unported;
+    every CoreAI lane now refuses an n-gram graph cleanly at load instead of failing at binding:
+    sequential and pipelined at their `inputNames.count == 2` guards, static-shape at an explicit
+    `ngram_ids` input check, VLM-decoder at its KV-pair contract. The `LanguageConfig`/
+    `ModelBundle` hunks (metadata 0.4, `ngram_hash`) are inert in our decode subsets. Open row:
+    `open-items.md` § coreai-models follow-ups.
+  - b18f605 #601 (prefill-graph auto policy) — DEFERRED: upstream sizes 2×weights against 90% of
+    the recommended working set; this fork has no weightBytes surface at the `loadPrefillGraph`
+    call sites, so the policy cannot be ported honestly. The `analyze()` reorder it pairs with is
+    already the local shape. Blocking rung named in `open-items.md`.
+  - cacd309 #580 (tool calls written before the closing `</think>`) — read, PENDING: the fix
+    rides 273 upstream lines against this fork; closing needs a repro from a reasoning model that
+    emits the call before the closing marker, plus upstream's `ReasoningExitMarker` corpus. Row in
+    `open-items.md`.
+- **Read earlier, re-confirmed (2)**: e0be0c0 #568 (ported 12-31 at the vanilla site) and
+  5a1abfc #597 (n/a — files this tree does not fork; verdicts in § Window read 12-31).
+- **Stale read-point closed at CoreAIEngine.swift (2 pre-window commits)**: 1ad8689 #550 — the
+  sampler-backend enum and the protocol-extension → requirement move of `validateSamplingStrategy`
+  have no site here (the protocol carries no such member; the pipelined refusals run inline at the
+  generate entries, so upstream's dispatch bug cannot occur locally); BNNS backend unported.
+  6b9312e #564 — the token-ID surfacing needs a wire field we do not offer; its enum case has no
+  throw site. Both stamped; that file's read-point was stuck at 819ec7e for this reason.
+- **Untouched — llm-server layer (6), files this tree does not fork**: ba05a6d #650, e74cfd9 #639,
+  9e85730 #633, 453138b #632, 6b4677f #622, af43862 #611 (stop-string encoding, tool_choice,
+  include_usage, slow-request limits, reasoning_content JSON, /no_think — our Handler layer owns
+  these routes; none of these files exists in our fork set).
+- **Untouched — export/python/docs/model-cards/runtime (20)**: 4922098 #656 (swift-jinja bump —
+  the vendored jinja here is upstream'd via mlx-swift-lm, not this package), b472e16 #630,
+  4c7ac11 #626, 4e60e6a #623, e9ce7e3 #627, 3b5b554 #612, f6657f7 #593, ac1021a #609,
+  189fa86 #604, 505a54a #538, 435c315 #603, 1733368 #592, 08deb37 #599, 76fa27d #561,
+  632d152 #589, 71135f8 #585, b3b4ae4 #591, 5a4b2ee #596, 9d43be4 #595, c994af3 #594 —
+  loaders/export/python tool/docs touch no forked file; #623/#604 (AsyncFIFOLock/AsyncPermits
+  cancellability) confirmed by grep: this tree carries neither type.
+
 ## Pairing ledger, mlx axis. Current window 6/6; two historical sets named as the queue
 
 12-31: the current pin window (`189305bec`, 3e0795833..4ad907635) adjudicated 6/6 — #958 read

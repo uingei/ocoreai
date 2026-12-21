@@ -30,6 +30,10 @@
 
 // Adjudicated: 5316b99 (window to c8e00c0 read; verdicts in
 // docs/agent/coreai-fork-window-log.md § Window read 11-23)
+// Adjudicated: cacd309 (window 23d84e4..4922098 read 12-21, read PENDING with a named blocker:
+// #580's tool-call-inside-think fix rides 273 upstream lines against this fork; closing needs a
+// repro from a reasoning model that emits the call before the closing </think> plus upstream's
+// ReasoningExitMarker corpus — row in docs/agent/open-items.md; § Window read 12-21)
 import Foundation
 
 /// Streaming parser that segments a model's text deltas into plain text and

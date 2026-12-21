@@ -23,7 +23,7 @@
 /// Model Contract:
 /// - **2 inputs**: `input_ids` (Int32), `position_ids` (Int32)
 /// - **1 output**: `logits` (LogitsScalarType)
-/// - **2–4 states**: KV cache pair + optional persistent states (hybrid models)
+/// - **2+ states**: KV cache pair + any persistent states (hybrid models reach six)
 ///
 /// KV cache grows dynamically with 2× expansion. Chunked prefill for long prompts.
 /// GenerationToken cancellation. TokenHistory prefix caching.
@@ -33,6 +33,11 @@
 /// - Mutex cancel, no profiling, no hybrid model support
 //   Adjudicated: b150bae (window to c8e00c0 read; verdicts:
 //   docs/agent/coreai-fork-window-log.md § Window read 11-23)
+//   Adjudicated: 4922098 (window 23d84e4..4922098 read 12-21; verdicts: same log § Window read
+//   12-21 — b6b1ef1 (#602) ported at the state guard; 1d55466 n/a (no prefixResetPlan in this
+//   copy; divergence routing lives in the pipelined engine); 5ace3ca n/a (no lane-refusal throw
+//   sites here); b18f605 deferred (the prefill-graph auto policy needs a weight-size surface this
+//   fork lacks — open-items); 9dc8193 refused at the ==2 input guard (n-gram runtime unported))
 
 #if canImport(CoreAI)
 import CoreAI
@@ -124,7 +129,9 @@ final class CoreAISequentialEngine: InferenceEngine, @unchecked Sendable {
         }
         self.functionDescriptor = descriptor
 
-        // Validate: 2 inputs, 1+ output, 2-4 states
+        // Validate: 2 inputs, 1+ output, at least the KV state pair. An n-gram graph (coreai-models
+        // #628) adds `ngram_ids` and trips this guard — a refusal, which is the intended behavior
+        // while the n-gram runtime stays unported.
         guard descriptor.inputNames.count == 2 else {
             throw InferenceRuntimeError.invalidInputType(
                 "Expected 2 inputs, got \(descriptor.inputNames.count)")
@@ -133,9 +140,11 @@ final class CoreAISequentialEngine: InferenceEngine, @unchecked Sendable {
             throw InferenceRuntimeError.invalidOutputType(
                 "Expected at least 1 output, got \(descriptor.outputNames.count)")
         }
-        guard descriptor.stateNames.count >= 2 && descriptor.stateNames.count <= 4 else {
+        // KV pair + any number of persistent states; hybrid models reach six with conv,
+        // recurrent and PLE states (coreai-models #602).
+        guard descriptor.stateNames.count >= 2 else {
             throw InferenceRuntimeError.invalidOutputType(
-                "Expected 2-4 states (KV cache + optional persistent), got \(descriptor.stateNames.count)"
+                "Expected at least 2 states, got \(descriptor.stateNames.count)"
             )
         }
 

@@ -30,6 +30,17 @@
 //   stop ids as a set, vocabulary size).
 //   Adjudicated: 819ec7e (window to c8e00c0 read; verdicts:
 //   docs/agent/coreai-fork-window-log.md § Window read 11-23)
+//   Adjudicated: af5e1d7 (#613 constrained prefill reuses prefill(), gaining the prefill-graph
+//   and chunk branches; logits floored at the worst-case jump window)
+//   Adjudicated: a77f659 (#620 await prefill chunk writes before the first sampling step;
+//   the ring-eviction prefill site is n/a — this fork carries no slidingRingCapacity)
+//   Adjudicated: 1d55466 (divergence with a reusable prefix rewinds instead of KV reset;
+//   b6b1ef1 dropped the 2–4 state cap — hybrid models reach six states)
+//   Adjudicated: 5ace3ca (#635 lane-capability denials raise requestRefused; the wire
+//   answers 400 — see the HTTPResponseError conformance in OpenAIModels.swift)
+//   Adjudicated: 9dc8193 (#628 refused at the ==2 input guard: an n-gram graph adds
+//   ngram_ids and this lane's GPU compute-function runtime is unported — refusal named
+//   in docs/agent/open-items.md; § Window read 12-21)
 
 #if canImport(CoreAI)
 import CoreAI
@@ -138,13 +149,13 @@ final class CoreAIPipelinedEngine: InferenceEngine, ConstrainedGenerationCapable
         inferenceOptions: InferenceOptions
     ) async throws -> GenerationSequence {
         if inferenceOptions.includeLogits {
-            throw InferenceRuntimeError.invalidArgument(
+            throw InferenceRuntimeError.requestRefused(
                 "CoreAI pipelined engine does not support logits (GPU-side sampling). "
                     + "Use a sequential engine for constrained generation or evaluation."
             )
         }
         if inferenceOptions.forcedContinuation != nil {
-            throw InferenceRuntimeError.invalidArgument(
+            throw InferenceRuntimeError.requestRefused(
                 "CoreAI pipelined engine does not support forcedContinuation (GPU-side sampling). "
                     + "Use a sequential engine for evaluation."
             )
@@ -212,8 +223,14 @@ final class CoreAIPipelinedEngine: InferenceEngine, ConstrainedGenerationCapable
                     resolvedNewTokens = input[commonPrefix...]
                 }
 
-                if isDivergence {
-                    // Tokens differ — full reset (partial rewind corrupts buffer rotation)
+                if isDivergence && commonPrefix > 0 && !self.engine.hasNonTruncatableStates {
+                    // Diverging after a reusable prefix: rewind to the shared prefix and
+                    // replay only the suffix — the KV before the divergence is still valid (#1d55466 rewind).
+                    self.history.truncate(to: commonPrefix)
+                    resolvedNewTokens = input[commonPrefix...]
+                }
+                if isDivergence && (commonPrefix == 0 || self.engine.hasNonTruncatableStates) {
+                    // Nothing reusable (empty prefix) or recurrent state can't rewind — full reset.
                     await self.engine.computeStream.currentWorkCompleted()
                     self.engine.reset()
                     self.history.clear()
@@ -454,7 +471,7 @@ final class CoreAIPipelinedEngine: InferenceEngine, ConstrainedGenerationCapable
     /// (coreai-models #265, 6441c8c)
     static func rejectSeedIfUnsupported(_ config: SamplingConfiguration) throws {
         if config.seed != nil {
-            throw InferenceRuntimeError.invalidArgument(
+            throw InferenceRuntimeError.requestRefused(
                 "Seeded/reproducible generation is not supported on the GPU pipelined engine "
                     + "(sampling runs on-GPU and cannot honor the seed). "
                     + "Use a sequential or static-shape engine for reproducible generation."
@@ -602,9 +619,11 @@ private struct EngineImpl: ~Copyable {
             throw InferenceRuntimeError.invalidOutputType(
                 "Expected at least 1 output, got \(descriptor.outputNames.count)")
         }
-        guard descriptor.stateNames.count >= 2 && descriptor.stateNames.count <= 4 else {
+        // KV pair + any number of persistent states (hybrid models reach six with
+        // conv/recurrent/PLE states) (#602).
+        guard descriptor.stateNames.count >= 2 else {
             throw InferenceRuntimeError.invalidOutputType(
-                "Expected 2–4 states, got \(descriptor.stateNames.count): \(descriptor.stateNames)"
+                "Expected at least 2 states, got \(descriptor.stateNames.count): \(descriptor.stateNames)"
             )
         }
 
@@ -1217,7 +1236,10 @@ private struct EngineImpl: ~Copyable {
         // Prefill the prompt, then sample from the tokens prefill left behind.
         // Skip it entirely if the prompt is empty (prefix-cached continuation).
         if !prompt.isEmpty {
+            let prefillStart = processedTokenCount
             let prefillTokens = try await prefill(prompt: prompt)
+            // The step below reads the KV and recurrent state the chunks wrote (#620).
+            await awaitPrefillWrites(since: prefillStart)
 
             // Process the remaining prompt tokens with sampling
             try await _encodeNextStepGPU(
@@ -1281,6 +1303,14 @@ private struct EngineImpl: ~Copyable {
     /// With a `prefill` graph, everything but the final token goes through it in chunks:
     /// it has no LM head, so it can't seed sampling, and one token is held back.
     /// Without one, `function` serves prefill too, chunked only above `chunkThreshold`.
+    /// Waits for the prefill chunks encoded since `start`, if any, before a step that reads
+    /// their state. A prefill that encoded nothing (one token, or the sampled tail alone)
+    /// leaves the count unchanged.
+    private func awaitPrefillWrites(since start: Int) async {
+        guard processedTokenCount != start else { return }
+        await computeStream.currentWorkCompleted()
+    }
+
     private mutating func prefill(prompt: [Int32]) async throws -> ArraySlice<Int32> {
         if prefillFunction != nil {
             var head = prompt.dropLast()
@@ -1585,18 +1615,17 @@ private struct EngineImpl: ~Copyable {
         // current capacity (chunked prefill still proceeds); we only surface sync throws here.
         _ = try kvCache.ensureCapacity(forContextLength: totalNeeded, queue: pipelineQueue)
 
-        // Prefill prompt (unconstrained — grammar doesn't constrain the prompt)
-        let prefillTokens: [Int32]
-        if case .chunk(let threshold, _) = inputLayout.prefillPolicy,
-            prompt.count > threshold
-        {
-            let remaining = try await processChunkedInput(tokens: prompt)
-            prefillTokens = Array(remaining)
-        } else {
-            prefillTokens = prompt
-        }
-
-        try logits.ensureCapacity(forContextLength: max(1, prefillTokens.count))
+        // The grammar starts after the prompt, so the prompt prefills as it does in
+        // runCompletion — including the prefill graph, which turns a long prompt into
+        // chunks instead of one full-prompt query through the sampling graph (#613).
+        let prefillStart = processedTokenCount
+        let prefillTokens = Array(try await prefill(prompt: prompt))
+        // The sampling step below reads the state those chunks wrote (see runCompletion).
+        await awaitPrefillWrites(since: prefillStart)
+        // A jump-forward step writes a logits row per token ([lastToken] + up to
+        // maxJumpForwardTokens); the tail query is 1 row.
+        try logits.ensureCapacity(
+            forContextLength: max(prefillTokens.count, 1 + Self.maxJumpForwardTokens))
 
         // Fill initial bitmask
         let bitmaskPtr = bitmaskBuffer.contents().assumingMemoryBound(to: Int32.self)

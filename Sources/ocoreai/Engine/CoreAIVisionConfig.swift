@@ -17,6 +17,9 @@
 // dependency).
 //   Adjudicated: 8a75e8e (window to c8e00c0 read; verdicts:
 //   docs/agent/coreai-fork-window-log.md § Window read 11-23)
+//   Adjudicated: 9dc8193 (+ 2a72785; window 23d84e4..4922098 read 12-21; verdicts: same log
+//   § Window read 12-21 — both LanguageConfig hunks add fields this VisionConfig subset never
+//   reads (latent_reasoning, adjudicated 12-06; ngram_hash); inert)
 
 import Foundation
 

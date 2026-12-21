@@ -99,12 +99,28 @@ struct ToolCallParser {
         return []
     }
 
+    /// A numeric literal past the Double range parses to infinity, and
+    /// `JSONSerialization.data` raises an uncatchable ObjC exception on inf/NaN —
+    /// the process dies. Keep such values as strings so the call survives to a
+    /// schema rejection instead (coreai-models #640).
+    static func finiteJSON(_ value: Any) -> Any {
+        if let d = value as? Double, !d.isFinite { return String(describing: d) }
+        if let dict = value as? [String: Any] {
+            return dict.mapValues { finiteJSON($0) }
+        }
+        if let array = value as? [Any] {
+            return array.map { finiteJSON($0) }
+        }
+        return value
+    }
+
     private func makeToolCallEvent(from obj: [String: Any]) -> Event? {
         guard let name = obj["name"] as? String else { return nil }
 
         let argsJSON: String
         if let argsDict = obj["arguments"] as? [String: Any],
-            let argsData = try? JSONSerialization.data(withJSONObject: argsDict),
+            let argsData = try? JSONSerialization.data(
+                withJSONObject: Self.finiteJSON(argsDict)),
             let argsStr = String(data: argsData, encoding: .utf8)
         {
             argsJSON = argsStr

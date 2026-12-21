@@ -122,5 +122,76 @@ struct Pip5PrefixClampTests {
         #expect(Array(re).count == 3)
         #expect(history.count == 3)
     }
+
+    // MARK: - Divergence routing (coreai-models 1d55466 rewind port)
+
+    enum Route: Equatable {
+        case reset
+        case rewind(to: Int, replay: [Int32])
+    }
+
+    // Exact mirror of the routing after the clamp in CoreAIPipelinedEngine.generate:
+    // a true divergence with a reusable prefix and truncatable states rewinds the KV
+    // to the shared prefix instead of discarding it (1d55466).
+    private static func decideRoute(
+        history: inout TokenHistory,
+        input: [Int32],
+        processedTokenCount: Int,
+        hasNonTruncatableStates: Bool
+    ) -> Route {
+        var (commonPrefix, newTokens) = history.resolve(input: input)
+        let isDivergence = commonPrefix < input.count && commonPrefix < history.count
+        if commonPrefix > processedTokenCount {
+            commonPrefix = processedTokenCount
+            newTokens = input[commonPrefix...]
+            history.truncate(to: commonPrefix)
+        }
+        if isDivergence && commonPrefix > 0 && !hasNonTruncatableStates {
+            history.truncate(to: commonPrefix)
+            newTokens = input[commonPrefix...]
+        }
+        if isDivergence && (commonPrefix == 0 || hasNonTruncatableStates) {
+            return .reset
+        } else if hasNonTruncatableStates {
+            if commonPrefix < processedTokenCount { return .reset }
+        } else if commonPrefix < processedTokenCount {
+            return .rewind(to: commonPrefix, replay: Array(newTokens))
+        }
+        return .rewind(to: commonPrefix, replay: Array(newTokens))
+    }
+
+    private static func divergedHistory() -> TokenHistory {
+        var history = TokenHistory()
+        history.append(contentsOf: [1, 2, 3][...])
+        for t in [10, 20] as [Int32] { history.append(t) }
+        return history
+    }
+
+    @Test("mid-sequence divergence rewinds to the shared prefix (not full reset)")
+    func divergenceRewindsSharedPrefix() {
+        var history = Self.divergedHistory()
+        let route = Self.decideRoute(
+            history: &history,
+            input: [1, 2, 3, 999, 888],  // re-rendered template diverges at index 3
+            processedTokenCount: 5,
+            hasNonTruncatableStates: false)
+        #expect(route == .rewind(to: 3, replay: [999, 888]))
+        #expect(history.count == 3)
+    }
+
+    @Test("divergence with nothing reusable or with non-truncatable state still resets")
+    func divergenceResetsWhenUnsound() {
+        var noPrefix = TokenHistory()
+        noPrefix.append(contentsOf: [7, 8][...])
+        #expect(
+            Self.decideRoute(
+                history: &noPrefix, input: [1, 2, 3], processedTokenCount: 2,
+                hasNonTruncatableStates: false) == .reset)
+        var history = Self.divergedHistory()
+        #expect(
+            Self.decideRoute(
+                history: &history, input: [1, 2, 3, 999, 888], processedTokenCount: 5,
+                hasNonTruncatableStates: true) == .reset)
+    }
 }
 #endif  // canImport(CoreAI)

@@ -5,6 +5,8 @@
 
 // Adjudicated: 60e8605 (window to c8e00c0 read; verdicts in
 // docs/agent/coreai-fork-window-log.md § Window read 11-23)
+// Adjudicated: 6b9312e (window 23d84e4..4922098 read 12-21; #564 adds token-ID surfacing to the
+// protocol's result — an llm-server response field our wire does not offer; inert, § Window read 12-21)
 #if canImport(CoreAI)
 
 import Foundation

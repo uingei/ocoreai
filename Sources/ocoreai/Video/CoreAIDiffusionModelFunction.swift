@@ -19,12 +19,17 @@ import CoreAI
 @available(macOS 27.0, iOS 27.0, *)
 public actor CoreAIDiffusionModelFunction {
     private let modelURL: URL
+    private let expectFrequentReshapes: Bool
     private var model: AIModel?
     private var function: InferenceFunction?
     private var isLoaded = false
 
-    public init(modelURL: URL) {
+    /// `expectFrequentReshapes` belongs on functions exported with a symbolic axis
+    /// (Wan's latent-frame axis): the default specialization compiles the dynamic
+    /// graph per process and offers regions to the ANE, which fails every run.
+    public init(modelURL: URL, expectFrequentReshapes: Bool = false) {
         self.modelURL = modelURL
+        self.expectFrequentReshapes = expectFrequentReshapes
     }
 
     // MARK: - ResourceManaging
@@ -39,7 +44,8 @@ public actor CoreAIDiffusionModelFunction {
             throw CoreAIDiffusionError.modelFileNotFound(modelURL)
         }
 
-        let options = SpecializationOptions(preferredComputeUnitKind: .gpu)
+        var options = SpecializationOptions(preferredComputeUnitKind: .gpu)
+        options.expectFrequentReshapes = expectFrequentReshapes
         let loadedModel = try await AIModel(contentsOf: modelURL, options: options)
         guard let fn = try loadedModel.loadFunction(named: "main") else {
             throw CoreAIDiffusionError.functionNotFound("main", modelURL)

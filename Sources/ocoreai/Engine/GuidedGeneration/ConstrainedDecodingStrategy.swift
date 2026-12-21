@@ -5,6 +5,10 @@
 
 // Adjudicated: 603bf7f (window to c8e00c0 read; verdicts in
 // docs/agent/coreai-fork-window-log.md § Window read 11-23)
+//   Adjudicated: e0be0c0 + 6b9312e (window 23d84e4..4922098 read 12-21; verdicts: same log
+//   § Window read 12-21 — #568 parity holds, this copy has measured the delta prefix in scalars
+//   since #613-via-mlx-swift-lm; #564's generated-token-ID plumbing is an llm-server response
+//   feature, absent from our wire)
 #if canImport(CoreAI)
 
 import Foundation

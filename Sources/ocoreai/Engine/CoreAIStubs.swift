@@ -34,6 +34,9 @@ public enum InferenceRuntimeError: Error, LocalizedError {
     case unsupportedEngineVariant(String)
     case bufferAllocationFailed(String)
     case genericError(String)
+    /// The request asks for something this engine cannot do (coreai-models #635);
+    /// the wire answers it with 400. Internal faults keep `invalidArgument`/`invalidState`.
+    case requestRefused(String)
 
     public var errorDescription: String? {
         switch self {
@@ -67,6 +70,8 @@ public enum InferenceRuntimeError: Error, LocalizedError {
             return "Buffer allocation failed: \(msg)"
         case .genericError(let msg):
             return msg
+        case .requestRefused(let description):
+            return "Request refused: \(description)"
         }
     }
 }
