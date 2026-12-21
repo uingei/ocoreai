@@ -107,7 +107,7 @@ struct ModelView: View {
         .buttonStyle(.borderedProminent)
         .controlSize(.small)
         .frame(width: 80)
-        .accessibilityLabel(StringKey.modelSearchSearching.l)
+        .accessibilityLabel(StringKey.modelSearchAction.l)
 
         if modelManager.isSearching {
             HStack {

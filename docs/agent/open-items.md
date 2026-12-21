@@ -115,6 +115,10 @@ it waits honestly; every behavior change named here rides an existing flag or re
   instrument is one line (`git show <latest tag>:Sources/.../ConfigStruct.swift | grep modelId`); a
   ruled fix a stranger cannot install is not shipped. The tag half waits on the owner's publish
   authorisation (the v0.1.19 round records it as an authorised lane).
+  **12-21 measured — the shipped half moved.** `git show v0.1.21:Sources/ocoreai/Config/ConfigStruct.swift`
+  reads `modelId: "LiquidAI/LFM3-1.7B-MLX-4bit"` in `defaultEntry`; the DMG a stranger installs at the
+  newest tag now leads with the eval baseline, and v0.1.21 shipped green 12-20. The 12-15 limits below
+  stand untouched.
   **12-15 adds two reach limits the "move the default" ruling silently assumed.** (1) It is a default,
   not a migration: `ModelConfigEntry.init(from:)` decodes `modelId` as required whenever the key is
   present, so any install with a written `~/.ocoreai/config.yaml` keeps its chosen arm forever —
@@ -924,6 +928,16 @@ it waits honestly; every behavior change named here rides an existing flag or re
   read in the tree), then by ~17:12 a fresh instance read the identical self-proxy shape from boot —
   with the app's own code path unchanged between the healthy and blind launches. The flip clock is the
   host session's, not the binary's; a fresh-login re-read stays the next act before any app-side fix.
+  **12-21 adds a second, distinct blind shape — app-side, found and fixed the same round.** The first-run
+  screen had a real `AXWindow` whose leaf texts all announced the app name: a bare `.accessibilityLabel`
+  on `OcoreaiShellView`'s root without `.accessibilityElement` — the 12-18 round-3 mechanism — had been
+  replacing every welcome-screen leaf with "ocoreai" (System Events: 3 buttons/1 static text = window
+  chrome only). Fixed with `.accessibilityElement(children: .contain)` on the root; re-measured through
+  `scripts/drive-gui.sh`: the screen reads verbatim and `AXPress` fires 「选择其他模型」 (`PRESS_OK`) —
+  the first-run flow is now AX-drivable end to end. The CGEvent coordinate clicks that failed on the blind
+  screen are not re-tried against the healthy tree (open instrument fact: `drive-gui.sh` still has no
+  `click` command, and gates/tooling stay frozen); 12-18's "frontmost is the failure, not the click"
+  reading is unconvicted here.
 - **A turn that produced nothing now says so, keeps its record, and keeps the feed invariant** (UI/). The
   three dishonesties of the D1 shape (probe 40 LFM3 arm: 8 successful `exec_command` calls, 4119 tokens,
   died on the per-step budget, wire `finish=length tool_calls_echoed=0 answer=''`) are fixed: a turn with

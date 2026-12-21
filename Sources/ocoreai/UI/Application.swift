@@ -254,6 +254,10 @@ struct OcoreaiShellView: View {
         .onDisappear {
             appState.shutdown()
         }
+        // `.contain` is load-bearing: a label without an element turns every leaf
+        // under it into this label's content (the welcome screen announced its
+        // buttons as "ocoreai"), so children stay enumerated and keep their own text.
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(StringKey.appLabel.l)
         .frame(minWidth: 580, minHeight: 420)
     }

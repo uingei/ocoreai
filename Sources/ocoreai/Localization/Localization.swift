@@ -633,6 +633,7 @@ public enum StringKey: String, CaseIterable, Sendable {
     case modelSearchHFHub = "ModelSearch.HFHub"
     case modelSearchModelScope = "ModelSearch.ModelScope"
     case modelSearchSearching = "ModelSearch.Searching"
+    case modelSearchAction = "ModelSearch.Action"
     case modelSearchDismiss = "ModelSearch.Dismiss"
     case modelSearchNoResults = "ModelSearch.NoResults"
     case modelSearchFailedFormat = "ModelSearch.FailedFormat"
@@ -1244,6 +1245,7 @@ enum L10nTables {
         .modelSearchHFHub: "Search HF Hub…",
         .modelSearchModelScope: "Search ModelScope…",
         .modelSearchSearching: "Searching…",
+        .modelSearchAction: "Search",
         .modelSearchDismiss: "Dismiss",
         .modelSearchNoResults: "No models found for your search",
         .modelSearchFailedFormat: "%1$@ search failed: %2$@",
@@ -1796,6 +1798,7 @@ enum L10nTables {
         .modelSearchHFHub: "搜索 HuggingFace Hub…",
         .modelSearchModelScope: "搜索 ModelScope…",
         .modelSearchSearching: "搜索中…",
+        .modelSearchAction: "搜索",
         .modelSearchDismiss: "关闭",
         .modelSearchNoResults: "未找到匹配的模型",
         .modelSearchFailedFormat: "%1$@ 搜索失败：%2$@",
