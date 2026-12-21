@@ -14,7 +14,7 @@ its own account (the 12-03 repair-queue ruling). Exempt from the count: pinned c
 row). The script is a report, not a gate: new gates are frozen until `ours-adoption` moves, and the
 line-cite-anchor gate that blocked on this shape was retired 11-16.
 
-## Batch 12-22. One row opened by the constrained-decoding round
+## Batch 12-22. Four rows opened by the constrained-decoding round
 
 - **The constrained runners' no-double-feed has no gate that can go red on this host.** `EngineInference`
   's pipelined and legacy constrained runners used to accumulate every token and hand the whole list to
@@ -26,6 +26,35 @@ line-cite-anchor gate that blocked on this shape was retired 11-16.
   < macOS 27`. Closing condition: one `response_format` request against `/v1/chat/completions` on a macOS 27
   host, asserting the answer text appears once. Whose call: whoever runs a macOS 27 machine. `LegacyConstrainedDecodingStrategyTests` is the nearest home and drives the strategy, not the runner's tail, so
   it cannot carry this; no new gate was added (freeze).
+- **An unknown chat role answers 200 here; both named judges refuse it.** Measured 12-22 against the debug
+  bridge: `role:"developer"` → 200 and the instruction takes effect (`MessageBuilder`'s
+  `instructionMessageRoles` already carries it, citing vllm and codex — upstream coreai-models reached the
+  same place later, #637). But `role:"oracle"` and `role:""` both → **200** with a normal answer, while
+  sglang refuses at the schema boundary (`sglang/.../openai/protocol.py:768-775`, a `Literal[...]` role) and
+  #637 answers 400. Two of three authorities refuse, so the divergence is real. What the server does with it
+  is *not* a drop, and the log names it: the request assembles as `[system,oracle,user]` (and `[system,,user]`
+  for the empty role), so an unknown role is coerced into the system slot and the model obeys it. That makes
+  the gap a contract-honesty one rather than data loss — the caller is told nothing is wrong when its role
+  was never a role — and it makes the cost of closing it concrete: every client sending an unusual-but-
+  harmless role starts failing instead of getting its instruction honoured. Owner call — this is a wire-contract
+  change, not a defect fix, and the freeze holds unrequested surface growth.
+- **The U+FFFD hold-back in the two constrained strategies is upstream's, not ours to fork.** All three
+  derived strategies hold a decode that ends in U+FFFD; upstream's own two carry the identical whole-delta
+  `contains` check (`PipelinedConstrainedDecodingStrategy.swift:265`,
+  `ConstrainedDecodingStrategy.swift:202`) and `VanillaDecodingStrategy.safeUTF8Prefix` is this tree's own
+  unbounded trailing strip. coreai-models #673 fixed exactly this class in `StreamingTextDecoder` (which
+  this tree does not mirror) without touching the constrained pair. Left as-is per "consume upstream, never
+  author a local variant"; worth one upstream report if a real checkpoint ever emits a stray U+FFFD mid-turn.
+- **The pairing ledger's red is pre-existing, and its three rows are two different kinds of gap.**
+  `386653ac7`/`f254dd36a` name the same 15 commits: the `dd9d655bc` window, which the pin moved forward
+  into and then **back out of** on 12-20 — those commits never shipped, and the retreat row
+  (`39d4ca1b7 dd9d655bc..191bdfa76 0/0`) is the record of that. `a06f4b3ed` is different: a genuine forward
+  bump (`d8d2de27f..191bdfa76`, the revision v0.1.21 shipped) that named 3 of 23 and left 20 unread. So one
+  gap is bookkeeping about an abandoned window, the other is 20 commits nobody wrote a verdict for. Two
+  exits for the first, none for the second but reading them: name the 20, or let a backward move cite the
+  row it retreated to (a gate change — not made unilaterally, and the freeze holds the bookkeeping half).
+  Whose call: the owner's. Measured 12-22; the row count and the split are `bash scripts/upstream-drift.sh
+  pairing`.
 
 ## Batch rulings 12-03. The owner-call queue closes here
 
