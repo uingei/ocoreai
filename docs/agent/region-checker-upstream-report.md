@@ -1,7 +1,7 @@
 # Upstream report draft — region checker rejects `Task` capture list (mlx-swift-lm)
 
 Filing is token-gated (this host's PAT cannot write off-own-repo). Owner pastes the body below
-into `ml-explore/mlx-swift-lm` as a new issue. Duplicate check re-verified 12-20: repo search
+into `ml-explore/mlx-swift-lm` as a new issue. Duplicate check re-verified 12-21 (`api.github.com` search, authoritative): repo search
 `region isolation` in issues returns 0. apple/swift has 7+ open reports of this checker family
 (e.g. #88569).
 

@@ -77,7 +77,11 @@ it waits honestly; every behavior change named here rides an existing flag or re
   `Jundot/…-oQ4h-ngram-mtp` quant is 178 GB measured; loads by id, runs on this host daily).
   **Owed for this directive (whose call: mine, next round):** eval-board task-success rows per model
   (`scripts/eval/run.sh`), MTP tok/s comparison (config-arm route per memory), one GUI AX walkthrough
-  of the new card, and RAM coexistence measured against oMLX's ~84 GB resident. Upstream issue stays
+  of the new card. **Done 12-21, RAM coexistence:** with oMLX resident at 90.7 GB RSS (`omlx-server`,
+  `lsof`/`ps` on host PID) and `vm.swapusage` at 3072 MB total, this tree's release `serve` booted on
+  port 60999 and answered `coexist-ok` — `MemoryTracker` read the real ceiling (`budget: 70.4GB`,
+  `HardwareRouter pressure callback wired`), no jetsam, no stall. The measured number is 90.7 GB, not
+  the ~84 GB this row carried. Upstream issue stays
   a community good (owner's paste), no longer our critical path. Related standing row: local `make test-ci` SIGSEGV on this host — the CI compiler
   surface has no local equivalent, which is exactly what this row just paid in a version number.
 - Local `make test-ci` xctest SIGSEGV (this host only): bundle dies loading `EngineImpl`/`CoreAIPipelinedEngine` metadata (nil completion); old-pin control crashes identically → not a tree regression. Instrument: `make test-ci`; authority: CI legs green at 042ac348, bump re-verifies there post-push. Whose call: environment repair (owner's machine), no code fix owed yet.
