@@ -277,6 +277,22 @@ extension EnginePool {
         return false
     }
 
+    /// The one place that stops a turn the model will not stop.
+    ///
+    /// A budget refusal is wording, like a stall: the model gets one round to write its closing
+    /// answer, and that answer reaches the wire whole. A model that calls again right after being
+    /// refused is not short of information, so the lane raises its own cancellation and the turn
+    /// ends on the harness's authority — with the tool card naming the ceiling. Without this the
+    /// person's Stop button is the only exit from a runaway on the std lane, which owns no loop.
+    @discardableResult
+    static func enforceTurnBudget(_ error: Error, cancellation: InferenceCancellation) -> Bool {
+        guard case ToolError.turnBudgetExhausted(let attempts, _) = error,
+            TurnBudget.stopsTurn(attempts: attempts)
+        else { return false }
+        cancellation.cancel()
+        return true
+    }
+
     static func toolRecoveryText(for error: Error) -> String {
         let denied: Bool
         if case ToolError.denied = error {
@@ -294,6 +310,9 @@ extension EnginePool {
                 + "Do NOT call any tool again. Do NOT claim you created, wrote, ran, or read "
                 + "anything you do not already have. Answer the user now with what you have, "
                 + "or say plainly what you could not do."
+        }
+        if case ToolError.turnBudgetExhausted(let attempts, let cap) = error {
+            return "[tool_error: \(reason)] " + TurnBudget.refusalLine(attempts: attempts, cap: cap)
         }
         if denied {
             return
@@ -2762,6 +2781,9 @@ extension EnginePool {
                             onExecutionStart: { execStart.instant = $0 }
                         )
                     } catch let error as ToolError {
+                        // Past the second budget refusal the turn is over, whatever upstream's
+                        // restart loop would otherwise do next: this lane owns no loop of its own.
+                        Self.enforceTurnBudget(error, cancellation: cancellation)
                         logger.warning(
                             "Tool call failed — surfacing to model for recovery: \(error)")
                         // Denial honesty: a denied tool NEVER executed. Small
@@ -3961,6 +3983,7 @@ extension EnginePool {
                                 if Self.isTerminalStall(error) {
                                     mtpStallDetail = error.localizedDescription
                                 }
+                                Self.enforceTurnBudget(error, cancellation: cancellation)
                             }
                             // P-S2: Append fresh perception context to tool result so the model
                             // sees updated environment state on each MTP iteration.

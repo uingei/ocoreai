@@ -264,6 +264,11 @@ enum ToolError: Error, LocalizedError {
     /// inviting one. `loopDetected` says "vary the arguments"; after three refusals that
     /// instruction is what keeps the cycle alive (measured 86 refusals in one task).
     case loopStalled(String)
+    /// The turn spent its tool budget (``TurnBudget``). Terminal, and distinct from
+    /// `loopStalled`: nothing here is repeated or stuck, the turn simply ran out of its
+    /// allowance. `attempts` counts every dispatch the harness attempted this turn, refused
+    /// ones included, so a caller can tell the first refusal from the one that ends the turn.
+    case turnBudgetExhausted(attempts: Int, cap: Int)
 
     var errorDescription: String? {
         switch self {
@@ -277,6 +282,8 @@ enum ToolError: Error, LocalizedError {
             "Exec host blocked after 3 consecutive failures (tool: \(name))"
         case .loopStalled(let detail):
             "Tool loop stalled: \(detail)"
+        case .turnBudgetExhausted(let attempts, let cap):
+            "Turn tool budget exhausted: \(cap) calls used, this was attempt \(attempts)"
         }
     }
 }

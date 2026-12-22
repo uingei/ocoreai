@@ -14,6 +14,26 @@ its own account (the 12-03 repair-queue ruling). Exempt from the count: pinned c
 row). The script is a report, not a gate: new gates are frozen until `ours-adoption` moves, and the
 line-cite-anchor gate that blocked on this shape was retired 11-16.
 
+## Batch 12-22b. Two rows opened by the turn-ceiling round
+
+- **The turn ceiling has no live end-to-end proof on a real model (Engine/, Tools/).** `TurnBudget`
+  counts at the registry choke and both lanes ask `EnginePool.enforceTurnBudget`, and
+  `TurnBudgetTests` decides every threshold and both model-facing strings against a real
+  `ToolRegistry.call` — but nobody has watched a *whole runaway turn* end on it, because that needs a
+  loaded model and a full budget spent. The instrument already exists: the registry logs
+  `Turn tool budget exhausted for '<tool>': attempt N of ceiling M` at the refusal. Closing condition:
+  the next k=1 board row (`scripts/eval/run.sh`) shows that line **absent** — present means the net
+  moved into legitimate work and the number, not the test, is what changes. Whose call: whoever runs
+  the board next.
+- **The FM lane honours the ceiling but cannot enforce the stop (Engine/, macOS 27 only).** Every FM
+  dispatch crosses `ToolRegistry.call`, so the refusal and its wording arrive there; what does not
+  arrive is the stop, because the FM turn loop belongs to the FoundationModels SDK and
+  `enforceTurnBudget`'s cancellation has no loop to leave. So on that route a model that ignores the
+  refusal keeps paying refusals. Closing condition: on a macOS 27 host, an FM turn that calls again
+  after the first budget refusal ends with a stated reason; today this host reports `CoreAI SDK
+  present but platform < macOS 27`, so the FM path compiles out and nothing here can go red on it.
+  Whose call: whoever runs a macOS 27 machine.
+
 ## Batch 12-22. Four rows opened by the constrained-decoding round
 
 - **The constrained runners' no-double-feed has no gate that can go red on this host.** `EngineInference`

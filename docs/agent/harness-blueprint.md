@@ -111,6 +111,15 @@ surface (`packages/core/src/core/turn.ts:55-73`) is the same discipline at the e
 | a refusal that hands back a next step | `LoopGuardRemedyTests` ("a refusal that says what to do"), `edit_file`'s no-op split |
 | tool-result atomicity in context surgery | `ConversationCompaction.unitSpanFor` — an assistant turn and its consecutive matching `tool` messages are one removable unit |
 | bounded exec output | `ExecTools.truncate` head+tail, now one home shared with `ExecSessions` |
+| a ceiling on the turn itself | `Agents/TurnBudget.swift` (thresholds, the two model-facing lines), counted at `ToolRegistry.call`, stopped by `EnginePool.enforceTurnBudget`; the targeted suite that goes red is `TurnBudgetTests` |
+
+The shape is `~/references/goose`'s `MaxTurnsOperation`: warn the model inside its own context once
+half the budget is gone (`turn_budget_part`), end the turn with a stated reason instead of silence.
+The number is ours and is measured, because a budget copied from a cloud agent is not a budget here:
+goose ships 1000 turns. In this server's own session store, of 21 850 turns the heaviest one a person
+drove made 8 dispatches and the heaviest automated session made 36, so the ceiling sits at 64 with
+the warning at 32 — a runaway net, not a work budget, and a red in `TurnBudgetTests` means the net
+moved into legitimate work.
 
 Two things this tree does **not** carry, both named rather than buried:
 
@@ -121,10 +130,19 @@ Two things this tree does **not** carry, both named rather than buried:
    (GUI failure copy, wire `finish_reason`, ACP, the scoreboard's rows) is currently re-deriving it —
    and `scripts/eval/README.md`'s ledger shows the cost, a board whose failure classes are described
    in prose because no field carries them.
-2. **The bounds are not the product's.** `step_limit`/`cost_limit`/`wall_time_limit` exist here as
-   *eval-harness* discipline (`scripts/eval/`), not as a per-turn budget the running agent obeys. The
-   engine bounds a rejected-call retry (`maxStdRejectedAttempts`) and a tool's own timeout; nothing
-   bounds a *turn* that keeps legitimately working.
+2. **The bounds are only partly the product's.** `step_limit`/`cost_limit`/`wall_time_limit` exist here
+   as *eval-harness* discipline (`scripts/eval/`); the engine bounds a rejected-call retry
+   (`maxStdRejectedAttempts`) and a tool's own timeout. What was missing was a bound on the **turn**,
+   and the std lane had none at all: upstream restarts while the model keeps calling tools
+   (`ChatSession.swift`, the `restart:` loop) and the loop net only catches a call that stopped
+   producing information, so a checkpoint issuing distinct-but-useless calls spun until the person
+   pressed Stop. That bound exists now — `Agents/TurnBudget.swift`, counted in `ToolRegistry.call`
+   (the choke every route crosses), refused as `ToolError.turnBudgetExhausted`, and enforced past a
+   second refusal by `EnginePool.enforceTurnBudget`, which raises the lane's own cancellation.
+   Still absent, named rather than buried: a **cost** bound (a billed call was billed even when it
+   failed to parse — mini-swe-agent carries `cost_limit` for exactly that) and a **wall-clock** bound,
+   both of which need a consumer before they get a home; and the FM lane, whose dispatch crosses the
+   registry ceiling but whose turn loop is the SDK's, so a second refusal there is wording, not a stop.
 
 Where the loop itself lives matters for anyone reading this: **the restart-on-tool-call loop is
 upstream's**, `MLXLMCommon.ChatSession`'s `restart: while !pendingMessages.isEmpty`
@@ -211,15 +229,22 @@ operations is name → home → measure → then, and only then, edit-as-data.
 
 **The delta, in the order a consumer exists for each:**
 
-1. **Name the turn's outcome as a value.** Consumer today: three faces re-derive it
-   (`ChatState.failureFace`, the wire's `finish_reason`, the scoreboard's prose classes). This is the
-   one place where the corpus, invariant 2 and this tree's own board all point at the same hole.
-2. **Bound the turn.** Consumer today: nothing in the product stops a turn that keeps working. The
-   corpus's four bounds are config, not code, and this tree already has the ladder to hang them on.
+1. **Bound the turn.** **Landed 12-22** — see § 2's table row. What the landing did *not* take: the
+   corpus's other three bounds (cost, wall-clock, format-error streak) and the MTP lane's own
+   10-round cap, which still exits through `lastStopReason ?? .maxTokens` and so lets a capped turn
+   claim a stop reason it did not earn. Closing that is the same job as 2 below, and needs the same
+   consumer.
+2. **Name the turn's outcome as a value.** Consumer today: three faces re-derive it
+   (`ChatState.failureFace`, the wire's `finish_reason`, the scoreboard's prose classes). The budget
+   refusal is now the fourth place a cause is knowable at the chokepoint and re-narrated downstream,
+   which sharpens this rather than softening it: `TurnAccumulator` already folds every engine event
+   into one per-turn record, so this is a field on a type that exists, not a new surface.
 3. **One home per injected fragment**, `codex`'s shape — the precondition for "what did the model get
    told" to be answerable, and therefore for the system-prompt component to ever become editable data.
-4. **The bounds and the outcome as data**, `harness2`'s shape — last, and only after 1–3 give them a
+   The budget's two lines are the newest fragments and already have one home each, which is the
+   pattern this item wants the older ones moved into.
+4. **The bounds and the outcome as data**, `harness2`'s shape — last, and only after 2–3 give them a
    name, because an editable component with no home is just a config file nobody reads.
 
-None of the four is a gate, and none is claimed here as done. What this file changes is that the next
-round starts from an inventory instead of from a reading of ten READMEs.
+None of these is claimed here as done except where it says landed, and the line that says landed is
+backed by `TurnBudgetTests`, not by this paragraph.

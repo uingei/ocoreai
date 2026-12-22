@@ -264,6 +264,18 @@ actor ToolRegistry {
     /// How long a ladder entry survives when no turn token scopes it.
     private let ladderMemory: Duration = .seconds(600)
 
+    /// Attempts one turn has made, and when it last asked. Scoped exactly like the loop net's
+    /// turn scope and aged the same way: the registry is process-wide and outlives every
+    /// conversation. Refused attempts count, because a refusal that cost the turn nothing is a
+    /// refusal that can be renewed (the lesson ``ZeroGain`` records).
+    private struct TurnAttempts {
+        var attempts = 0
+        var last: ContinuousClock.Instant
+    }
+    private var turnAttempts: [String: TurnAttempts] = [:]
+    private var turnAttemptOrder: [String] = []
+    private let turnAttemptCapacity = 100
+
     /// Exec failure circuit breaker (absorbs codex #41454 `GoalAccountingState`).
     ///
     /// Scope: the tools that RUN a command. codex counts failures of `exec`, and its `exec`
@@ -621,6 +633,24 @@ actor ToolRegistry {
         let turnScope = turnToken == nil ? loopScope : "\(loopScope)#\(turnToken!)"
         try checkExecBreaker(name: name, scope: loopScope)
 
+        // The turn's own ceiling, counted here because this is the choke every dispatch crosses:
+        // both engine lanes, the direct GUI calls and external MCP `tools/call`. A ceiling a lane
+        // could decline to install is not a ceiling. Without a turn token there is no turn to
+        // bound, and stretching a per-turn ceiling over a conversation would refuse honest work
+        // later (``TurnBudget``'s contract).
+        let turnDecision: TurnBudget.Decision? =
+            turnToken == nil ? nil : accountTurnAttempt(scope: turnScope)
+        if case .refuse(let attempts, let cap)? = turnDecision {
+            // Refused before the preflight: asking the person to approve a call the turn may no
+            // longer afford is the wart `checkExecBreaker` refuses for the same reason.
+            // The log line is what a board trace reads: a refusal that reached the ceiling and a
+            // refusal that was too tight look identical in a score, and differ entirely in this line.
+            logger.warning(
+                "Turn tool budget exhausted for '\(name)': attempt \(attempts) of ceiling \(cap)"
+            )
+            throw ToolError.turnBudgetExhausted(attempts: attempts, cap: cap)
+        }
+
         // 0. Security preflight (PreToolUse hooks + approval broker gate),
         //    shared with the external-MCP path (see `securityPrecheck`).
         try await securityPrecheck(toolName: name, arguments: arguments, headless: headless)
@@ -724,7 +754,14 @@ actor ToolRegistry {
             // shell `stdout`, `.env`, and config content reach the model context
             // and a later turn can echo it out (chat / SSE client / memory).
             // Best-effort, well-known shapes only; see SecretRedactor for scope.
-            return SecretRedactor.redact(result)
+            let redacted = SecretRedactor.redact(result)
+            // Halfway to the ceiling the model is told, on the channel it already reads. The
+            // ladder above saw the un-appended bytes, so a warning cannot make two answers look
+            // different to the zero-gain net.
+            if case .warn(let used, let cap)? = turnDecision {
+                return redacted + "\n" + TurnBudget.warningLine(used: used, cap: cap)
+            }
+            return redacted
         } catch {
             // Count the attempt even when it FAILS: the loop net (L183 / checkLoop)
             // must see repeated identical calls, and a tool that keeps erroring was
@@ -1009,6 +1046,32 @@ actor ToolRegistry {
             // Oldest first, unconditionally: a dropped entry re-enters fresh on its next call.
             let dropped = zeroGainOrder.removeFirst()
             zeroGain[dropped] = nil
+        }
+    }
+
+    /// Count one attempt against its turn and return what the turn may still do.
+    ///
+    /// Called before the preflight, so the count answers "what did this turn ask for", not
+    /// "what did this turn get". Returns the decision for the attempt just counted.
+    private func accountTurnAttempt(scope: String) -> TurnBudget.Decision {
+        let now = ContinuousClock.now
+        var entry = turnAttempts[scope] ?? TurnAttempts(last: now)
+        if turnAttempts[scope] == nil { turnAttemptOrder.append(scope) }
+        entry.attempts += 1
+        entry.last = now
+        turnAttempts[scope] = entry
+        pruneTurnAttempts(now: now)
+        return TurnBudget.decision(attempts: entry.attempts)
+    }
+
+    /// Age out turns no live request has touched and cap the map, on `pruneLadder`'s pattern.
+    /// A dropped turn re-enters fresh, which costs a runaway its head start, not the net.
+    private func pruneTurnAttempts(now: ContinuousClock.Instant) {
+        turnAttempts = turnAttempts.filter { $0.value.last.duration(to: now) < ladderMemory }
+        turnAttemptOrder = turnAttemptOrder.filter { turnAttempts[$0] != nil }
+        while turnAttemptOrder.count > turnAttemptCapacity {
+            let dropped = turnAttemptOrder.removeFirst()
+            turnAttempts[dropped] = nil
         }
     }
 
