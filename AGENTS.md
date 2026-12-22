@@ -183,6 +183,8 @@ Conventions plus the code.
 ## Working here
 - **Direct commits to `main`**; CI (`make test-ci`) is the authority. Stage explicit paths and
   commit only this session's files. Never `git add -A`/`git add .`: several sessions share this cwd.
+  A bare `git commit` also sweeps whatever another session left staged — read `git diff --cached
+  --name-status` before every commit, not just before staging.
   One logical change per commit; `CHANGELOG.md` records every user-visible change. Bookkeeping
   rides the commit it records: the `CHANGELOG.md` / `open-items.md` line lands in the same commit
   as the change it describes — no standalone bookkeeping commits (measured 12-12: 181 of 303
