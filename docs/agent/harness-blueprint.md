@@ -230,15 +230,20 @@ operations is name → home → measure → then, and only then, edit-as-data.
 **The delta, in the order a consumer exists for each:**
 
 1. **Bound the turn.** **Landed 12-22** — see § 2's table row. What the landing did *not* take: the
-   corpus's other three bounds (cost, wall-clock, format-error streak) and the MTP lane's own
-   10-round cap, which still exits through `lastStopReason ?? .maxTokens` and so lets a capped turn
-   claim a stop reason it did not earn. Closing that is the same job as 2 below, and needs the same
-   consumer.
+   corpus's other three bounds (cost, wall-clock, format-error streak). The MTP lane's 10-round cap
+   closed its half the same day: a round-cap exit states the cap through `mtpLoopTerminalStopReason`
+   (`.maxTokens`, the word both wire faces already render as a cut) instead of re-using the last
+   pass's natural stop; `MTPToolLoopCapTerminalTests` gates the ruling and the wiring. Same family,
+   not yet closed: the std/reasoning lanes' `lastStopReason ?? .eos` fallbacks answer *eos* when a
+   pass reported no reason at all — folding that needs the consumer of 2 below.
 2. **Name the turn's outcome as a value.** Consumer today: three faces re-derive it
    (`ChatState.failureFace`, the wire's `finish_reason`, the scoreboard's prose classes). The budget
    refusal is now the fourth place a cause is knowable at the chokepoint and re-narrated downstream,
    which sharpens this rather than softening it: `TurnAccumulator` already folds every engine event
    into one per-turn record, so this is a field on a type that exists, not a new surface.
+  Its standard shape is `codex`'s: a closed `TurnAbortReason{Interrupted, Replaced, ReviewEnded,
+  BudgetLimited}` carried on the turn's terminal event (`protocol.rs:4866-4871`, read at HEAD
+  `8815ff08e4`) — the cause is named where it is known, and every face renders the same value.
 3. **One home per injected fragment**, `codex`'s shape — the precondition for "what did the model get
    told" to be answerable, and therefore for the system-prompt component to ever become editable data.
    The budget's two lines are the newest fragments and already have one home each, which is the

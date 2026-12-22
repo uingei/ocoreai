@@ -252,6 +252,18 @@ nonisolated func mtpHistoryOrphan(_ pairs: [MTPMessagePair]) -> String? {
     return nil
 }
 
+/// Terminal stop reason of the MTP tool loop. The loop leaves three ways: the model
+/// stopped calling, a call stalled, or the round cap was spent with a dispatched result
+/// the model never read. A cap cut the turn on the harness's authority, so its terminal is
+/// the cap word (`.maxTokens` renders `finish_reason: length` / `stop_reason: max_tokens`
+/// and folds into `truncatedByBudget`); re-using the last pass's natural stop would claim
+/// a completion the turn was never allowed.
+nonisolated func mtpLoopTerminalStopReason(
+    lastStopReason: StopReason?, endedOnRoundCap: Bool
+) -> StopReason {
+    endedOnRoundCap ? .maxTokens : (lastStopReason ?? .maxTokens)
+}
+
 extension EnginePool {
     // MARK: - Denial honesty (tool-result contract)
 
@@ -3549,6 +3561,7 @@ extension EnginePool {
                     var mtpToolLoopCount = 0
                     let maxMtpToolLoop = 10
                     var mtpStallDetail: String?
+                    var mtpEndedOnRoundCap = false
                     mtpToolLoop: while mtpToolLoopCount < maxMtpToolLoop {
                         mtpToolLoopCount += 1
                         if Task.isCancelled || cancellation.isCancelled {
@@ -4036,6 +4049,10 @@ extension EnginePool {
                             log.warning("MTP tool loop ended on a stalled call: \(stall)")
                             break mtpToolLoop
                         }
+                        // A body reaching here dispatched a call and got its answer. If that
+                        // was the last permitted round, the model never read the answer: the
+                        // harness cut the turn, and the terminal has to say so.
+                        mtpEndedOnRoundCap = mtpToolLoopCount >= maxMtpToolLoop
                     }
                     // Sync MTP result back to outer scope
                     if let tc = localTokenCount {
@@ -4060,10 +4077,17 @@ extension EnginePool {
                         mtpPassthroughReason = passthrough
                     }
                     if !localStoppedBySeq, actualTokenCount != nil {
+                        if mtpEndedOnRoundCap {
+                            log.warning(
+                                "MTP tool loop hit its round cap (\(maxMtpToolLoop) rounds); the last tool result was never read by the model, the terminal states the cap"
+                            )
+                        }
                         continuation.yield(
                             .init(
                                 kind: .done(
-                                    lastStopReason ?? .maxTokens,
+                                    mtpLoopTerminalStopReason(
+                                        lastStopReason: lastStopReason,
+                                        endedOnRoundCap: mtpEndedOnRoundCap),
                                     tokenCount: actualTokenCount ?? metrics.generatedTokenCount,
                                     promptTokenCount: localPromptTokenCount,
                                     tokPerSec: generationTokPerSec,
