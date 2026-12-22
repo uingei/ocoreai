@@ -563,6 +563,31 @@ Contains: two mechanisms this repo already gates harder. i18n: `src/i18n/transla
   bodies … use `git commit -F <file>`" (`AGENTS.md:16-18`). The incident class our `-F -` habit exists for.
 Borrow: axis only, no new gate. No engine here, so its axes are UI state and locale, not serving.
 
+- `software-agent-sdk`. The OpenHands **agent core** — SDK, Agent Server, tools, workspace, clients —
+  which the row above assigns elsewhere and the corpus did not hold until 12-23. Registered 12-23
+  (HEAD `92af93af2`, 12-22); 1827 python files under `openhands-sdk/openhands/sdk/`. This is the first
+  harness in the corpus whose loop and verdict share one owner, and it is read in
+  `harness-blueprint.md` § 4 rather than summarised here.
+Contains: `Agent.step()` does not repeat — "Otherwise, just return, **Conversation will kick off the next
+  step**" (`openhands-sdk/openhands/sdk/agent/base.py:666-686`) — and the Conversation's status moves
+  through a table that **names the impossible transitions as data** (`_UNREACHED_MOVES`, from which
+  `_ALLOWED_TRANSITIONS` is derived, `conversation/state.py:100-114`), written only by
+  `transition(to, reason)`, "the only way SDK code changes it", where an illegal move raises instead of
+  being persisted (`:839-868`). A wire-safe failure contract sits beside it: `FailureKind` × `retryable` ×
+  `user_action` from `Literal["none","retry","settings"]`, frozen with `extra="forbid"`, `detail` used
+  locally and never copied out (`event/error_classification.py:1-50`), with `classify_error` stating why
+  authoritative class names are checked before detail heuristics (`:52-70`). `critic/` scores on artifacts,
+  the transferable one being `EmptyPatchCritic` — non-empty git patch or 0.0
+  (`critic/impl/empty_patch.py:29-49`). Also `agent/acp_agent.py` at 5484 lines, i.e. ACP is a
+  first-class face and not an adapter.
+Borrow: two shapes, both for delta 2 in the blueprint — a reason on every status write, and the negative
+  space written down; plus `EmptyPatchCritic` as what an artifact-level gate over our "dispatched tools,
+  delivered nothing" family would look like. **Refused**: a Conversation layer of our own (the loop is
+  upstream's by owner mandate, and that would be unrequested architecture), and consolidation-style
+  memory (a different product from consented recall). **Trap recorded, not imported**: the class
+  docstring advertises five stuck patterns and the fifth is `# TODO: blocked by …/issues/282` +
+  `return False` (`conversation/stuck_detector.py:486-495`) — four ship.
+
 - `Qwen4`, `QwenLM` README + 28-page tech report, registered 11-03 as `Qwen3.8-Flash-Next` (HEAD `6988587`,
   08-27); upstream renamed the repo `QwenLM/Qwen4` — same history, `6988587` an ancestor of HEAD `a2d8b7b`
   "Update Qwen4 (#14)" 12-04 (README-only +52/−45; the tech report untouched since the initial commit) — and

@@ -197,6 +197,144 @@ A/Bs by patching source.
 worth it once the component has a *name and a home*. That is what the table above is for. The order of
 operations is name → home → measure → then, and only then, edit-as-data.
 
+## 4. How the pieces hand off, read at the source
+
+§ 1–3 answered *which component*; this answers *what they do to each other*, which no README carries.
+Two trees read whole: `codex` at HEAD `8815ff08e4`, and `software-agent-sdk` at HEAD `92af93af2` —
+the OpenHands agent core, which the corpus only had as its frontend until 12-23 (§ *Corpus*, below).
+Everything here is **measured** unless marked **inferred**.
+
+### The loop is not in the agent, and both trees keep it beside the verdict
+
+OpenHands' `Agent.step()` does not repeat. Its own contract says so: set `FINISHED`, "Otherwise, just
+return, **Conversation will kick off the next step**" (`openhands-sdk/openhands/sdk/agent/base.py:666-686`).
+The Conversation owns the state machine, the event store, stuck detection and condensation. codex puts
+both in `Session`: `finish_attempt` returns `ControlFlow<()>` and `regular::run` is
+`while sess.finish_attempt(..).is_continue() { sample() }` (`codex-rs/core/src/tasks/regular.rs:119`,
+`worker.rs:92`). What earns a `Continue` is a conjunction, not a flag — attempt succeeded, cancellation
+not raised, `may_continue_sampling` holding (`terminal_error` absent **and** `work_budget()` not
+exhausted, `worker.rs:28-30`), no sampling interrupt, input remaining. The attempt's result is the
+closed `AttemptOutcome{Agent(Option<String>), Finished}` (`worker.rs:21`).
+
+**The relationship that matters**: in both trees the object that repeats the loop is the object that
+decides how the turn ended. Here the two owners are different parties — the `while` is upstream's
+(`MLXLMCommon.ChatSession`) and the outcome is re-derived at each lane's tail and each face. **Inferred**:
+delta 2 below is missing not because the type was never invented but because no object here owns both
+duties. Naming that is worth more than naming the type; building a Conversation layer would be
+unrequested architecture work, so it is recorded and no further.
+
+### The verdict is a value with a table, and the table names the impossible moves
+
+OpenHands' `ConversationExecutionStatus` is the strongest form found in the corpus. `_UNREACHED_MOVES`
+lists the transitions that *cannot* happen (`PAUSED → STUCK`, `FINISHED → STUCK`, `ERROR → IDLE`) and
+`_ALLOWED_TRANSITIONS` is derived from it as "everything else"
+(`openhands-sdk/openhands/sdk/conversation/state.py:100-114`). One writer moves the status,
+`transition(to, reason)`, "the only way SDK code changes it"; the `reason` is a required argument, an
+illegal move raises instead of being persisted, and the comments name which caller may make each move
+(`:839-868`). So the negative space is data, and no state change is expressible without a stated cause.
+
+codex reaches a similar place differently: `TurnCompleteEvent` carries the message, an optional `error`,
+the causal `root_turn_id`, the caller's `client_turn_id` and the turn's *measurements* —
+`duration_ms`, `time_to_first_token_ms` (`codex-rs/protocol/src/protocol.rs:2523-2553`);
+`TurnAbortedEvent` carries the closed `TurnAbortReason{Interrupted, Replaced, ReviewEnded,
+BudgetLimited}` (`:4837-4851`, `:4869-4874`). Its failure vocabulary `CodexErrorInfo` has 30 cases, six
+of them spend limits that name *whose* budget ran out (`:2097-2145`), and the gate is **the compiler**:
+`affects_turn_status` matches every variant, two do not fail the turn, unclassified defaults to failing
+(`:2160-2190`, `:2423-2427`). Variants stay for legacy deserialization (`:2142-2143`), so it is a
+persisted contract.
+
+OpenHands' third face of the same idea is a wire-safe failure payload: `FailureKind` (auth, quota,
+rate_limit, config, transient, agent_action, internal, unknown) × `retryable` × `user_action` drawn from
+`Literal["none","retry","settings"]`, frozen with `extra="forbid"`, and `detail` "inspected locally only
+to map broad third-party errors to this closed vocabulary; never copied here or sent to telemetry"
+(`openhands-sdk/openhands/sdk/event/error_classification.py:1-50`). Its `classify_error` states an
+ordering rule with a reason: authoritative exception class names first, "so incidental wording in
+`detail` cannot override them", opaque wrapper codes after the detail heuristics (`:52-70`). Note
+`AGENT_OUTCOME` — *retryable, agent-correctable* — separates "the agent did something it can fix" from
+"the world failed", so the retry belongs to the agent rather than to a backoff timer.
+
+**Together, and independently**: two large harnesses converged on a small closed vocabulary whose
+variants each state their consequence. The cheapest form for this tree is a closed enum plus an
+exhaustive match, with OpenHands' two additions worth copying where they apply — a reason on every
+write, and the impossible moves written down.
+
+### A budget's authority ends where its stubs begin
+
+`RolloutBudget`'s real half prices a response in backend-declared units, falling back to a *weighted*
+local formula when the host does not: `output_tokens * sampling_token_weight + non_cached_input *
+prefill_token_weight` (`codex-rs/core/src/rollout_budget.rs:126`) — the two directions cost differently,
+because they do. The bill is **staged**: both terms pass `checked_add` and `state.posted` is assigned
+only once both succeed, "so a failed check cannot change the previously posted balance" (`:135`); a
+non-finite amount is `CodexErr::Fatal` and stops new work. The reminder is a per-thread, per-window
+threshold-crossing state machine (`:168`) marked delivered **only after** history insertion,
+"cancellation before then should retry it" (`:200`) — at-least-once, acked after the write.
+
+Against that, `rollout_budget/work_gate.rs` is mostly constant: `defer_compaction_start` → `false`
+(`:36`), `WorkCheckpoint::{should_retry, is_finished, should_return}` → `false` (`:47,51,55`),
+`should_finish_after_compaction` → `false` (`:93`), `ResponseWork::accept_charge` empty (`:113`).
+**Measured**: the client-side budget *policy* is host-provided; what ships is the latch (a `OnceLock<()>`
+checked at every `check_start`) and the accounting. **Inferred**: a local product has no host and would
+own the policy outright, so the parts to copy are the accounting and the delivery discipline, not the
+seam.
+
+### Two traps, both found by reading rather than by trusting a description
+
+- **A docstring that enumerates capability is not evidence.** `StuckDetector` advertises five patterns;
+  the fifth, `_is_stuck_context_window_error`, is `# TODO: blocked by …/issues/282` followed by
+  `return False` (`openhands-sdk/openhands/sdk/conversation/stuck_detector.py:486-495`). Four ship.
+  The same file is worth reading for what *does* ship: a 20-event scan window, per-pattern thresholds,
+  a nudge fired on exact threshold equality and deduped by error-event id so a frozen streak does not
+  re-nudge (`:376-400`), and `mark_resumed()` resetting the window so a resumed conversation is not
+  instantly re-flagged (`:57`).
+- **A stub in a production tree looks exactly like a decision.** The work gate above, and this one.
+  The tell is a constant return plus an unused parameter, and it is only visible by reading the body.
+
+**Where this tree is already ahead, so the above is not a shopping list.** Its loop ladder is
+information-gain based — it climbs on *no new information* and resets on evidence (`Tools/ToolRegistry.swift`
+`zeroGain`, bounded at 100 keys) — while OpenHands' is repetition based (the same action-observation
+cycle N times). For a weak checkpoint issuing distinct-but-useless calls, gain generalises and
+repetition does not; that is the failure § 2 names. `ApprovalDecision`'s three cases likewise already
+match codex `ReviewDecision` including the session-cache identity, and `ApprovalPolicy` names which
+upstream policies are *not* constructed for want of an execution sandbox (`Agents/Approval.swift:40-64`).
+
+### Memory, and one component worth a name
+
+Upstream memory is **curation**, not recall: `memories/write` + `memories/read` are separate crates
+(~7k lines); writes run at startup in two phases — extract into a structured `StageOneOutput`, then
+consolidate under a **versioned** prompt through a `MemoryWorkspaceLock` and a workspace diff, on input
+that passed `sanitize_response_item_for_memories`, with per-phase metrics
+(`codex-rs/memories/write/src/lib.rs:1-5`). What reaches the model is typed and small:
+`MemoryContextFragment` assigns a *role* per case (`developer` for read instructions, `user` for
+extraction evidence), namespaces the content kind, and caps the fragment below 10k tokens
+(`codex-rs/core/src/context/memory.rs:1-30`). This tree's memory is SQLite + FTS5 + per-message vectors
+with consented recall — a different product, so consolidation is a direction and not a gap.
+
+The one piece worth carrying forward is OpenHands' `critic/`: `CriticBase` + `CriticResult(score,
+message)` with four implementations, of which `EmptyPatchCritic` is the transferable shape — it scores on
+whether the git patch is non-empty (`critic/impl/empty_patch.py:29-49`), i.e. it **reads the artifact,
+not the prose**, so a model cannot talk its way past it. That is precisely this tree's measured failure
+family (a turn that dispatched tools and delivered nothing; pseudo-call text closing a turn with no
+outcome word). **Inferred, and deliberately not a plan**: `open-items.md` already rules the venue for
+that family is the scoreboard, not render-time text heuristics, so this is recorded as the shape a
+future gate would take — a critic over artifacts — and nothing more.
+
+### Corpus note: one platform arrived as its own consumer
+
+`~/references/OpenHands` is the Agent Canvas frontend and nothing else — its `AGENTS.md` assigns the SDK,
+Agent Server, agents, tools, events and the REST/WS contract to `OpenHands/software-agent-sdk`, which was
+not cloned until 12-23 and now sits at `~/references/software-agent-sdk`. Until then the corpus held a
+*consumer* of an agent API and no harness from the platform. The consumer is still useful, on its own
+terms: its compatibility layer wants a version it can compare, **distinct codes for "too old" and "I
+cannot tell"** (`AGENT_SERVER_UNSUPPORTED_VERSION` vs `AGENT_SERVER_UNKNOWN_VERSION`), capability fields
+treated as optional, and an explicit `"unknown"` sentinel (`src/api/agent-server-compatibility.ts:16-38`).
+It also shows the anti-pattern: a 401 detected by matching the sentinel string `"Invalid API key"`,
+because the server's error was not typed. Against this tree's `/v1/capabilities`
+(`Router/ChatCompletionsRouter.swift:408-441`): `os`, `arch`, `capabilities`, `tokenizerBackend`,
+`engineBackend`, `instructionBudget` and `endpoints` are all published, `version` is the **OS** version —
+there is no server version a caller could compare. **Not acted on**: adding a wire field is feature
+growth under the freeze and no consumer has been convicted; it is recorded because the next external
+consumer will ask for it.
+
 ## Adopted, refused, and what is left
 
 **Adopted this round** (each with the cite that proved it and the symbol that carries it):
