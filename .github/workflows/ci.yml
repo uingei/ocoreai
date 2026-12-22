@@ -397,7 +397,13 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Full history and tags, not the default depth-1 clone: this job's release notes come from
+      # `scripts/release-notes.sh`, whose baseline is the second-newest LOCAL tag and whose render is
+      # `git diff <that tag>..HEAD`. A depth-1 clone holds one tag and cannot resolve that diff, so the
+      # script answers "First tagged release" — and that string is what this job publishes as notes.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # The component first, the producer second, and the producer is back (11-06). Its deletion on 10-29
       # rested on a runner measurement — `swift build -c release --traits appStore` staging a 2 389 928 B
