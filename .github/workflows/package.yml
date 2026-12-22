@@ -67,7 +67,10 @@ concurrency:
 jobs:
   package-dryrun:
     name: "DMG from a clean runner (no publish)"
-    runs-on: macos-26
+    # The seat the Release DMG job itself runs on (ci.yml's `release`). This lane rehearses that job, and
+    # a rehearsal on another compiler certifies nothing: the 26.6 compiler `macos-26` ships refuses every
+    # Qwen4-capable mlx-swift-lm revision — `MLXLMCommon` dies before the shader payload is linked.
+    runs-on: xcode-27
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
@@ -122,7 +125,10 @@ jobs:
         run: |
           set -euo pipefail
           if ! bash scripts/ci-materialize-metallib.sh > /tmp/producer.log 2>&1; then
-            bash scripts/ci-annotate.sh --level error --pattern '.' --max 6 /tmp/producer.log
+            # The publisher's own cause pattern, never `--pattern '.'`: '.' matches every line, so cause
+            # selection degrades to the last N — a red here published "(3 failures)" and never the
+            # compiler's `error:` lines, which were in the same log above them.
+            bash scripts/ci-annotate.sh --level error --max 8 /tmp/producer.log
             exit 1
           fi
           bash scripts/ci-annotate.sh --level notice --pattern '.' --max 4 /tmp/producer.log
