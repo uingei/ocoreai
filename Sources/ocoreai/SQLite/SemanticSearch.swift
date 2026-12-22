@@ -49,25 +49,37 @@ actor SemanticSearch {
         try await embeddingService.embedTextsDetailed(texts)
     }
 
-    /// Embed a message and store the vector in SQLite.
-    @Sendable
-    func embedMessage(_ messageId: Int64, text: String) async {
-        self.embedMessage_impl(messageId, text: text)
-    }
-
-    private func embedMessage_impl(_ messageId: Int64, text: String) {
-        Task {
-            let data = try? await embeddingService.embedText(text)
-            guard let data else { return }
+    /// Embed a turn's rows in one pass and write their vectors.
+    ///
+    /// One call per turn, not one per message. The per-row shape this replaces started a `Task`
+    /// for every added message, and a first turn's additions are the whole client history — so
+    /// the cold path paid one embedder load per caller that arrived before the first landed
+    /// (measured 12-23: five 350M containers for one eight-message turn, before the coalescing
+    /// latch in `EmbeddingService.ensureContainer`) and then one forward per row. The batch seam
+    /// already existed — `EmbeddingService.embedTextsDetailed`, which the wire's `/v1/embeddings`
+    /// reaches through `SemanticSearch.embedTextsDetailed` above; `embedTexts` is its vectors-only
+    /// wrapper. This is that seam's second consumer, not a new mechanism.
+    func indexMessages(_ rows: [(id: Int64, text: String)]) async {
+        guard !rows.isEmpty else { return }
+        let vectors: [Data]
+        do {
+            vectors = try await embeddingService.embedTexts(rows.map { $0.text })
+        } catch {
+            // Silent loss would make these rows permanently absent from semantic search with no
+            // trace; they stay unembedded and the log says why, for the whole batch at once.
+            logger.warning(
+                "semantic embed batch failed for \(rows.count) message(s): \(error)")
+            return
+        }
+        for (row, vector) in zip(rows, vectors) {
             do {
                 _ = try await store.execute(
                     sql: "UPDATE messages SET embed_vector = ? WHERE id = ?",
-                    parameters: [data, messageId]
+                    parameters: [vector, row.id]
                 )
             } catch {
-                // Silent loss would make the message permanently absent from semantic
-                // search with no trace; the row stays unembedded and the log says why.
-                logger.warning("semantic embed write failed for message \(messageId): \(error)")
+                // One row's write failing must not drop the others: each says so on its own.
+                logger.warning("semantic embed write failed for message \(row.id): \(error)")
             }
         }
     }

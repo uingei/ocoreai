@@ -206,3 +206,55 @@ struct EmbeddingLoadCoalescingTests {
         #expect(attempts == 1, "attempts started: \(attempts)")
     }
 }
+
+/// The post-turn index is one batched call per turn, not one task per message.
+///
+/// Measured 12-23: `persistConversation` started a `Task` for every added message, and a first
+/// turn's additions are the whole client history — one eight-message turn produced five added
+/// rows, so five callers raced one embedder load (that half is now coalesced in
+/// `EmbeddingService.ensureContainer`) and then paid five forwards where one batch would do.
+/// The batch seam already existed; this pins that the cold path is its consumer.
+///
+/// Scope, stated so it is not over-read: these are wiring scans. They catch the regression that
+/// matters — a per-row embed coming back, or the collection collapsing to one append — and they
+/// floor their own premises. They do **not** prove a batch produces correct vectors; that half is
+/// the live run (`serve` + one turn + the row count with `embed_vector` set), recorded in
+/// `docs/agent/open-items.md` against this change.
+@Suite("Post-turn indexing is one batched call")
+struct PostTurnIndexBatchingTests {
+
+    private func count(_ needle: String, in text: String) -> Int {
+        text.components(separatedBy: needle).count - 1
+    }
+
+    @Test("the handler collects the turn's rows and indexes them once")
+    func handlerIndexesOncePerTurn() throws {
+        let code = trustCodeOnly(
+            try trustSource("Sources/ocoreai/Handlers/ChatHandler.swift"))
+        // Premise first: the scan is about the hop it names, and a moved hop fails here rather
+        // than passing with zero hits.
+        #expect(code.contains("func persistConversation("), "the persistence hop moved")
+        // The retired per-row shape stays retired.
+        #expect(!code.contains("embedMessage("), "the per-row embedding path came back")
+        // One indexing call, and the rows are collected on the way: one append inside the row
+        // loop plus one for the assistant reply.
+        #expect(count("indexMessages(", in: code) == 1, "indexing is no longer one call per turn")
+        #expect(
+            count("pending.append(", in: code) == 2,
+            "expected the row-loop append and the assistant-row append")
+    }
+
+    @Test("the batch rides the seam the wire already uses, once")
+    func batchRidesTheExistingSeam() throws {
+        let code = trustCodeOnly(
+            try trustSource("Sources/ocoreai/SQLite/SemanticSearch.swift"))
+        #expect(code.contains("func indexMessages("), "the batch entry point moved")
+        // Exactly one batch call for the whole turn. `embedTextsDetailed` is the wire's route and
+        // `embedText(` belongs to the query path in `search`, so neither may appear here twice or
+        // stand in for the batch.
+        #expect(count("embeddingService.embedTexts(", in: code) == 1)
+        #expect(
+            !code.contains("embeddingService.embedTextsDetailed(")
+                || code.contains("func embedTextsDetailed("))
+    }
+}

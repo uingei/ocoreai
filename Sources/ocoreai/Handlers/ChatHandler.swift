@@ -2005,6 +2005,11 @@ func persistConversation(
             try await compressor.transcriptAscending(sessionId, limit: incoming.count))
         let additions = SessionTranscript.newEntries(existing: stored, incoming: incoming)
 
+        /// This turn's rows, embedded in one pass after the last row exists. Collected rather
+        /// than embedded per row: a first turn's `additions` are the whole client history, so the
+        /// per-row shape paid one embedder load and one forward per message.
+        var pending: [(id: Int64, text: String)] = []
+
         for entry in additions {
             let text = entry.content
             // The same per-row rule the session total sums against, so the number that
@@ -2018,12 +2023,7 @@ func persistConversation(
                     await enginePool.countContentTokens(modelId: modelId, text: text)
                     ?? bytesFallback,
             )
-            // Embed for semantic search (fire-and-forget, non-blocking)
-            if let ss = semanticSearch {
-                Task {
-                    await ss.embedMessage(rowId, text: text)
-                }
-            }
+            pending.append((id: rowId, text: text))
         }
 
         // Persist assistant response
@@ -2036,11 +2036,12 @@ func persistConversation(
             // content-only tokenizing would not see.
             tokenCount: outputTokens,
         )
-        // Embed assistant response for semantic search
-        if let ss = semanticSearch {
-            Task {
-                await ss.embedMessage(assistantRowId, text: assistantContent)
-            }
+        pending.append((id: assistantRowId, text: assistantContent))
+
+        // One indexing pass for the turn, still off the response path: persistence already runs
+        // after the client has its answer.
+        if let ss = semanticSearch, !pending.isEmpty {
+            Task { await ss.indexMessages(pending) }
         }
     } catch {
         // Non-fatal. Response already sent to client

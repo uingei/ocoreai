@@ -52,6 +52,18 @@ line-cite-anchor gate that blocked on this shape was retired 11-16.
   logs one `Embedding model loaded` **and** the handler makes one indexing call; instrument is the
   same `serve` + one turn + `grep -c` pair, plus `ToolSurfaceHonestyTests`-shaped count if a scan is
   wanted. Whose call: whoever owns `ChatHandler.swift` next.
+  **Closed 12-23, same day — the ownership blocker ended when that session's refactor landed.** The
+  handler now collects the turn's rows and makes one `SemanticSearch.indexMessages` call; the
+  per-row `embedMessage`/`embedMessage_impl` pair is gone (it had no second caller). Both halves of
+  the closing condition measured on one turn against a throwaway `OCOREAI_DATA_DIR`: one
+  `Embedding model loaded`, one indexing call, zero `semantic embed` warnings, and **5 rows / 5 rows
+  carrying a vector** — so the batch indexes rather than silently dropping. The count 5 is also the
+  corroboration for the coalescing row above: five added rows were the five callers that raced one
+  load. Gate: `PostTurnIndexBatchingTests`, red-sampled by deleting the assistant-row append.
+  **What is not closed**: the batch has no upper bound, because the wire's own `embeddingsHandler`
+  does not bound `input.texts` either. Adding one here would be an unrequested guard against a
+  failure nobody has measured; if a large history ever bursts a single batch, that measurement is
+  what earns the bound.
 
 ## Batch 12-22b. Two rows opened by the turn-ceiling round
 
