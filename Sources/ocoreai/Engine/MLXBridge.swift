@@ -1380,6 +1380,10 @@ actor EmbeddingService {
     /// Lazy singleton. Loads model on first `embed(_:)` call.
     private var container: EmbedderModelContainer?
 
+    /// The load attempt in flight, so a caller that arrives while one is running joins it
+    /// instead of starting another one (`ensureContainer`).
+    private var inFlight: Task<EmbedderModelContainer, Error>?
+
     /// Circuit breaker: first total-load failure time (all candidates failed).
     /// While `Date().timeIntervalSince(this) < reloadCooldown` the service
     /// refuses new load attempts. Without this, an HF outage makes EVERY
@@ -1402,6 +1406,17 @@ actor EmbeddingService {
     ) -> Bool {
         guard let lastFailure else { return false }
         return now.timeIntervalSince(lastFailure) < cooldown
+    }
+
+    /// Stands in for one whole load attempt, or nil for the shipped path. It exists so the
+    /// coalescing in `ensureContainer` can be driven without weights: `EmbedderModelContainer`
+    /// cannot be constructed without real tensors, so the attempt is the smallest thing a test
+    /// can replace and still observe. It replaces the attempt only — the breaker predicate, the
+    /// candidate ladder and both refusal words stay the real code.
+    nonisolated let loadAttemptOverride: (@Sendable () async throws -> EmbedderModelContainer)?
+
+    init(loadAttemptOverride: (@Sendable () async throws -> EmbedderModelContainer)? = nil) {
+        self.loadAttemptOverride = loadAttemptOverride
     }
 
     /// The instance face of `embeddingDimension` (its one consumer is the load-failure log below);
@@ -1484,6 +1499,27 @@ actor EmbeddingService {
     private func ensureContainer() async throws -> EmbedderModelContainer {
         if let container { return container }
 
+        // An actor releases its isolation at every `await`, so the guard above is not a latch
+        // by itself: every caller that arrived before the first assignment landed walked into
+        // a load of its own. Measured 12-23 on a live turn — one persisted turn's first index
+        // started five 350M embedder loads at once and four containers were dropped
+        // un-released. Callers join the attempt in flight; `HearingProbeState.once` uses the
+        // same shape for the same reason.
+        if let running = inFlight { return try await running.value }
+
+        let override = loadAttemptOverride
+        let task = Task<EmbedderModelContainer, Error> {
+            if let override { return try await override() }
+            return try await self.loadCandidates()
+        }
+        inFlight = task
+        defer { inFlight = nil }
+        return try await task.value
+    }
+
+    /// One load attempt: the breaker, then the candidates in order. Its own function so
+    /// `ensureContainer` has exactly one thing to coalesce.
+    private func loadCandidates() async throws -> EmbedderModelContainer {
         // Circuit breaker: throttle load attempts after a total failure so an
         // HF outage degrades to one probe per cooldown window instead of a
         // per-message retry storm (see `loadFailedAt` doc).

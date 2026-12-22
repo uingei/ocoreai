@@ -116,3 +116,93 @@ struct EmbedderWeightsResolutionTests {
         #expect(!code.contains("refs/main"), "no ad-hoc refs/main resolution remains in MLXBridge")
     }
 }
+
+/// An actor releases its isolation at every `await`, so `ensureContainer`'s
+/// `if let container { return container }` is not a latch on its own: every caller that
+/// arrived before the first assignment landed started a load of its own. Measured 12-23
+/// against a live turn — one persisted turn's first index started five 350M embedder
+/// loads at once, and four containers were dropped un-released.
+///
+/// Driven without weights: `EmbedderModelContainer` cannot be built without real tensors,
+/// so `loadAttemptOverride` replaces the whole attempt and the attempt count is the
+/// observation. Each caller is answered by the attempt that served it, so the answers
+/// name the attempts their group saw — a caller that started a second load says so itself
+/// instead of being counted as a join.
+@Suite("EmbeddingService coalesces concurrent loads")
+struct EmbeddingLoadCoalescingTests {
+
+    /// How many callers race one in-flight attempt. Chosen so a latch that only ever
+    /// coalesces two of them still reddens.
+    private static let callers = 20
+
+    /// The hold that makes the race a sequence: while it is closed no attempt can finish,
+    /// so `inFlight` stays set and every caller that enters joins attempt 1.
+    private static let holdGraceNanos: UInt64 = 300_000_000
+
+    private actor LoadLedger {
+        private var attempts = 0
+        private var notedCallers = 0
+        private var parked: [CheckedContinuation<Void, Never>] = []
+
+        func noteCaller() { notedCallers += 1 }
+        var callerCount: Int { notedCallers }
+        var attemptCount: Int { attempts }
+
+        /// Enters an attempt and parks it until `release`. Every attempt parks, including
+        /// the ones a broken latch would have started, so a regression reddens the counts
+        /// instead of hanging the suite.
+        func beginAttempt() async -> Int {
+            attempts += 1
+            await withCheckedContinuation { parked.append($0) }
+            return attempts
+        }
+
+        func release() {
+            let waiting = parked
+            parked = []
+            for continuation in waiting { continuation.resume() }
+        }
+    }
+
+    @Test("callers arriving during a load join it, and exactly one attempt runs")
+    func concurrentCallersJoinOneAttempt() async throws {
+        let ledger = LoadLedger()
+        let service = EmbeddingService(loadAttemptOverride: {
+            let attempt = await ledger.beginAttempt()
+            throw EmbeddingService.EmbeddingError.modelLoadFailed("attempt \(attempt)")
+        })
+
+        var callers: [Task<String, Never>] = []
+        for _ in 0 ..< Self.callers {
+            callers.append(
+                Task {
+                    await ledger.noteCaller()
+                    do {
+                        _ = try await service.embedText("semantic index row")
+                        return "answered"  // unreachable: every attempt throws
+                    } catch let error as EmbeddingService.EmbeddingError {
+                        if case .modelLoadFailed(let message) = error { return message }
+                        return error.errorDescription ?? "unnamed"
+                    } catch {
+                        return "unexpected:\(error)"
+                    }
+                })
+        }
+
+        // Every caller has started. The grace period is a timing assumption and is named
+        // as one: it cannot make this pass quietly, because a caller that had not reached
+        // the actor by then starts attempt 2 and answers "attempt 2" — a false red, never
+        // a false green.
+        while await ledger.callerCount < Self.callers {
+            try await Task.sleep(nanoseconds: 2_000_000)
+        }
+        try await Task.sleep(nanoseconds: Self.holdGraceNanos)
+        await ledger.release()
+
+        var answers: [String] = []
+        for caller in callers { answers.append(await caller.value) }
+        let attempts = await ledger.attemptCount
+        #expect(answers.allSatisfy { $0 == "attempt 1" }, "answers: \(answers)")
+        #expect(attempts == 1, "attempts started: \(attempts)")
+    }
+}

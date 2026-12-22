@@ -14,6 +14,23 @@ its own account (the 12-03 repair-queue ruling). Exempt from the count: pinned c
 row). The script is a report, not a gate: new gates are frozen until `ours-adoption` moves, and the
 line-cite-anchor gate that blocked on this shape was retired 11-16.
 
+## Batch 12-23. One row left open by the embedder coalescing round
+
+- **The post-turn index still fans out one task per message (Handlers/, SQLite/).** Measured 12-23:
+  `persistConversation` wraps each added row in its own `Task`, and `SemanticSearch.embedMessage`
+  spawns a second `Task` inside itself, so the outer one buys nothing — `embedMessage` is `async` only
+  to be callable from the handler. The load race this round closed was the expensive half; what
+  remains is N serialized forward passes where one batched call would do, and **the batch seam
+  already exists** (`EmbeddingService.embedTexts` / `embedTextsDetailed`, already used by the wire's
+  `/v1/embeddings` at `ChatCompletionsRouter.swift`'s `embeddingsHandler`). So this is
+  "extend an existing seam", not new machinery: collect the turn's `(rowId, text)` pairs and make one
+  call. Held this round for an ownership reason, not an engineering one — the call site is in
+  `ChatHandler.swift`, which another session is mid-edit on (two hunks removing `ThinkingTelemetry`),
+  and committing that path would commit their unfinished work. Closing condition: one persisted turn
+  logs one `Embedding model loaded` **and** the handler makes one indexing call; instrument is the
+  same `serve` + one turn + `grep -c` pair, plus `ToolSurfaceHonestyTests`-shaped count if a scan is
+  wanted. Whose call: whoever owns `ChatHandler.swift` next.
+
 ## Batch 12-22b. Two rows opened by the turn-ceiling round
 
 - **The turn ceiling has no live end-to-end proof on a real model (Engine/, Tools/).** `TurnBudget`
@@ -1156,6 +1173,13 @@ it waits honestly; every behavior change named here rides an existing flag or re
   `ensureContainer()` calls against a real embedder load, and no scripted-embedder seam or live-load seat
   exists — an ungated loader change is a claim, not a fix (invariant 1). Whose call: engine, next round
   that can seat the load. Instrument: `serve` + one turn, then the two `grep -c` counts above.
+  **Closed 12-23 — the seat was built, and it needs no weights.** The blocker named above was
+  "no scripted-embedder seam": `EmbeddingService.loadAttemptOverride` replaces one whole load
+  *attempt*, which is the smallest thing a test can substitute and still observe, because
+  `EmbedderModelContainer` cannot be constructed without real tensors. `EmbeddingLoadCoalescingTests`
+  races 20 callers at one in-flight attempt and was red-sampled by removing the latch (20 callers →
+  20 attempts, every answer `"attempt 20"`). The live count moved 5 → 1 on the same request. What is
+  **not** closed is the caller's fan-out; see the 12-23 batch below.
 - **Prefix questions ruled by the field's shipped shape**. Sglang keys identity in, so a cross-
   conversation share misses, never collides (`hicache_key_scheme.py:34`), and no serving tree refuses
   a changed instruction. Vllm logs and degrades to a standard completion (`message_assembly.py:99`).
