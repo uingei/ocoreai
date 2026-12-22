@@ -502,9 +502,9 @@ final class ChatState {
     /// sites to tell a stale binding from the session the user asked for.
     private(set) var sessionId: Int64?
 
-    /// Stable UUID string passed to InferenceRequest.sessionId.
-    /// persists across multiple chat() calls within the same conversation,
-    /// so ThinkingBudget adaptive calibration and ComplexityAnalyzer tracking actually work.
+    /// Stable UUID string passed to InferenceRequest.sessionId. Persists across the
+    /// chat() calls of one conversation, so the per-session keys that must survive a turn
+    /// (the discovered tool surface, the pooled session) stay one key.
     private var inferenceSessionId: String?
 
     /// Current model for session scoping.
@@ -939,9 +939,8 @@ final class ChatState {
                 await ProjectStore.shared.addSession(sid, to: project)
                 SessionWorkspace.setDirectory(folder)
             }
-            // Create a stable inference session UUID that persists across
-            // multiple chat() calls. ThinkingBudget adaptive calibration requires
-            // a consistent key to accumulate quality multipliers.
+            // A stable inference session UUID that persists across multiple chat()
+            // calls: the surfaces keyed by it are per-conversation, not per-turn.
             inferenceSessionId = "chat-\(UUID().uuidString.prefix(8))"
             // Recover slice 1: new session activated → hydrate its task state (empty session = clear the panel)
             if let sid = sessionId {

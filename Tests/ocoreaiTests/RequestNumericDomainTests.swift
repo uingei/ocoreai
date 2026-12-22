@@ -455,8 +455,6 @@ struct MalformedRequestHTTPTests {
         let mb = MessageBuilder(
             systemPromptBuilder: SystemPromptBuilder(basePrompt: "test"),
             sessionCompressor: SessionCompressor(store: mbStore, fts: FTS5Search(store: mbStore)),
-            complexityAnalyzer: ComplexityAnalyzer(),
-            thinkingBudget: ThinkingBudget()
         )
 
         return try await buildApplication(

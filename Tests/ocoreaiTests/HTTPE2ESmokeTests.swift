@@ -86,8 +86,6 @@ struct HTTPHandlerE2ESmokeTests {
         let mb = MessageBuilder(
             systemPromptBuilder: SystemPromptBuilder(basePrompt: "test"),
             sessionCompressor: SessionCompressor(store: mbStore, fts: mbFts),
-            complexityAnalyzer: ComplexityAnalyzer(),
-            thinkingBudget: ThinkingBudget()
         )
 
         let scheduler = SchedulerActor(

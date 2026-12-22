@@ -1,13 +1,20 @@
 // Copyright © 2026 uingei@163.com.
 // Licensed under MIT.
-/// A calibration input must be measured, never defaulted.
+/// The per-turn reducer must see the turn it reports on.
 ///
 /// Measured before this suite: the fast path's post-stream quality signal passed
 /// `toolCallCount: 0` while the very same stream forwarded every tool call to the UI, and
 /// `DirectInferenceResult.toolCallParts` was documented as "Populated when AgentLoop ran
 /// multiple iterations" after that coordinator had been deleted for having zero callers,
 /// a condition that can no longer occur. Both fed the thinking-budget loop a picture of the
-/// turn that was not the turn, and the loop that tunes the budget steers on it.
+/// turn that was not the turn.
+///
+/// The signal itself is gone — it was the scaffold lane's calibration input, and the lane was
+/// deleted (`scripts/eval/scaffold-ablation/PREREGISTRATION.md`). What survives is the premise
+/// it stood on: `TurnAccumulator` is the one reducer over `InferenceEvent.Kind`, and a fast path
+/// that stopped running it, or stopped seeing the tool calls it forwards, would misreport every
+/// face downstream. The `toolCallCount` pins went with the signal; a scan whose needle no
+/// longer exists in the file passes vacuously, which is worse than no scan.
 ///
 /// Scans floor their own premises so a regex that stopped matching fails the run.
 
@@ -39,14 +46,11 @@ private func occurrences(of needle: String, in text: String) -> Int {
 @Suite("Telemetry inputs — measured, never defaulted")
 struct TelemetryTruthfulnessTests {
 
-    @Test("the fast-path quality signal counts the tool calls it forwarded")
-    func qualitySignalCountsToolCalls() throws {
+    @Test("both fast paths run the one reducer and see the tool calls they forward")
+    func fastPathsRunTheReducer() throws {
         let src = try readSource("Sources/ocoreai/Client/DirectInferenceClient.swift")
-        // A literal zero in a turn-scoped signal is the defect: this stream does run tools.
-        #expect(occurrences(of: "toolCallCount: 0", in: src) == 0, "a defaulted count is a lie")
-        // 12-07: counting moved into `TurnAccumulator` (gated by TurnAccumulatorTests at exact
-        // values); the signal must read the collected calls, never a re-derived local.
-        #expect(occurrences(of: "toolCallCount: acc.toolCalls.count", in: src) == 1)
+        // Two call sites (the bridge and the direct path), because a fast path that skips the
+        // reducer is exactly the defect this suite was written for.
         #expect(occurrences(of: "acc.consume(event.kind)", in: src) >= 2)
         // Premises: the counter sits where tool calls are seen, and this file really does
         // forward them (if that ever stops being true, the pin above is meaningless).

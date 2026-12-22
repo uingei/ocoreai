@@ -299,7 +299,7 @@ Supported backends: `coreai` (macOS 27+ SDK, requires `#available` runtime check
 | **MCP** | `MCP/` | JSON-RPC 2.0 tool server via stdio transport |
 | **Multimodal** | `Multimodal/` | Camera, screen, audio I/O, TTS (Apple Speech), Vision OCR |
 | **Security** | `Security/` | ContentGuard, StructuredLogger, audit trail, global crash handler, intent/natural-language classifiers, self-correction pipeline |
-| **Reasoning** | `Reasoning/` | ComplexityAnalyzer, ThinkingBudget (adaptive reasoning depth) |
+| **Reasoning** | `Reasoning/` | ConversationCompaction (durable history compaction) |
 | **Profiling** | `Profiling/` | TimingHooks (latency/TTFB) |
 | **Metrics** | `Metrics/` | Prometheus metrics collection and export |
 | **Locale** | `Localization/` | i18n (en, zh-Hans shipped; ja, ko, fr, es defined) |

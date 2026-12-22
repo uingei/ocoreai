@@ -49,9 +49,7 @@ the renderer. Disclosure roles before the fix: `[system, system, user]`.
   caller's own order, and join them (empty ones dropped rather than turned into blank turns).
   `buildMessages` starts from the remaining conversation; Phase 3 composes
   `clientInstructions = ([top-level system field] + inline) → joined`, ahead of workspace /
-  skills / memory, into the **one** system message generation actually reads. Phase 7's
-  fallback reads the filtered conversation, so a system-only request can no longer be scored as
-  if the system text were the user's question.
+  skills / memory, into the **one** system message generation actually reads.
 - `Engine/SessionPool.swift`, `canReusePooledSession(cachedMessageCount:commonPrefixCount:
   instructionsMatch:)` gained the second premise. `ChatSession.instructions` is a stored property
   the processor prepends at prefill, so a session that survives into a turn with different

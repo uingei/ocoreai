@@ -1260,31 +1260,6 @@ private func nonStreamWithToolCalling(
     await metrics.incrementTokens(kind: "generated", count: acc.outputTokenCount)
     await metrics.incrementTokens(kind: "prompt", count: observedInputTokens)
 
-    /// Post-inference quality signal → ThinkingBudget calibration loop.
-    // Complexity is cached in MessageBuilder from the buildMessages call upstream.
-    // OcoreaiEngine is @MainActor → cross-actor property access requires await.
-    // This is a fire-and-forget calibration signal. Failures are silently ignored.
-    let budget = await OcoreaiEngine.shared.activeThinkingBudget
-    // Key the calibration write by the SAME key the read path uses
-    // (MessageBuilderContext.sessionId = raw session_id), not the Int64-ized
-    // self-correction key. Previously non-numeric session ids Int64-ized to "0",
-    // so recordQuality landed on a key scaffolding() never read → the adaptive
-    // loop was a silent no-op (and sessionless traffic polluted a shared "0").
-    if let budget, let sessionKey = request.sessionID {
-        let complexity =
-            await OcoreaiEngine.shared.activeMessageBuilder?.lastComplexityScore()?.composite ?? 0.5
-        _ = await ThinkingTelemetry.signal(
-            sessionId: sessionKey,
-            complexity: complexity,
-            outputTokens: acc.outputTokenCount,
-            maxTokens: options.maxTokens ?? 4096,
-            iterationCount: 1,
-            toolCallCount: acc.toolCalls.count,
-            finishReason: engineFinishWord,
-            budget: budget
-        )
-    }
-
     /// Assemble full ChatCompletion response with usage statistics.
     let completion = ChatCompletion(
         id: requestId,
@@ -1969,31 +1944,6 @@ private func streamWithToolCalling(
         }
 
         logger.info("Stream request completed")
-
-        /// Post-stream quality signal → ThinkingBudget calibration loop.
-        // Stream path: no agentResult, send raw signals.
-        // Resolve async properties before if-let guard:
-        //  - OcoreaiEngine is @MainActor → property access is async
-        //  - MessageBuilder.lastComplexityScore() is actor-isolated → async
-        let budget = await OcoreaiEngine.shared.activeThinkingBudget
-        let mbuilder = await OcoreaiEngine.shared.activeMessageBuilder
-        // Stream path: write the calibration under the SAME key the read path uses
-        // (request.sessionID) so scaffolding() actually sees the recorded quality.
-        // Sessionless stream traffic skips calibration entirely (was previously
-        // polluting a shared "stream-unknown" bucket. A cross-session leak).
-        if let budget, let sessionKey = request.sessionID {
-            let complexity = await mbuilder?.lastComplexityScore()?.composite ?? 0.5
-            _ = await ThinkingTelemetry.signal(
-                sessionId: sessionKey,
-                complexity: complexity,
-                outputTokens: acc.outputTokenCount,
-                maxTokens: options.maxTokens ?? 4096,
-                iterationCount: 1,
-                toolCallCount: 0,
-                finishReason: "stop",
-                budget: budget
-            )
-        }
 
         continuation.finish()
     }

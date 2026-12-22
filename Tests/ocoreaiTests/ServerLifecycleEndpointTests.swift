@@ -66,7 +66,7 @@ struct ServerLifecycleEndpointTests {
         let mb = MessageBuilder(
             systemPromptBuilder: SystemPromptBuilder(basePrompt: "t"),
             sessionCompressor: SessionCompressor(store: mbStore, fts: mbFts),
-            complexityAnalyzer: ComplexityAnalyzer(), thinkingBudget: ThinkingBudget())
+        )
         let scheduler = SchedulerActor(maxQueueSize: 4, memoryTracker: nil, log: log)
         let app = try await buildApplication(
             enginePool: enginePool,

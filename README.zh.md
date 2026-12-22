@@ -240,7 +240,7 @@ memory:
 | **MCP** | `MCP/` | JSON-RPC 2.0 工具服务器（stdio 传输） |
 | **多模态** | `Multimodal/` | 摄像头、屏幕、音频 I/O、TTS（Apple Speech）、Vision OCR |
 | **安全** | `Security/` | ContentGuard、结构化日志、审计、全局崩溃处理、意图/自然语言分类器、自校正管线 |
-| **推理** | `Reasoning/` | ComplexityAnalyzer、ThinkingBudget（自适应推理深度） |
+| **推理** | `Reasoning/` | ConversationCompaction（历史压缩） |
 | **分析** | `Profiling/` | TimingHooks（延迟/TTFB） |
 | **指标** | `Metrics/` | Prometheus 指标采集与导出 |
 | **本地化** | `Localization/` | i18n（en、zh-Hans 全表；ja、ko、fr、es 已在 `OCALocale` 定义但无翻译表，未进 UI 选择器） |

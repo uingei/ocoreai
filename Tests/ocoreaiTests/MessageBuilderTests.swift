@@ -1,15 +1,15 @@
 // Copyright © 2026 uingei@163.com.
 // Licensed under MIT.
-/// MessageBuilderTests.swift. Tests for the 7-phase message assembly pipeline
+/// MessageBuilderTests.swift. Tests for the message assembly pipeline
 ///
 /// Tests real production paths by constructing the full actor chain:
-/// SQLiteStore → FTS5Search → SessionCompressor, plus ComplexityAnalyzer + ThinkingBudget.
+/// SQLiteStore → FTS5Search → SessionCompressor.
 ///
 /// Focus:
 ///  - System prompt injection (Phase 1-4)
 ///  - Tool definition injection (Phase 5)
 ///  - Empty-message guard (Phase 6)
-///  - Complexity caching (lastComplexityScore)
+///  - The system message carries exactly what the phases above wrote (no turn-local mutation)
 
 import Foundation
 import Logging
@@ -33,14 +33,9 @@ private func makeFixture() async throws -> MessageBuilder {
 
     let compressor = SessionCompressor(store: store, fts: fts)
 
-    let analyzer = ComplexityAnalyzer()
-    let budget = ThinkingBudget()
-
     return MessageBuilder(
         systemPromptBuilder: spb,
         sessionCompressor: compressor,
-        complexityAnalyzer: analyzer,
-        thinkingBudget: budget
     )
 }
 
@@ -54,14 +49,9 @@ private func makeFixtureNoRegistry() async throws -> MessageBuilder {
     let spb = SystemPromptBuilder(basePrompt: "You are an AI assistant.")
     let compressor = SessionCompressor(store: store, fts: fts)
 
-    let analyzer = ComplexityAnalyzer()
-    let budget = ThinkingBudget()
-
     return MessageBuilder(
         systemPromptBuilder: spb,
         sessionCompressor: compressor,
-        complexityAnalyzer: analyzer,
-        thinkingBudget: budget
     )
 }
 
@@ -84,6 +74,39 @@ struct SystemPromptInjectionTests {
             return
         }
         #expect(content.contains("You are an AI assistant"))
+    }
+
+    @Test("the system message carries no turn-local scaffold text")
+    func systemMessageCarriesNoScaffold() async throws {
+        // The scaffold lane (ComplexityAnalyzer → ThinkingBudget → a Phase-7 append) is deleted,
+        // not flagged off: what the phases above write is what the turn sends, on every face.
+        // The prompt that used to trigger it — a code-shaped query over a long transcript.
+        let builder = try await makeFixture()
+        let msgs: [Message] = (0 ..< 20).map { i in
+            Message(role: i % 2 == 0 ? "user" : "assistant", content: "refactor the parser \(i)")
+        }
+        let ctx = MessageBuilderContext(
+            modelId: "test",
+            rawMessages: msgs,
+            userSystemPrompt: nil,
+            tools: nil,
+            sessionId: "no_scaffold"
+        )
+        let built = try await builder.buildMessages(context: ctx)
+        #expect(built.first?.role == "system")
+        guard case .text(let content) = built.first?.content else {
+            Issue.record("System message should have .text content")
+            return
+        }
+        #expect(
+            content.hasPrefix("You are an AI assistant."),
+            "the built prompt must arrive first, not behind injected text. Got: '\(content.prefix(80))'"
+        )
+        for marker in ["## Reasoning Protocol", "## Code Protocol", "PERCEIVE"] {
+            #expect(
+                !content.contains(marker),
+                "turn-local scaffold '\(marker)' must not reach the system message")
+        }
     }
 
     @Test("user system prompt overrides built prompt and takes priority")
@@ -214,14 +237,10 @@ struct EmptyMessageGuardTests {
         let fts = FTS5Search(store: store)
         let spb = SystemPromptBuilder(basePrompt: "")  // Empty base prompt
         let compressor = SessionCompressor(store: store, fts: fts)
-        let analyzer = ComplexityAnalyzer()
-        let budget = ThinkingBudget()
 
         let builder = MessageBuilder(
             systemPromptBuilder: spb,
             sessionCompressor: compressor,
-            complexityAnalyzer: analyzer,
-            thinkingBudget: budget
         )
         let ctx = MessageBuilderContext(
             modelId: "test",
@@ -248,108 +267,5 @@ struct EmptyMessageGuardTests {
             built.isEmpty,
             "empty basePrompt must yield empty output (empty-guard contract). Got: '\(built.prefix(120))'"
         )
-    }
-}
-
-@Suite("MessageBuilder — Phase 7: reasoning scaffold injection")
-struct ReasoningScaffoldTests {
-    @Test("code query with large context injects scaffold into system message")
-    func codeQueryScaffoldInjected() async throws {
-        let builder = try await makeFixture()
-        // Build a message list with enough messages to push complexity up
-        // (messageCount feeds complexityAnalyzer → higher score → scaffold injection)
-        let msgs: [Message] = (0 ..< 20).map { i in
-            Message(role: i % 2 == 0 ? "user" : "assistant", content: "iteration \(i)")
-        }
-        let ctx = MessageBuilderContext(
-            modelId: "test",
-            rawMessages: msgs,
-            userSystemPrompt: nil,
-            tools: nil,
-            sessionId: "scaffold_test"
-        )
-        let result = try await builder.buildMessages(context: ctx)
-        // Verify system message exists
-        #expect(result.first?.role == "system")
-        // Verify scaffold was injected (code-related keywords + large messageCount → scaffold)
-        guard case .text(let sysContent) = result.first?.content else {
-            Issue.record("System message should have .text content")
-            return
-        }
-        // ComplexityAnalyzer classifies multi-message code context as higher complexity.
-        // ThinkingBudget injects scaffold for non-simple bands → system message grows.
-        let basePrompt = "You are an AI assistant."
-        let baselineLength = basePrompt.count
-        #expect(
-            sysContent.count - baselineLength > 10,
-            "Scaffold should expand system message by >10 chars (delta: \(sysContent.count - baselineLength), base: \(baselineLength))"
-        )
-    }
-
-    @Test("simple factual query may skip scaffold due to zero-overhead path")
-    func simpleQuerySkipsScaffold() async throws {
-        let builder = try await makeFixture()
-        let ctx = MessageBuilderContext(
-            modelId: "test",
-            rawMessages: [Message(role: "user", content: "Hi")],
-            userSystemPrompt: nil,
-            tools: nil,
-            sessionId: "simple_scaffold"
-        )
-        let msgs = try await builder.buildMessages(context: ctx)
-        #expect(msgs.first?.role == "system")
-        guard case .text(let sysContent) = msgs.first?.content else {
-            Issue.record("System message should have .text content")
-            return
-        }
-        // "Hi" → factual/casual in simple band → ThinkingBudget returns "" (zero overhead)
-        // System message stays at baseprompt size only
-        #expect(
-            sysContent.contains("You are an AI assistant"),
-            "Base prompt should be present in system message"
-        )
-        #expect(
-            !sysContent.contains("## Reasoning Protocol")
-                && !sysContent.contains("## Code Protocol"),
-            "Simple casual query should NOT inject scaffold"
-        )
-    }
-}
-
-@Suite("MessageBuilder — complexity cache query")
-struct ComplexityCacheTests {
-    @Test("lastComplexityScore is nil before build")
-    func lastScoreNil() async throws {
-        let builder = try await makeFixture()
-        #expect(await builder.lastComplexityScore() == nil)
-    }
-
-    @Test("code-related query results in .code task type")
-    func codeTaskTypeDetected() async throws {
-        let builder = try await makeFixture()
-        let ctx = MessageBuilderContext(
-            modelId: "test",
-            rawMessages: [
-                Message(
-                    role: "user", content: "Write a Python function that reverses a linked list")
-            ],
-            userSystemPrompt: nil,
-            tools: nil,
-            sessionId: "s1"
-        )
-        _ = try await builder.buildMessages(context: ctx)
-        let score = await builder.lastComplexityScore()
-        #expect(score != nil, "Complexity score should be populated after build")
-        // "function", "reverses", "linked list" → .code via keyword match
-        #expect(
-            score?.taskType == .code,
-            "Python linked-list prompt should be classified as .code (got \(score?.taskType.rawValue ?? "nil"))"
-        )
-        // Verify score composite is populated. Code task should yield a positive score
-        // ComplexityAnalyzer: 20 messages (messageCount=20 → complexity ≥ 0.15)
-        // + code keywords → task multiplier → composite ≥ 0.2
-        #expect(
-            score?.composite ?? 0 >= 0.2,
-            "Code task composite should be ≥ 0.2 (got \(score?.composite ?? 0))")
     }
 }

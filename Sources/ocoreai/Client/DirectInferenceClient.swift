@@ -18,11 +18,8 @@ import Foundation
 
 /// Single shared key for sessionless (nil `sessionId`) inference calls.
 ///
-/// The calibration read path (``MessageBuilder`` → ``ComplexityAnalyzer``/
-/// ``ThinkingBudget``) and the write path (``ThinkingTelemetry``) must agree on
-/// the key or the adaptive loop is a silent no-op. A shared constant (rather than
-/// a fresh ``UUID`` per call) keeps sessionless traffic on ONE bounded key and
-/// guarantees read/write alignment.
+/// Sessionless traffic shares ONE key so every per-session ledger (the engine pool's,
+/// the session compressor's) sees one bucket instead of a fresh unbounded key per call.
 private let _sessionlessKey = "sessionless"
 
 struct InferenceRequest {
@@ -604,28 +601,6 @@ extension DirectInferenceClient {
                 reasoningTokenCount: acc.observedReasoningTokens,
                 mptMetrics: mpt
             ))
-        // Post-stream quality signal → ThinkingBudget calibration loop.
-        // Fire-and-forget: failures silently ignored to avoid blocking stream end.
-        if let budget = OcoreaiEngine.shared.activeThinkingBudget {
-            let outputLen: Double
-            if let tokens = engineOutputTokens, tokens > 0 {
-                outputLen = min(1.0, Double(tokens) / Double(effectiveMaxTokens ?? 4096))
-            } else {
-                outputLen = 0.0
-            }
-            let qualityInput = ThinkingQualityInput(
-                complexity: 0.5,  // Desktop UI has no upstream ComplexityAnalyzer
-                outputLength: outputLen,
-                iterationCount: 1,
-                toolCallCount: acc.toolCalls.count,
-                finishReason: finishReason
-            )
-            _ = await ThinkingTelemetry.signal(
-                input: qualityInput,
-                sessionId: request.sessionId ?? _sessionlessKey,
-                budget: budget
-            )
-        }
         continuation.finish()
     }
 }

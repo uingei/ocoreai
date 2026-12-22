@@ -150,16 +150,6 @@ public final class OcoreaiEngine {
         _contentGuard
     }
 
-    /// Direct accessor to complexity analyzer. SwiftUI can show reasoning depth.
-    var activeComplexityAnalyzer: ComplexityAnalyzer? {
-        _complexityAnalyzer
-    }
-
-    /// Direct accessor to thinking budget. SwiftUI can show thinking token status.
-    var activeThinkingBudget: ThinkingBudget? {
-        _thinkingBudget
-    }
-
     /// Direct accessor to semantic search. SwiftUI can perform vector similarity search.
     var activeSemanticSearch: SemanticSearch? {
         _semanticSearch
@@ -182,8 +172,6 @@ public final class OcoreaiEngine {
     private var _approvalBroker: ApprovalBroker?
     private var _auditTrail: AuditTrail?
     private var _memoryTracker: MemoryTracker?
-    private var _complexityAnalyzer: ComplexityAnalyzer?
-    private var _thinkingBudget: ThinkingBudget?
     private var _contentGuard: ContentGuard?
     private var _semanticSearch: SemanticSearch?
     /// Config system. Loaded at startup, hot-reload capable
@@ -577,11 +565,6 @@ public final class OcoreaiEngine {
             fts: fts5Search,
         )
 
-        // MARK: - Complexity + Thinking Budget (for Fast Path + Bridge Path)
-
-        _complexityAnalyzer = ComplexityAnalyzer()
-        _thinkingBudget = ThinkingBudget()
-
         // MARK: - ContentGuard (optional owner-facing content filter, OFF by default)
 
         _contentGuard = ContentGuard(runtimeConfig: .init(from: _configSnapshot.safety))
@@ -591,9 +574,7 @@ public final class OcoreaiEngine {
 
         // guard: all components initialized above, safe to unwrap in normal flow
         guard let mbSystemPrompt = _systemPromptBuilder,
-            let mbCompressor = _sessionCompressor,
-            let mbAnalyzer = _complexityAnalyzer,
-            let mbBudget = _thinkingBudget
+            let mbCompressor = _sessionCompressor
         else {
             failStartup("Core components not ready for MessageBuilder")
             return
@@ -601,8 +582,6 @@ public final class OcoreaiEngine {
         _messageBuilder = MessageBuilder(
             systemPromptBuilder: mbSystemPrompt,
             sessionCompressor: mbCompressor,
-            complexityAnalyzer: mbAnalyzer,
-            thinkingBudget: mbBudget,
         )
 
         // The same instance every producer counts into (`MetricsRegistry.shared`); a private

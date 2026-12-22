@@ -68,8 +68,6 @@ struct MiddlewareEnvelopeDisciplineTests {
         let messageBuilder = MessageBuilder(
             systemPromptBuilder: SystemPromptBuilder(basePrompt: "test"),
             sessionCompressor: compressor,
-            complexityAnalyzer: ComplexityAnalyzer(),
-            thinkingBudget: ThinkingBudget()
         )
         let app = try await buildApplication(
             enginePool: EnginePool(

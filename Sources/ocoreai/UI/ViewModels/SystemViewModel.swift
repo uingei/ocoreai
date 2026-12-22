@@ -23,10 +23,6 @@ final class SystemState {
 
     private(set) var auditEntries: [AuditEntry] = []
 
-    // MARK: - Reasoning
-
-    var globalComplexityScore: Double = 0
-
     // MARK: - UI State
 
     var isLoading: Bool = false
@@ -47,10 +43,6 @@ final class SystemState {
         OcoreaiEngine.shared.activeAuditTrail
     }
 
-    private var analyzer: ComplexityAnalyzer? {
-        OcoreaiEngine.shared.activeComplexityAnalyzer
-    }
-
     // MARK: - Loading
 
     func load() async {
@@ -59,7 +51,6 @@ final class SystemState {
         await loadMCPEndpoints()
         await loadTools()
         await loadAudit()
-        await loadComplexity()
     }
 
     func loadMCPEndpoints() async {
@@ -75,11 +66,6 @@ final class SystemState {
     func loadAudit() async {
         guard let t = trail else { return }
         auditEntries = await t.recent(limit: 50)
-    }
-
-    func loadComplexity() async {
-        guard let a = analyzer else { return }
-        globalComplexityScore = await a.globalBaseline()
     }
 
     func refresh() async {

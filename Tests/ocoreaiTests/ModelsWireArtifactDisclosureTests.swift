@@ -44,8 +44,6 @@ struct ModelsWireArtifactDisclosureTests {
             systemPromptBuilder: SystemPromptBuilder(basePrompt: "test"),
             sessionCompressor: SessionCompressor(
                 store: mbStore, fts: FTS5Search(store: mbStore)),
-            complexityAnalyzer: ComplexityAnalyzer(),
-            thinkingBudget: ThinkingBudget()
         )
         return try await buildApplication(
             enginePool: enginePool,

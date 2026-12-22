@@ -14,7 +14,29 @@ its own account (the 12-03 repair-queue ruling). Exempt from the count: pinned c
 row). The script is a report, not a gate: new gates are frozen until `ours-adoption` moves, and the
 line-cite-anchor gate that blocked on this shape was retired 11-16.
 
-## Batch 12-23. One row left open by the embedder coalescing round
+## Batch 12-23. Two rows opened by this round
+
+- **The scaffold deletion landed against its own pre-registration, and the pricing run is owed
+  (Skills/, eval/).** `scripts/eval/scaffold-ablation/PREREGISTRATION.md` froze the rule before any arm
+  ran and its third case reads "an unrunnable arm is not a verdict: the row stays open, **the deletion
+  does not land**". The arms have not run — that directory holds the pre-registration and nothing else,
+  where the precedent `text-ablation/` carries `arms/`, `run_arms.sh`, `ROUND-*.md`, judge scores and a
+  leak audit. The deletion landed anyway on 12-23, and the deviation is stated rather than explained
+  away: the *cost* is measured (+82/+59/+42 prompt tokens by band, on the wire's own counter, in the
+  `completion_tokens` row above) and the *benefit* has never been measured by anyone on any checkpoint
+  (`git log -S scaffold -- CHANGELOG.md` is empty; the two tests over it asserted injection, never
+  help), so "keep" would owe proof of a benefit no round has ever observed. **Residual risk**: the
+  removal is a behaviour change to agent-facing prompt text on every face, and if some band did benefit,
+  that is now invisible — the tree is green, and green says nothing about a prompt that was load-
+  bearing. **Closing condition, and its measured price**: build arm A from the commit before the
+  deletion and arm B from the tree after it, run the default 45-task set at k=3 interleaved A,B,A,B,
+  A,B on `LiquidAI/LFM3-1.7B-MLX-4bit`, and apply the frozen McNemar rule. The machinery already exists
+  and needs no new gate: `_conditions.py` lists `binary` in `KEY_FIELDS` with its own `binary_token()`
+  and calls it "the loop's hypothesis axis", so the two arms' conditions lines may differ in that field
+  alone and `_repeat_stats.py` refuses anything else that moved. Price measured this session rather
+  than guessed: two release builds plus 270 task runs, which the README's own timings put at roughly
+  1.5-3 h of wall clock (`isolated k=2 replays … pass at 23-31 s`, quiet median 9 s). Whose call:
+  whoever owns `scripts/eval/` next, or the owner if a band's behaviour is suspected to have regressed.
 
 - **The post-turn index still fans out one task per message (Handlers/, SQLite/).** Measured 12-23:
   `persistConversation` wraps each added row in its own `Task`, and `SemanticSearch.embedMessage`

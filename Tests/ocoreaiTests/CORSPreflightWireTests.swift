@@ -63,8 +63,6 @@ struct CORSPreflightWireTests {
         let mb = MessageBuilder(
             systemPromptBuilder: SystemPromptBuilder(basePrompt: "test"),
             sessionCompressor: compressor,
-            complexityAnalyzer: ComplexityAnalyzer(),
-            thinkingBudget: ThinkingBudget()
         )
         let scheduler = SchedulerActor(maxQueueSize: 4, memoryTracker: nil, log: Self.log)
         let app = try await buildApplication(

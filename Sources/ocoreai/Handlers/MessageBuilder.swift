@@ -9,13 +9,12 @@
 /// 1. Inject system prompt from SystemPromptBuilder
 /// 2. Recall permanent memory from SessionCompressor (consented per context, off by default)
 /// 3. Inject tool definitions as markdown
-/// 4. Inject adaptive reasoning scaffold (think-thrice-before-acting)
 ///
 /// This is a pure assembly module. It does NOT dispatch inference,
 /// does NOT touch HTTP, and does NOT depend on Hummingbird.
 ///
 /// ### Actor Access:
-/// SystemPromptBuilder, SessionCompressor, ComplexityAnalyzer are actors.
+/// SystemPromptBuilder and SessionCompressor are actors.
 /// MessageBuilder holds unowned references and serializes accesses.
 
 import Foundation
@@ -173,25 +172,15 @@ func logAssembledPrompt(
 actor MessageBuilder {
     private let systemPromptBuilder: SystemPromptBuilder
     private let sessionCompressor: SessionCompressor
-    private let complexityAnalyzer: ComplexityAnalyzer
-    private let thinkingBudget: ThinkingBudget
 
     /// Internal initializer. Takes actor references directly.
     init(
         systemPromptBuilder: SystemPromptBuilder,
         sessionCompressor: SessionCompressor,
-        complexityAnalyzer: ComplexityAnalyzer,
-        thinkingBudget: ThinkingBudget,
     ) {
         self.systemPromptBuilder = systemPromptBuilder
         self.sessionCompressor = sessionCompressor
-        self.complexityAnalyzer = complexityAnalyzer
-        self.thinkingBudget = thinkingBudget
     }
-
-    /// Last analyzed complexity score. Cached so ChatHandler can peek at `taskType`
-    /// without duplicating the classification work.
-    private var lastScore: ComplexityScore?
 
     /// Build the complete message list ready for tokenization.
     ///
@@ -335,70 +324,6 @@ actor MessageBuilder {
             )
         }
 
-        // Phase 7: Inject adaptive reasoning scaffold (think-thrice-before-acting)
-        let userMessage =
-            messages.first(where: { $0.role == "user" })?.textContent()
-            ?? conversationMessages.first?.textContent() ?? ""
-
-        // FIX: VLM requests with .parts (images/audio/video) produce empty textContent(),
-        // causing ComplexityAnalyzer to score 0 and ThinkingBudget to return no scaffold.
-        // Detect multimodal messages and provide a fallback for complexity analysis.
-        // Uses Message.mediaPartCount (single source of truth with the engine's
-        // VLM guard. Previously a parallel reduce over ContentPart).
-        let totalMediaParts = messages.reduce(0) { $0 + $1.mediaPartCount }
-        let hasMultimodal = totalMediaParts > 0
-
-        let effectiveInput =
-            if userMessage.isEmpty && hasMultimodal {
-                "[multimodal: \(totalMediaParts) media part(s)]"
-            } else {
-                userMessage
-            }
-        guard !effectiveInput.isEmpty else {
-            return messages  // nothing to analyze, skip scaffold
-        }
-
-        let complexity = await complexityAnalyzer.analyze(
-            input: effectiveInput,
-            messageCount: max(1, messages.count),
-            sessionId: context.sessionId,
-        )
-        lastScore = complexity  // cache for lastComplexityScore()
-        let reasoningScaffold = await thinkingBudget.scaffolding(
-            for: complexity,
-            sessionId: context.sessionId,
-        )
-        if !reasoningScaffold.isEmpty {
-            if let sysIdx = messages.firstIndex(where: { $0.role == "system" }) {
-                switch messages[sysIdx].content {
-                case .text(var existingContent):
-                    existingContent += "\n\n" + reasoningScaffold
-                    messages[sysIdx].content = .text(existingContent)
-                case .none:
-                    messages[sysIdx].content = .text(reasoningScaffold)
-                case .parts:
-                    // System message with .parts. Append scaffold as text part
-                    var parts: [ContentPart]
-                    if case .parts(let p) = messages[sysIdx].content {
-                        parts = p
-                    } else {
-                        parts = []
-                    }
-                    parts.append(ContentPart(type: "text", text: reasoningScaffold, imageUrl: nil))
-                    messages[sysIdx].content = .parts(parts)
-                }
-            } else {
-                // No system message found. Prepend one with the scaffold
-                let sysMsg = Message(role: "system", content: reasoningScaffold)
-                messages.insert(sysMsg, at: 0)
-            }
-        }
-
         return messages
-    }
-
-    /// Return the full complexity score from the last `buildMessages` call.
-    func lastComplexityScore() -> ComplexityScore? {
-        lastScore
     }
 }

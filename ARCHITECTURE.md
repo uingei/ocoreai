@@ -31,7 +31,9 @@
   `MemoryTracker.swift`, `HardwareRouter.swift`, `KVCacheBudget.swift` (floors the token→byte math).
 - **Agent/tool surface**, `Tools/ToolRegistry.swift` is the single chokepoint every tool call
   passes; the mutation ledger and the claim-vs-audit check hang there. `Agents/` holds the approval
-  cache (`approvalCacheKey`) and hooks; `Reasoning/ThinkingBudget.swift` calibrates thinking.
+  cache (`approvalCacheKey`) and hooks. Reasoning tokens are bounded by upstream alone
+  (`GenerationComponents.applyingThinkingBudget`, `Engine/EngineInferenceSupport.swift`); this repo
+  adds no prompt-side reasoning heuristic.
 - **UI**, `UI/` (SwiftUI, `@MainActor`), sessions in SQLite + FTS5; `Multimodal/` for capture,
   hearing (`StreamingConfig` window geometry) and speech.
 

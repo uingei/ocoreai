@@ -59,8 +59,6 @@ struct MiddlewareChainTests {
         let mb = MessageBuilder(
             systemPromptBuilder: SystemPromptBuilder(basePrompt: "test"),
             sessionCompressor: SessionCompressor(store: mbStore, fts: mbFts),
-            complexityAnalyzer: ComplexityAnalyzer(),
-            thinkingBudget: ThinkingBudget()
         )
         let scheduler = SchedulerActor(maxQueueSize: 4, memoryTracker: nil, log: Self.log)
         let app = try await buildApplication(

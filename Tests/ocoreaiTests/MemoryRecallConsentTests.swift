@@ -71,8 +71,7 @@ struct MemoryRecallConsentTests {
         return MessageBuilder(
             systemPromptBuilder: spb,
             sessionCompressor: SessionCompressor(store: store, fts: FTS5Search(store: store)),
-            complexityAnalyzer: ComplexityAnalyzer(),
-            thinkingBudget: ThinkingBudget())
+        )
     }
 
     private func systemText(_ messages: [Message]) -> String {

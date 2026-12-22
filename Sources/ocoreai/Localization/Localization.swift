@@ -535,15 +535,8 @@ public enum StringKey: String, CaseIterable, Sendable {
     case a11yThinkingExpanded = "A11y.ThinkingExpanded"
     case a11yThinkingCollapsed = "A11y.ThinkingCollapsed"
     case errorEngineBusy = "Error.EngineBusy"
-    case systemComplexityScore = "System.ComplexityScore"
-    case systemThinkingBudget = "System.ThinkingBudget"
     case systemClearAudit = "System.ClearAudit"
     case systemClearAuditConfirm = "System.ClearAuditConfirm"
-
-    // System complexity bands,
-    case systemComplexityLow = "System.ComplexityLow"
-    case systemComplexityMedium = "System.ComplexityMedium"
-    case systemComplexityHigh = "System.ComplexityHigh"
 
     // Per-model Inference Params,
     case modelParamsTitle = "Models.ParamsTitle"
@@ -1222,9 +1215,6 @@ enum L10nTables {
         .systemMCPDisconnected: "Disconnected",
         .systemMCPName: "Server",
         .systemMCPCommand: "Command",
-        .systemComplexityLow: "Low",
-        .systemComplexityMedium: "Medium",
-        .systemComplexityHigh: "High",
         .systemToolsSection: "Tools",
         .systemToolsEmpty: "No tools registered",
         .systemAuditSection: "Audit Trail",
@@ -1234,8 +1224,6 @@ enum L10nTables {
         .a11yThinkingExpanded: "expanded",
         .a11yThinkingCollapsed: "collapsed",
         .errorEngineBusy: "A previous reply is still generating. Tap Retry to ask again.",
-        .systemComplexityScore: "Complexity Score",
-        .systemThinkingBudget: "Thinking Budget",
         .systemClearAudit: "Clear Audit Log",
         .systemClearAuditConfirm: "Clear all audit trail entries?",
 
@@ -1742,13 +1730,8 @@ enum L10nTables {
         .a11yThinkingExpanded: "已展开",
         .a11yThinkingCollapsed: "已折叠",
         .errorEngineBusy: "上一条回复仍在生成中，可直接重试。",
-        .systemComplexityScore: "复杂度评分",
-        .systemThinkingBudget: "思考预算",
         .systemClearAudit: "清空审计日志",
         .systemClearAuditConfirm: "清空所有审计记录？",
-        .systemComplexityLow: "低",
-        .systemComplexityMedium: "中",
-        .systemComplexityHigh: "高",
 
         // Skills
         .skillAll: "全部",

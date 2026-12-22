@@ -1,6 +1,6 @@
 // Copyright © 2026 uingei@163.com.
 // Licensed under MIT.
-/// System View. MCP servers, tools, audit trail, reasoning status
+/// System View. MCP servers, tools, audit trail
 /// Accessibility: VoiceOver labels, hints, groups
 /// Reduced Motion: all animations respect user preference
 
@@ -19,7 +19,6 @@ struct SystemView: View {
             mcpSection
             toolsSection
             auditSection
-            reasoningSection
         }
         .formStyle(.grouped)
         .navigationTitle(StringKey.tabSystem.l)
@@ -203,24 +202,6 @@ struct SystemView: View {
         }
     }
 
-    // MARK: - Reasoning Section
-
-    private var reasoningSection: some View {
-        Section {
-            LabeledContent(StringKey.systemComplexityScore.l) {
-                Text(String(format: "%.2f", viewModel.globalComplexityScore))
-            }
-            LabeledContent(StringKey.systemThinkingBudget.l) {
-                Text(Self.complexityBand(viewModel.globalComplexityScore))
-            }
-        } header: {
-            Text(StringKey.systemReasoningSection.l)
-        } footer: {
-            EmptyView()
-        }
-        .accessibilityLabel(StringKey.systemReasoningSection.l)
-    }
-
     // MARK: - Helpers
 
     private static func durationString(_ ms: Double) -> String {
@@ -231,11 +212,6 @@ struct SystemView: View {
         }
     }
 
-    private static func complexityBand(_ score: Double) -> String {
-        if score < 0.3 { return StringKey.systemComplexityLow.l }
-        if score < 0.6 { return StringKey.systemComplexityMedium.l }
-        return StringKey.systemComplexityHigh.l
-    }
 }
 
 // MARK: - Status Dot

@@ -212,8 +212,6 @@ struct ToolSurfaceEnforcementTests {
                 systemPromptBuilder: SystemPromptBuilder(basePrompt: "test"),
                 sessionCompressor: SessionCompressor(
                     store: mbStore, fts: FTS5Search(store: mbStore)),
-                complexityAnalyzer: ComplexityAnalyzer(),
-                thinkingBudget: ThinkingBudget()
             )
             let scheduler = SchedulerActor(
                 maxQueueSize: 4, memoryTracker: nil, log: Logger(label: label))
