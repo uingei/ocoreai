@@ -102,6 +102,52 @@ struct WorkspacePathAnchorTests {
     /// The refusal must describe the anchor it actually used, which depends on how this
     /// host is configured, so the assertion follows the measured anchor instead of assuming
     /// one (a gate that only passes on a pristine machine is a gate that gets ignored).
+    ///
+    /// The refusal's other half is the neighbours: a missing path is only half a fact, and
+    /// naming what the directory does hold is what turns "cannot read" into a next step.
+    @Test("the refusal lists what the directory holds, sorted and bounded")
+    func refusalNamesTheNeighbours() async throws {
+        let lease = await ProcessGlobalLease(envKeys: [WorkspaceContext.workspaceEnvironmentKey])
+        defer { lease.release() }
+        let ws = try Self.sandbox()
+        SessionWorkspace.setDirectory(ws.path)
+        defer { SessionWorkspace.clear() }
+        try "x".write(to: ws.appendingPathComponent("zebra.txt"), atomically: true, encoding: .utf8)
+        try "y".write(to: ws.appendingPathComponent("alpha.py"), atomically: true, encoding: .utf8)
+        try FileManager.default.createDirectory(
+            at: ws.appendingPathComponent("mid"), withIntermediateDirectories: true)
+
+        do {
+            _ = try FileTools.read(path: "missing.py")
+            Issue.record("reading a missing file must not succeed")
+        } catch let ToolError.invalidParameter(message) {
+            #expect(
+                message.contains("holds 3 entries: alpha.py, mid/, zebra.txt"),
+                "sorted, directories marked, and the count exact: \(message)")
+        }
+
+        // The bound is stated, not hidden: 24 names then the remainder is counted.
+        let wide = try Self.sandbox()
+        defer { try? FileManager.default.removeItem(at: wide) }
+        for index in 0 ..< 30 {
+            try "x".write(
+                to: wide.appendingPathComponent(String(format: "f%02d.txt", index)),
+                atomically: true, encoding: .utf8)
+        }
+        let clause = FileTools.directoryNeighbours(of: wide.appendingPathComponent("nope.txt"))
+        #expect(
+            clause?.contains("holds 30 entries, first 24:") == true,
+            "the bound is stated with the true total: \(clause ?? "nil")")
+        #expect(
+            clause?.hasSuffix(", and 6 more") == true,
+            "the remainder is counted, not dropped: \(clause ?? "nil")")
+
+        // A parent that is not a directory says nothing rather than something false.
+        let loose = ws.appendingPathComponent("alpha.py").appendingPathComponent("inner.txt")
+        #expect(
+            FileTools.directoryNeighbours(of: loose) == nil, "a file is not a directory to list")
+    }
+
     @Test("the refusal names the anchor it really used, including the no-workspace case")
     func fallbackIsTruthful() async throws {
         let lease = await ProcessGlobalLease(envKeys: [WorkspaceContext.workspaceEnvironmentKey])

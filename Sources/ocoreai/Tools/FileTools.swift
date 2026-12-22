@@ -966,7 +966,53 @@ enum FileTools {
             } else {
                 "process cwd — no workspace set: send absolute paths or set OCOREAI_WORKSPACE"
             }
-        return " (resolved: \(url.path); anchored to \(anchor); \(source))"
+        var context = " (resolved: \(url.path); anchored to \(anchor); \(source)"
+        // Naming where it looked is half the recovery. The other half is what IS there:
+        // the refusal that only names the missing path leaves a small checkpoint to retry
+        // the same wrong name until it reports defeat (`scripts/eval/README.md`'s false-
+        // failure class, and the 4/9 board this anchor machinery was built for). Neighbours
+        // cost one directory read and hand the model the name it was reaching for.
+        if let neighbours = directoryNeighbours(of: url) {
+            context += "; \(neighbours)"
+        }
+        return context + ")"
+    }
+
+    /// The sibling names beside a path a tool could not read, for the refusal that
+    /// carries its own next step. Bounded and sorted, so the clause is the same bytes for
+    /// the same directory: `limit` names, directories wear a trailing `/`, and a count
+    /// says how many were left out rather than hiding them.
+    ///
+    /// `nil` when the clause would say nothing true: a parent that is not a directory, or
+    /// one this process cannot list.
+    static func directoryNeighbours(of url: URL, limit: Int = 24) -> String? {
+        let parent = url.deletingLastPathComponent()
+        var isDirectory: ObjCBool = false
+        guard
+            FileManager.default.fileExists(atPath: parent.path, isDirectory: &isDirectory),
+            isDirectory.boolValue
+        else { return nil }
+        guard
+            let entries = try? FileManager.default.contentsOfDirectory(
+                at: parent, includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles])
+        else { return nil }
+        let names = entries.compactMap { entry -> String? in
+            guard
+                let values = try? entry.resourceValues(forKeys: [.isDirectoryKey]),
+                !entry.lastPathComponent.isEmpty
+            else { return nil }
+            return values.isDirectory == true
+                ? entry.lastPathComponent + "/" : entry.lastPathComponent
+        }
+        .sorted()
+        guard !names.isEmpty else { return "\(parent.path) is empty" }
+        let shown = names.prefix(limit)
+        let omitted = names.count - shown.count
+        let listing = shown.joined(separator: ", ")
+        return omitted > 0
+            ? "\(parent.path) holds \(names.count) entries, first \(limit): \(listing), and \(omitted) more"
+            : "\(parent.path) holds \(names.count) entries: \(listing)"
     }
 
     /// The lines a no-change answer was pointed at, quoted in the numbering `read_file` prints,

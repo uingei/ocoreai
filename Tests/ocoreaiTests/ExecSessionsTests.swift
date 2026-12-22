@@ -112,19 +112,11 @@ struct ExecSessionsHelperTests {
         #expect(ExecSessionManager.emptyYieldDefaultMs == 5_000)
     }
 
-    @Test("truncate — at-limit passes through, over-limit gets exact marker")
-    func truncateBoundary() {
-        let atLimit = String(repeating: "a", count: ExecSessionManager.maxReportChars)
-        #expect(ExecSessionManager.truncate(atLimit) == atLimit)
-        let over = String(repeating: "a", count: ExecSessionManager.maxReportChars + 2)
-        let out = ExecSessionManager.truncate(over)
-        let half = ExecSessionManager.maxReportChars / 2
-        #expect(
-            out.contains(
-                "[TRUNCATED \(over.count) total; showing first \(half) + last \(half) chars]"))
-        #expect(out.hasPrefix("a"))
-        #expect(out.hasSuffix("a"))
-    }
+    // The truncation boundary used to be pinned here against `ExecSessionManager.truncate`.
+    // That copy is gone: the sessioned surface routes its report through `ExecTools.format`,
+    // and `ExecCommandToolTests.truncateBoundary` pins the same bytes exactly. What is left
+    // to pin is the part only this surface can prove — the shared contract reaches a live
+    // child's report, silence included. That test lives in `ExecSessionsSpawnTests`.
 }
 
 // MARK: - Spawn (yield + persist)
@@ -146,6 +138,18 @@ struct ExecSessionsSpawnTests {
         #expect(res.report.contains("exit code: 0"))
         #expect(res.report.contains("end of process output"))
         #expect(res.sessionId >= 1)
+    }
+
+    /// The sessioned surface shares `ExecTools`' report, so the silence it now states is
+    /// this surface's promise too: `true` writes nothing and exits 0.
+    @Test("a command that writes nothing says so (shared silence contract)")
+    func spawnSilent() async throws {
+        let m = ExecSessionManager.shared
+        let lease = await ProcessGlobalLease(envKeys: [WorkspaceContext.workspaceEnvironmentKey])
+        defer { lease.release() }
+        let res = try await m.spawn(command: "true", yieldMs: 5000)
+        #expect(res.completed)
+        #expect(res.report == ExecTools.noOutputLine + "\nend of process output\nexit code: 0")
     }
 
     @Test("non-zero exit (7) surfaces in the completed report")

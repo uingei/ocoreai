@@ -175,7 +175,6 @@ actor ExecSessionManager {
     static let maxFinished = 32
     static let finishedIdleSeconds: TimeInterval = 3_600  // same idle-TTL family as `MediaSpool`
     static let maxDiskOutputBytes = 262_144  // 256KB per-stream cap (mirrors ExecTools)
-    static let maxReportChars = 12_000  // head (6k) + tail (6k) (mirrors ExecTools)
     static let killGraceSeconds: TimeInterval = 2  // SIGTERM → SIGKILL window (mirrors ExecTools)
 
     // MARK: - State
@@ -231,16 +230,6 @@ actor ExecSessionManager {
         let oldestFresh = finished.filter { $0.ageSeconds < idleSeconds }
             .sorted { $0.ageSeconds > $1.ageSeconds }
         return aged + oldestFresh.prefix(survivors - ceiling).map { $0.id }
-    }
-
-    /// Head+tail truncation. Identical marker to `ExecTools.truncate`.
-    static func truncate(_ s: String) -> String {
-        if s.count <= maxReportChars { return s }
-        let half = maxReportChars / 2
-        let head = String(s.prefix(half))
-        let tail = String(s.suffix(half))
-        return head + "\n[TRUNCATED \(s.count) total; showing first \(half) + last \(half) chars]\n"
-            + tail
     }
 
     // MARK: - Spawn
@@ -498,8 +487,11 @@ actor ExecSessionManager {
 
     // MARK: - Report shape
 
-    /// One contract for both exec surfaces (mirrors `ExecTools.format`):
+    /// One contract for both exec surfaces, and one home for it: the bytes are
+    /// `ExecTools.format`'s, so the head+tail truncation, the exit-code line and the
+    /// named silence cannot drift between the blocking and the sessioned surface.
     /// ```
+    /// (no output: the command wrote nothing to stdout or stderr)   (both empty)
     /// <stdout (truncated if needed)>
     /// --- stderr ---             (only when stderr non-empty)
     /// <stderr (truncated if needed)>
@@ -507,17 +499,13 @@ actor ExecSessionManager {
     /// exit code: N               (N = -1 while still running)
     /// ```
     private func report(for session: Session) -> String {
-        var parts: [String] = []
-        let out = Self.truncate(session.stdout)
-        if !out.isEmpty { parts.append(out) }
-        let err = Self.truncate(session.stderr)
-        if !err.isEmpty {
-            parts.append("--- stderr ---")
-            parts.append(err)
-        }
-        parts.append("end of process output")
-        parts.append("exit code: \(session.completed ? session.exitCode : -1)")
-        return parts.joined(separator: "\n")
+        ExecTools.format(
+            ExecTools.Result(
+                stdout: session.stdout,
+                stderr: session.stderr,
+                exitCode: session.completed ? session.exitCode : -1,
+                stop: .none,
+                timeoutSeconds: 0))
     }
 
     // MARK: - Capacity / eviction

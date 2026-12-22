@@ -164,10 +164,22 @@ struct ExecToolsFormatTests {
         #expect(out == "o\n--- stderr ---\ne\nend of process output\nexit code: 2")
     }
 
-    @Test("empty stdout+stderr still emits end-of-output marker")
+    @Test("empty stdout+stderr names the silence, then the marker pair")
     func empty() {
         let out = ExecTools.format(mk(std: "", err: "", exit: 0, stop: .none))
-        #expect(out == "end of process output\nexit code: 0")
+        #expect(out == ExecTools.noOutputLine + "\nend of process output\nexit code: 0")
+        #expect(
+            out.contains("no output"),
+            "a bare marker pair reads as a failure or a licence to invent output: \(out)")
+    }
+
+    @Test("stdout silent but stderr speaking carries no silence claim")
+    func stderrOnlyIsNotSilent() {
+        let out = ExecTools.format(mk(std: "", err: "boom", exit: 1, stop: .none))
+        #expect(out == "--- stderr ---\nboom\nend of process output\nexit code: 1")
+        #expect(
+            !out.contains("no output"),
+            "the command spoke; saying it wrote nothing is a lie: \(out)")
     }
 
     @Test("timeout note appended after exit code")

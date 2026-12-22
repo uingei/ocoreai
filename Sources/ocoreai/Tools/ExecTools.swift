@@ -41,6 +41,11 @@ enum ExecTools {
     static let killGraceSeconds: TimeInterval = 2  // SIGTERM → SIGKILL window
     static let pollInterval: TimeInterval = 0.05
 
+    /// What a command that put no bytes on either stream answers with. One home:
+    /// `ExecSessions`' report goes through ``format(_:)`` as well, so both exec
+    /// surfaces state the silence identically.
+    static let noOutputLine = "(no output: the command wrote nothing to stdout or stderr)"
+
     enum StopReason: String, Sendable {
         case none
         case timeout
@@ -57,6 +62,7 @@ enum ExecTools {
 
     /// Report format (exact, testable):
     /// ```
+    /// (no output: the command wrote nothing to stdout or stderr)   (only when BOTH are empty)
     /// <stdout (truncated if needed)>
     /// --- stderr ---            (only when stderr non-empty)
     /// <stderr (truncated if needed)>
@@ -65,14 +71,25 @@ enum ExecTools {
     /// timed out after Ns (SIGTERM, then SIGKILL)   (only on timeout)
     /// output exceeded 256KB capture cap; process terminated  (only on cap)
     /// ```
+    ///
+    /// The silence line is a fact about the command, not an absence of one. With neither
+    /// stream carrying a byte the report used to be the bare marker pair, and a small
+    /// checkpoint reads "nothing above the verdict" as either a failure or a licence to
+    /// invent output. SWE-agent's ACI finding 4 states the rule
+    /// (`~/references/SWE-agent/docs/background/aci.md`): an empty command output is
+    /// reported, never left implicit.
     static func format(_ r: Result) -> String {
         var parts: [String] = []
         let out = truncate(r.stdout)
-        if !out.isEmpty { parts.append(out) }
         let err = truncate(r.stderr)
-        if !err.isEmpty {
-            parts.append("--- stderr ---")
-            parts.append(err)
+        if out.isEmpty, err.isEmpty {
+            parts.append(noOutputLine)
+        } else {
+            if !out.isEmpty { parts.append(out) }
+            if !err.isEmpty {
+                parts.append("--- stderr ---")
+                parts.append(err)
+            }
         }
         parts.append("end of process output")
         parts.append("exit code: \(r.exitCode)")
