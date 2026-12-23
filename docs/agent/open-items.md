@@ -14,6 +14,21 @@ its own account (the 12-03 repair-queue ruling). Exempt from the count: pinned c
 row). The script is a report, not a gate: new gates are frozen until `ours-adoption` moves, and the
 line-cite-anchor gate that blocked on this shape was retired 11-16.
 
+## Batch 12-23b. One row opened by the transcript-parity round
+
+- **Prose between fences renders raw while the no-fence branch decodes (UI/).** Measured 12-23 by
+  reading the site: `SegmentedContent`'s `.text` case renders `Text(segment.text)` plain, while
+  `ContentRouter`'s no-fence branch decodes inline markdown via
+  `AttributedString(markdown:interpretedSyntax:.inlineOnlyPreservingWhitespace)` — the same prose
+  shows `**bold**` raw in a fenced message and bold in an unfenced one. The no-fence branch's own
+  comment records that it was fixed for exactly this reason ("displayed raw markdown syntax instead
+  of formatting"); the fenced branch was missed by that fix. Not fixed in the parity round: the
+  decode decision has no assertable unit surface today (SwiftUI `Text` is not Equatable), and an
+  ungated rendering change does not meet "a gate you did not run is not green". Closing condition:
+  a pure decode seam whose verdict (decoded vs plain fallback) is assertable, or a live GUI re-read
+  showing fenced prose formatting identically to the unfenced branch. Whose call: the next GUI
+  round that touches `MarkdownMessage`.
+
 ## Batch 12-23. Two rows opened by this round
 
 - **The scaffold deletion initially landed against its own pre-registration; the required A/B has now

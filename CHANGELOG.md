@@ -13,6 +13,13 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-23 fix(gui):以代码围栏开头的消息整块代码退化为纯文本——空段在奇偶翻转前被跳过，围栏配对被打翻**
+- 改进了:`MarkdownMessage.parseSegments` 按 ``` 切段、文本/代码交替,但 `if trimmed.isEmpty { continue }` 在翻转前跳过空段——以围栏开头的消息(coding agent 回答的最常见形状:模型直接 ```python 起手)第一个空段既不吃翻转也不吃代码,整块代码落进文本分支:无代码底色、无语言标签、无复制按钮,语言名渲染成正文第一行;同机制还让空围栏对(```\n```)把其后正文吞成代码块。修法一条规则:奇偶是位置的——每段恰好消费一次翻转,空段只跳过追加、不跳过翻转。无新类型、无新 wire 字段;转录气泡、流式预览、会话重建三个渲染调用点同文件自动跟上。
+- 依据:无围栏分支自己的注释记着同族定罪——plain `Text` 曾因 "displayed raw markdown syntax instead of formatting" 被修成 `AttributedString` 解码,围栏分支是那次修复漏掉的一半;本轮收掉同一渲染器里该缺陷族的这一例。
+- 证明:`MarkdownSegmentTests` 6 例(fence-first 成代码且语言/正文逐字、围栏前后文本不变、流式未闭合围栏、双块顺序、空围栏对不加段):`make test FILTER=MarkdownSegment` 6/6;**红样本**——复原旧形状(空段跳过置于翻转前)当场 4 例红,含空围栏对例(旧形把 "after" 吞成代码),证 gate 逮的是缺陷不是代码形状;复原后 6/6。全量 `make test` **3869 tests / 687 suites passed**(0 红);`make format-check` 零重排。
+- 红门:`MarkdownSegmentTests`——空段跳过回到翻转前即红(红样本本轮已采)。
+- 账:围栏间散文段仍走 plain `Text`,而无围栏分支已解码 inline markdown——同一句散文在含围栏的消息里显示原始 `**粗体**`。本轮不改:解码决定没有可断言的单元面(SwiftUI `Text` 非 Equatable),冻结期不交付无门渲染改动;已记 open-items(Batch 12-23b),关闭条件是可断言的纯解码缝或活树复验。
+
 **12-23 eval(scaffold):预注册 A/B 完成——B 不输 A，删除保留**
 - 改进了:同 HEAD `ec0cdf08` 的两个隔离 worktree 构建的 release 对照,arm A 恢复 scaffold,arm B 保留删除;默认 45 task、k=3、交错 A,B,A,B,A,B 在 `LiquidAI/LFM3-1.7B-MLX-4bit` 上跑完。预注册文件及冻结判定规则未改。
 - 证明:A `42/42/41`、B `42/42/41`;135 个配对细胞中 b=1、c=1,精确 McNemar **p=1.0**,六轮均无 faults,所有条件仅 `binary` 不同。B 不低于 A,按冻结规则判 **DELETE**,当前 scaffold 删除保留;此 verdict 只限该 checkpoint 与 task set,不外推其他模型。原始结果:`/tmp/ocoreai-scaffold-results-1223`。

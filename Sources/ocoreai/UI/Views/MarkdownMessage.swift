@@ -103,7 +103,7 @@ struct SegmentedContent: View {
     @Binding var copiedIndex: Int
 
     private var segments: [(type: SegmentType, text: String, language: String)] {
-        parseSegments(content)
+        Self.parseSegments(content)
     }
 
     var body: some View {
@@ -128,29 +128,34 @@ struct SegmentedContent: View {
         }
     }
 
-    private enum SegmentType {
+    enum SegmentType {
         case text
         case code(language: String)
     }
 
-    private func parseSegments(_ text: String) -> [(SegmentType, String, String)] {
+    /// Splits into alternating text/code segments. Parity is positional: every
+    /// part consumes exactly one toggle, empty or not, so a message that opens
+    /// with a fence still lands its code in the code branch.
+    static func parseSegments(_ text: String) -> [(SegmentType, String, String)] {
         var result: [(SegmentType, String, String)] = []
         let parts = text.split(separator: "```", omittingEmptySubsequences: false)
 
         var isCode = false
         for part in parts {
             let trimmed = String(part).trimmingCharacters(in: .newlines)
-            if trimmed.isEmpty { continue }
-
-            if isCode {
-                let lines = trimmed.split(
-                    separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
-                let language = lines.first?.trimmingCharacters(in: .whitespaces).lowercased() ?? ""
-                let code =
-                    (lines.count > 1) ? String(lines[1]).trimmingCharacters(in: .newlines) : trimmed
-                result.append((.code(language: language), code, language))
-            } else {
-                result.append((.text, trimmed, ""))
+            if !trimmed.isEmpty {
+                if isCode {
+                    let lines = trimmed.split(
+                        separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+                    let language =
+                        lines.first?.trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+                    let code =
+                        (lines.count > 1)
+                        ? String(lines[1]).trimmingCharacters(in: .newlines) : trimmed
+                    result.append((.code(language: language), code, language))
+                } else {
+                    result.append((.text, trimmed, ""))
+                }
             }
             isCode.toggle()
         }
