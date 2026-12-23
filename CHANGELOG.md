@@ -13,6 +13,11 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-23 eval(scaffold):预注册 A/B 完成——B 不输 A，删除保留**
+- 改进了:同 HEAD `ec0cdf08` 的两个隔离 worktree 构建的 release 对照,arm A 恢复 scaffold,arm B 保留删除;默认 45 task、k=3、交错 A,B,A,B,A,B 在 `LiquidAI/LFM3-1.7B-MLX-4bit` 上跑完。预注册文件及冻结判定规则未改。
+- 证明:A `42/42/41`、B `42/42/41`;135 个配对细胞中 b=1、c=1,精确 McNemar **p=1.0**,六轮均无 faults,所有条件仅 `binary` 不同。B 不低于 A,按冻结规则判 **DELETE**,当前 scaffold 删除保留;此 verdict 只限该 checkpoint 与 task set,不外推其他模型。原始结果:`/tmp/ocoreai-scaffold-results-1223`。
+- 红门:现有 `_conditions.py` 的 `binary_token()` 与 `_repeat_stats.py` 的 binary hypothesis 接受该配对,未新增 gate。原 12-23 “裁决暂扣”的欠账由本条关闭,open-items 同步记录。
+
 **12-23 fix(engine):一次持久化回合不再并发加载嵌入模型——合流锁落在 actor 的 await 缝上**
 - 改进了:`EmbeddingService` 是 actor,`ensureContainer()` 的守卫是 `if let container { return container }`;actor 在每个 `await` 处释放隔离,所以这道守卫**不是锁**——凡在首次 `self.container = container` 落地前进入的调用者,各自走完整条候选梯。调用侧把它放大:`persistConversation` 给本回合新增的每条消息各起一个 `Task`,而首回合的 `additions` 是整段客户端历史。活体实测(本会话,debug 二进制 + headless `serve` + 一次 8 消息历史的非流式 `/v1/chat/completions`):`Embedding weights resolved` 与 `Embedding model loaded` 各 **5** 行,即五个 350M 容器同时驻留、四个被静默丢弃。修法取树内既有形状而非新抽象:`HearingProbeState.once` 早已用 `inFlight: Task<…>` 让并发调用者加入同一次探测(`Multimodal/HearingReadiness.swift`),`ensureContainer` 现在同形——命中缓存直接返回,否则加入在途 attempt,`defer` 清空以便失败后熔断器仍能自愈探测。没有新类型、没有新 wire 字段、没有新配置项;候选梯与熔断词逐字未动,只是搬进了 `loadCandidates()` 这个有名字的家。
 - 依据(取其精华,去其糟粕):上游 `EmbedderModelContainer` 用 `SerialAccessContainer` 保证 `perform` 单线程(`~/references/mlx-swift-lm/Libraries/MLXEmbedders/EmbedderModelContainer.swift:29-68`,HEAD `0566fdf` 读),即**推理**本就串行,重复的是**加载**——所以修加载、不给推理加锁。**没取它的形状**:上游容器归调用方所有,没有"进程内一个"的服务级语义;本树要的是后者,合流点因此落在本树这一层,而不是上游。

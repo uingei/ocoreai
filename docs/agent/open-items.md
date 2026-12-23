@@ -16,27 +16,20 @@ line-cite-anchor gate that blocked on this shape was retired 11-16.
 
 ## Batch 12-23. Two rows opened by this round
 
-- **The scaffold deletion landed against its own pre-registration, and the pricing run is owed
-  (Skills/, eval/).** `scripts/eval/scaffold-ablation/PREREGISTRATION.md` froze the rule before any arm
-  ran and its third case reads "an unrunnable arm is not a verdict: the row stays open, **the deletion
-  does not land**". The arms have not run — that directory holds the pre-registration and nothing else,
-  where the precedent `text-ablation/` carries `arms/`, `run_arms.sh`, `ROUND-*.md`, judge scores and a
-  leak audit. The deletion landed anyway on 12-23, and the deviation is stated rather than explained
-  away: the *cost* is measured (+82/+59/+42 prompt tokens by band, on the wire's own counter, in the
-  `completion_tokens` row above) and the *benefit* has never been measured by anyone on any checkpoint
-  (`git log -S scaffold -- CHANGELOG.md` is empty; the two tests over it asserted injection, never
-  help), so "keep" would owe proof of a benefit no round has ever observed. **Residual risk**: the
-  removal is a behaviour change to agent-facing prompt text on every face, and if some band did benefit,
-  that is now invisible — the tree is green, and green says nothing about a prompt that was load-
-  bearing. **Closing condition, and its measured price**: build arm A from the commit before the
-  deletion and arm B from the tree after it, run the default 45-task set at k=3 interleaved A,B,A,B,
-  A,B on `LiquidAI/LFM3-1.7B-MLX-4bit`, and apply the frozen McNemar rule. The machinery already exists
-  and needs no new gate: `_conditions.py` lists `binary` in `KEY_FIELDS` with its own `binary_token()`
-  and calls it "the loop's hypothesis axis", so the two arms' conditions lines may differ in that field
-  alone and `_repeat_stats.py` refuses anything else that moved. Price measured this session rather
-  than guessed: two release builds plus 270 task runs, which the README's own timings put at roughly
-  1.5-3 h of wall clock (`isolated k=2 replays … pass at 23-31 s`, quiet median 9 s). Whose call:
-  whoever owns `scripts/eval/` next, or the owner if a band's behaviour is suspected to have regressed.
+- **The scaffold deletion initially landed against its own pre-registration; the required A/B has now
+  run and the frozen rule returns DELETE** (Skills/, eval/). `scripts/eval/scaffold-ablation/PREREGISTRATION.md`
+  froze the rule before any arm ran and its third case reads "an unrunnable arm is not a verdict: the row
+  stays open, **the deletion does not land**". At the time of the deletion the arms had not run, and the
+  deviation was stated rather than explained away: the *cost* was measured (+82/+59/+42 prompt tokens by
+  band), while the *benefit* had never been measured. **Resolved 12-23:** two release builds at the same
+  HEAD `ec0cdf08` were run in isolated worktrees, with arm A restoring the scaffold and arm B retaining
+  its deletion. The default 45-task set ran at k=3 interleaved A,B,A,B,A,B on
+  `LiquidAI/LFM3-1.7B-MLX-4bit`: A `42,42,41`, B `42,42,41`, with 135 paired cells, b=1, c=1 and exact
+  McNemar p=1.0. All conditions matched except `binary`; there were zero faults. B is not below A, so the
+  frozen rule says **delete**; this verdict is scoped to that checkpoint and task set, not a claim about
+  every model. Raw results are in `/tmp/ocoreai-scaffold-results-1223`. The pre-registration was not
+  edited and no new gate was added: `_conditions.py`'s `binary_token()` and `_repeat_stats.py`'s binary
+  hypothesis accepted the pairing.
 
 - **The post-turn index still fans out one task per message (Handlers/, SQLite/).** Measured 12-23:
   `persistConversation` wraps each added row in its own `Task`, and `SemanticSearch.embedMessage`
