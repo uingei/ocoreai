@@ -64,31 +64,41 @@ struct ContentRouter: View {
                     copiedIndex: $copiedIndex
                 )
             } else {
-                // Render genuine Markdown (headings, lists, bold/italic, links) via
-                // AttributedString. Previously this path used a plain `Text(content)`
-                // String, which displayed raw markdown syntax instead of formatting,
-                // a regression vs the upstream MLXChatExample `LocalizedStringKey` approach.
-                if let attributed = try? AttributedString(
-                    markdown: content,
-                    options: .init(
-                        allowsExtendedAttributes: false,
-                        interpretedSyntax: .inlineOnlyPreservingWhitespace))
-                {
-                    Text(attributed)
-                        .font(.ocoreaiText(15))
-                        .lineSpacing(3)
-                        .textSelection(.enabled)
-                } else {
-                    Text(content)
-                        .font(.ocoreaiText(15))
-                        .lineSpacing(3)
-                        // The decoded branch is selectable; this fallback is what
-                        // every message with undecodable markdown renders as. Left
-                        // unselectable, selection silently vanished on those.
-                        .textSelection(.enabled)
-                }
+                InlineMarkdownText(text: content)
             }
         }
+    }
+}
+
+// MARK: - Prose Text
+
+/// One run of prose with the app's single rendering: inline-markdown decode,
+/// plain fallback, selectable. Fenced and unfenced messages both render through
+/// this, so the same prose cannot look different across the two branches.
+struct InlineMarkdownText: View {
+    let text: String
+
+    var body: some View {
+        Group {
+            if let attributed = Self.decodedInline(text) {
+                Text(attributed)
+            } else {
+                Text(text)
+            }
+        }
+        .font(.ocoreaiText(15))
+        .lineSpacing(3)
+        .textSelection(.enabled)
+    }
+
+    /// Inline-markdown decode shared by every prose run; nil means the text will
+    /// not decode and the caller renders the plain string.
+    static func decodedInline(_ text: String) -> AttributedString? {
+        try? AttributedString(
+            markdown: text,
+            options: .init(
+                allowsExtendedAttributes: false,
+                interpretedSyntax: .inlineOnlyPreservingWhitespace))
     }
 }
 
@@ -111,9 +121,7 @@ struct SegmentedContent: View {
             ForEach(Array(segments.enumerated()), id: \.offset) { idx, segment in
                 switch segment.type {
                 case .text:
-                    Text(segment.text)
-                        .font(.ocoreaiText(15))
-                        .lineSpacing(3)
+                    InlineMarkdownText(text: segment.text)
                 case .code(let lang):
                     CodeBlock(
                         code: segment.text,

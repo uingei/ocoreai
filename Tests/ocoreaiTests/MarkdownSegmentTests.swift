@@ -10,6 +10,7 @@
 /// the first line of prose. Fence-first is the dominant shape of a coding
 /// agent's answer, so the transcript showed raw source for most code replies.
 
+import Foundation
 import Testing
 
 @testable import ocoreai
@@ -59,5 +60,32 @@ struct MarkdownSegmentTests {
     @Test("an empty fence pair adds no segment")
     func emptyFencePair() {
         #expect(kinds("before\n```\n```\nafter") == ["text", "text"])
+    }
+}
+
+@Suite("Markdown prose decode: one seam for both branches")
+struct MarkdownProseDecodeTests {
+
+    @Test("prose between fences decodes inline markdown")
+    func fencedProseDecodes() throws {
+        let message = "Before **bold** after\n```python\nprint(1)\n```\nTail *it* end"
+        let prose = SegmentedContent.parseSegments(message).compactMap { segment -> String? in
+            if case .text = segment.0 { return segment.1 }
+            return nil
+        }
+        #expect(prose.count == 2)
+        // The parser hands the seam the raw markers; the seam consumes them.
+        #expect(prose[0] == "Before **bold** after")
+        #expect(prose[1] == "Tail *it* end")
+        let first = try #require(InlineMarkdownText.decodedInline(prose[0]))
+        #expect(String(first.characters) == "Before bold after")
+        let last = try #require(InlineMarkdownText.decodedInline(prose[1]))
+        #expect(String(last.characters) == "Tail it end")
+    }
+
+    @Test("the unfenced branch decodes through the same seam")
+    func unfencedUsesSameSeam() throws {
+        let decoded = try #require(InlineMarkdownText.decodedInline("Hello **world**"))
+        #expect(String(decoded.characters) == "Hello world")
     }
 }

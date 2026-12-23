@@ -13,6 +13,13 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-23 fix(gui):围栏内散文不再显示原始 markdown——两个渲染分支共用同一条纯解码缝,判定可断言**
+- 改进了:`ContentRouter` 的无围栏分支经 `AttributedString(markdown:)` 解码 inline markdown,但 `SegmentedContent` 的 `.text` 段仍走 plain `Text(segment.text)`——同一句散文在含围栏的消息里显示原始 `**粗体**`、在围栏外显示粗体(12-23 围栏配对轮「账」点名的剩下一半,open-items Batch 12-23b)。修法取该行关闭条件写明的最低梯级:解码抽为 `InlineMarkdownText.decodedInline`(纯函数,返 `AttributedString?`,decoded-vs-nil 判定可断言),新增 `InlineMarkdownText` 视图承载 font/lineSpacing/textSelection,两个分支都经它渲染;围栏散文由此也获得无围栏分支的 fallback 可选中。无新类型、无新 wire 字段。
+- 依据:open-items(Batch 12-23b)预写的关闭条件是「可断言的纯解码缝或活树复验」——本轮取前者;共享视图是「同一散文在两个分支渲染一致」的单一 home,缺陷族(两个分支各自渲染)失去第二个发生地。
+- 证明:`MarkdownProseDecodeTests` 2 例(围栏前后散文:解析器交还原始标记、缝消费为正确文本;无围栏走同一条缝):`make test FILTER=Markdown` 8/8;**红样本**——`decodedInline` 改为恒返 `nil`,两条 decode 例当场红(`decodedInline(...) → nil`),复原后 8/8。全量 `make test` **3875 tests / 689 suites passed**(0 红);`make format-check` 绿(测试文件一处原地重排接受后零重排)。
+- 红门:`MarkdownProseDecodeTests`——解码缝被打断(恒 nil)即红(红样本本轮已采);任一分支回退 plain `Text` 属接线回归,本轮的缝逮不住那层(该行关闭条件自认此边界), 补救是活树复验。
+- 账:① 接线层(两分支确实调用 `InlineMarkdownText`)无单元门——SwiftUI `Text` 非 Equatable,与该行记录的边界相同;活树复验(围栏散文格式与无围栏一致)欠下次 GUI 轮。② 测试断言标记消费与文本正确,不断言 per-run intent——run intent 在 Apple 解码器内部,不属本树契约;SDK 接口里 `AttributedString.Runs` 是不透明迭代器类型,逐 run 内省绕远。
+
 **12-23 fix(gui):被取消的回合不再在重开会话后「复活」成完成态——`interrupted` 落库,用户停止的部分答案也进记录**
 - 改进了:GUI 用 `ChatMessage.interrupted` 标记被取消的回合(徽章 + `cleanMessages` 据此把部分文本排除出模型上下文),但这个事实只活在内存:`messages` 表没有它的列,三条取消路各丢一半——① 引擎报取消(`stopReason == "cancelled"`,如 turn budget 主动拉闸):行落库、旗丢失,重开显示为完成回合;② 非 UI 取消:content 里只剩字面 `...[已中断]` 后缀,重开无徽章,且旗丢失后 `cleanMessages` 不再排除,标记文本回流进模型上下文;③ 用户按停止(`cancelInference`):部分答案只在内存,P0-3「保留部分响应」的承诺死于重开。修法照 `truncated` 列的现成梯级:新列 `interrupted INTEGER NOT NULL DEFAULT 0`(CREATE TABLE + probe-then-ADD 两腿)、`addMessage(interrupted:)`、三处 SELECT、行解码、`persistMessage` 参数、三条取消路各自带旗、`fromMessageModel` 两路重建旗;用户停止路的写入同步捕获会话句柄(停止不 await I/O,写入也不会改投随后打开的会话)。无新类型、无新 wire 字段;wire 道被取消回本就走 rollback 不落库,不受影响。
 - 依据:12-13 的 `truncated` 列是同一缺陷族(回合终局事实只活在 live transcript)已走完的梯级,本轮是它的第二个消费者;harness 阅读(`docs/agent/harness-blueprint.md` § 5,mini-swe-agent 的 verdict-in-trajectory)点名的正是这个缺口——「the session record does not say how the turn ended」。`cleanMessages` 的活体排除行为已有门(`ChatViewModelBehavioralTests`),缺的一直是持久化往返这一半。

@@ -28,6 +28,12 @@ line-cite-anchor gate that blocked on this shape was retired 11-16.
   a pure decode seam whose verdict (decoded vs plain fallback) is assertable, or a live GUI re-read
   showing fenced prose formatting identically to the unfenced branch. Whose call: the next GUI
   round that touches `MarkdownMessage`.
+  **Closed 12-23 —** the decode moved to `InlineMarkdownText.decodedInline`, and
+  `MarkdownProseDecodeTests` asserts its decoded-vs-nil verdict (red sample: forcing the seam to nil
+  reddens both decode arms; restored, green). Both `ContentRouter` branches render through the one
+  `InlineMarkdownText` view, so fenced prose decodes like unfenced prose and gained the fallback's
+  `.textSelection`. The wiring layer (both branches calling the shared view) stays ungated, per this
+  row's own boundary; a live GUI re-read remains the alternative closing path for a future round.
 
 ## Batch 12-23. Two rows opened by this round
 
