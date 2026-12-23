@@ -419,6 +419,25 @@ honesty gate). **Owner call; nothing here changed model behaviour.**
   claim, not a user.
 - **A store shelf is not the field's habit either** (2/34), so the `appStore` build trait is not a catch-up item
   pretending to be one.
+- **Compaction is a priced trade in the field, and this tree took the cheap branch.**
+  `mini-swe-agent`'s default context strategy **spends a model call** to summarise
+  (`references/mini-swe-agent/src/minisweagent/context/compact.py:63-65` — the call is billed to the
+  agent, HEAD `eea7bc9f`), which is why it needs a guard: an empty summary makes it log
+  `Model returned an empty summary, skipping compaction` and return the un-compacted window
+  (`:67-70`). `truncate.py` is the no-call branch there and keeps its invariant structurally — a cut
+  point is only ever an assistant message, so a tool result is never orphaned from its call, and
+  `find_truncation_start` returns `None` rather than dropping something it cannot place
+  (`:11-29`). **This tree's `ConversationCompaction.compact` is the no-call branch and deterministic**
+  (`Reasoning/ConversationCompaction.swift:106-160`): a greedy oldest-first sweep over removable
+  units, replaced by a fixed note, no model call, and `unitSpanFor` keeping an assistant turn with its
+  consecutive `tool` messages as one unit (`:176-180`). So the empty-summary failure mode is
+  *inapplicable* here, not unguarded — worth stating because the guard reads like something we lack.
+  The part that changes the price: **compaction here shapes only what the model sees.**
+  `compacted.messages` is assigned to the inference transcript at exactly two sites
+  (`Handlers/ChatHandler.swift:582`, `Client/DirectInferenceClient.swift:159`) and persistence reads
+  the *original* incoming messages (`SessionTranscript.client(messages)`, `ChatHandler.swift:2003`),
+  so a compacted-away message stays in SQLite and stays reachable by FTS5 and the embedder. A tree
+  whose memory is its prompt has to be gentle about compaction; ours does not.
 - **Digest verification exists where we own the bytes**, gated by `DownloadIntegrityTests` + probe 43; the open
   half is upstream's (`HubClient` carries an ETag, not a weight digest). See the corrected Strata row.
 
