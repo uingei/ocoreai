@@ -501,6 +501,7 @@ actor SQLiteStore {
                     tool_calls TEXT,
                     reasoning TEXT,
                     truncated INTEGER NOT NULL DEFAULT 0,
+                    interrupted INTEGER NOT NULL DEFAULT 0,
                     embed_vector BLOB
                 );
                 """, db: db)
@@ -633,6 +634,19 @@ actor SQLiteStore {
         if !hasTruncated {
             try Self.exec(
                 sql: "ALTER TABLE messages ADD COLUMN truncated INTEGER NOT NULL DEFAULT 0;",
+                db: db)
+        }
+
+        // Cancelled-turn persistence. `ChatMessage.interrupted` is the live marker that
+        // a turn ended before it finished, and `cleanMessages` filters those rows out of
+        // the model's context; neither survived a re-open, so a cancelled turn read as
+        // a completed one and its partial text re-entered the context. Probe-then-ADD,
+        // as above; same shape as `truncated`.
+        let hasInterrupted =
+            messagesCols.contains { ($0["name"] as? String) == "interrupted" }
+        if !hasInterrupted {
+            try Self.exec(
+                sql: "ALTER TABLE messages ADD COLUMN interrupted INTEGER NOT NULL DEFAULT 0;",
                 db: db)
         }
 

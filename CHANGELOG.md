@@ -13,6 +13,13 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-23 fix(gui):被取消的回合不再在重开会话后「复活」成完成态——`interrupted` 落库,用户停止的部分答案也进记录**
+- 改进了:GUI 用 `ChatMessage.interrupted` 标记被取消的回合(徽章 + `cleanMessages` 据此把部分文本排除出模型上下文),但这个事实只活在内存:`messages` 表没有它的列,三条取消路各丢一半——① 引擎报取消(`stopReason == "cancelled"`,如 turn budget 主动拉闸):行落库、旗丢失,重开显示为完成回合;② 非 UI 取消:content 里只剩字面 `...[已中断]` 后缀,重开无徽章,且旗丢失后 `cleanMessages` 不再排除,标记文本回流进模型上下文;③ 用户按停止(`cancelInference`):部分答案只在内存,P0-3「保留部分响应」的承诺死于重开。修法照 `truncated` 列的现成梯级:新列 `interrupted INTEGER NOT NULL DEFAULT 0`(CREATE TABLE + probe-then-ADD 两腿)、`addMessage(interrupted:)`、三处 SELECT、行解码、`persistMessage` 参数、三条取消路各自带旗、`fromMessageModel` 两路重建旗;用户停止路的写入同步捕获会话句柄(停止不 await I/O,写入也不会改投随后打开的会话)。无新类型、无新 wire 字段;wire 道被取消回本就走 rollback 不落库,不受影响。
+- 依据:12-13 的 `truncated` 列是同一缺陷族(回合终局事实只活在 live transcript)已走完的梯级,本轮是它的第二个消费者;harness 阅读(`docs/agent/harness-blueprint.md` § 5,mini-swe-agent 的 verdict-in-trajectory)点名的正是这个缺口——「the session record does not say how the turn ended」。`cleanMessages` 的活体排除行为已有门(`ChatViewModelBehavioralTests`),缺的一直是持久化往返这一半。
+- 证明:`InterruptedPersistenceSQLiteTests` 4 例(往返 true/false 参数化、parts 路保旗且 reasoning 在前、窄 SELECT 解码 false、pre-migration 库 open 时 probe-then-ADD 得列且旧行读 false):`make test FILTER=InterruptedPersistence` 4/4;**红样本**——摘掉 `fromMessageModel` 平路的 `interrupted: mm.interrupted` 一行,true 例当场红、false 例仍绿(证 gate 逮的是缺陷不是形状);复原后 4/4。全量 `make test` **3873 tests / 688 suites passed**(0 红);`make format-check` 零重排。
+- 红门:`InterruptedPersistenceSQLiteTests`——INSERT 列、SELECT 列、行解码、重建旗,任一条腿被摘,对应臂红(true 例是前三种摘法的红,重建腿单独有红样本)。
+- 账:① ACP 道 `persistTurn` 的 cancel→持久化交互本轮未读:`session/cancel` 取消 turn task 之后被取消的回合是否带部分文本落库,没有测;新列默认 false 对该道是诚实默认,若测出同族缺口照本梯级修。② 徽章 + 字面后缀双标记(A/C 路 content 含 `...[已中断]`、徽章另渲染)是既有形状,活体与重开一致;收敛成单一标记是另一个 UX 决定,不在本轮。③ 活体验收(按停止→重开会话→徽章在)欠 owner 下次使用;单测已钉住持久化链每一腿。
+
 **12-23 fix(gui):以代码围栏开头的消息整块代码退化为纯文本——空段在奇偶翻转前被跳过，围栏配对被打翻**
 - 改进了:`MarkdownMessage.parseSegments` 按 ``` 切段、文本/代码交替,但 `if trimmed.isEmpty { continue }` 在翻转前跳过空段——以围栏开头的消息(coding agent 回答的最常见形状:模型直接 ```python 起手)第一个空段既不吃翻转也不吃代码,整块代码落进文本分支:无代码底色、无语言标签、无复制按钮,语言名渲染成正文第一行;同机制还让空围栏对(```\n```)把其后正文吞成代码块。修法一条规则:奇偶是位置的——每段恰好消费一次翻转,空段只跳过追加、不跳过翻转。无新类型、无新 wire 字段;转录气泡、流式预览、会话重建三个渲染调用点同文件自动跟上。
 - 依据:无围栏分支自己的注释记着同族定罪——plain `Text` 曾因 "displayed raw markdown syntax instead of formatting" 被修成 `AttributedString` 解码,围栏分支是那次修复漏掉的一半;本轮收掉同一渲染器里该缺陷族的这一例。

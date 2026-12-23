@@ -57,13 +57,16 @@ struct ChatMessage: Identifiable, Hashable {
     }
 
     /// Legacy initializer. Sets flat content only (for SQLite restore, streaming)
-    init(role: String, content: String, timestamp: Date = .now, imageURLs: [String] = []) {
+    init(
+        role: String, content: String, timestamp: Date = .now, imageURLs: [String] = [],
+        interrupted: Bool = false
+    ) {
         self.role = role
         self.content = content
         self.timestamp = timestamp
         self.imageURLs = imageURLs
         parts = nil
-        self.interrupted = false
+        self.interrupted = interrupted
     }
 
     /// Structured initializer. Builds parts from semantic blocks
@@ -614,6 +617,25 @@ final class ChatState {
                 visibleSoFar + "\n\n...[" + StringKey.interruptedLabel.l + "]"
             messages.append(
                 ChatMessage(role: "assistant", content: interruptedContent, interrupted: true))
+            // The partial answer the user is looking at belongs to the record, same as
+            // the stream-cancel path persists: without this the P0-3 promise ("preserve
+            // the partial response") dies at re-open. The session handle is captured
+            // synchronously — a stop must not await I/O, and a session switch landing
+            // before the write must not retarget it.
+            if let compressor, let sid = sessionId {
+                let tokenCount = TokenEstimate.promptTokens(interruptedContent)
+                Task {
+                    do {
+                        _ = try await compressor.addMessage(
+                            sessionId: sid, role: "assistant", content: interruptedContent,
+                            tokenCount: tokenCount, interrupted: true)
+                    } catch {
+                        // Non-fatal: the bubble lives in memory either way.
+                        Self.logger.warning(
+                            "Failed to persist interrupted message: \(error.localizedDescription)")
+                    }
+                }
+            }
             responseText = ""
         }
     }
@@ -960,7 +982,8 @@ final class ChatState {
         content: String,
         toolCalls: [ToolCallRecord]? = nil,
         reasoning: String? = nil,
-        truncated: Bool = false
+        truncated: Bool = false,
+        interrupted: Bool = false
     ) async {
         guard let compressor, let sid = sessionId else { return }
         do {
@@ -971,7 +994,8 @@ final class ChatState {
                 tokenCount: TokenEstimate.promptTokens(content),
                 toolCalls: toolCalls,
                 reasoning: reasoning,
-                truncated: truncated
+                truncated: truncated,
+                interrupted: interrupted
             )
         } catch {
             // Non-fatal: message still exists in memory
@@ -1110,9 +1134,11 @@ final class ChatState {
             }
             return ChatMessage(
                 role: mm.role, parts: Self.appendingEmptyTurnWordIfNeeded(parts),
-                timestamp: mm.createdAt)
+                timestamp: mm.createdAt, interrupted: mm.interrupted)
         }
-        return ChatMessage(role: mm.role, content: mm.content, timestamp: mm.createdAt)
+        return ChatMessage(
+            role: mm.role, content: mm.content, timestamp: mm.createdAt,
+            interrupted: mm.interrupted)
     }
 
     /// Map Client-layer DirectChatChunk.InferencePhase → UI-layer InferencePhase
@@ -1595,7 +1621,11 @@ final class ChatState {
                                 truncated: parts.contains {
                                     if case .truncatedByBudget = $0 { return true }
                                     return false
-                                }
+                                },
+                                // The engine reported this turn cancelled (e.g. the turn
+                                // budget pulled cancellation): the row must carry that, or
+                                // a re-opened session shows it as a completed turn.
+                                interrupted: isCancelled
                             )
                         }
 
@@ -1622,7 +1652,11 @@ final class ChatState {
                     let assistantMsg = ChatMessage(
                         role: "assistant", content: interruptedContent, interrupted: true)
                     messages.append(assistantMsg)
-                    await persistMessage(role: "assistant", content: assistantMsg.content)
+                    // The flag rides the row, not just the suffix: a re-opened session
+                    // restores the badge AND keeps `cleanMessages` excluding this partial
+                    // text from the model's context, exactly as the live transcript does.
+                    await persistMessage(
+                        role: "assistant", content: assistantMsg.content, interrupted: true)
                 }
             }
             // Finalize cancellation handle

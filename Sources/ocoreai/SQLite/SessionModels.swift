@@ -58,6 +58,12 @@ struct MessageModel: Codable {
     /// the user this answer is incomplete. `false` for pre-migration rows: absence is never a
     /// claim that the turn finished.
     var truncated: Bool = false
+    /// The turn was cancelled before it finished (user stop, or the engine pulling
+    /// cancellation). The persisted form of `ChatMessage.interrupted`: without it a
+    /// re-opened session shows a cancelled turn as a completed one, and the
+    /// context filter (`cleanMessages`) stops excluding its partial text. `false`
+    /// for pre-migration rows: absence is never a claim that the turn finished.
+    var interrupted: Bool = false
     var embedVector: Data?
 
     enum CodingKeys: String, CodingKey {
@@ -69,6 +75,7 @@ struct MessageModel: Codable {
         case toolCalls = "tool_calls"
         case reasoning
         case truncated
+        case interrupted
         case embedVector = "embed_vector"
     }
 

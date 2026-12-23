@@ -160,6 +160,9 @@ extension MessageModel {
         // Absent column (pre-migration row or a narrower SELECT) decodes false: the turn is
         // never reported as truncated on evidence the row does not carry.
         truncated = (Self.getInt(row, "truncated") ?? 0) != 0
+        // Same honesty rule as `truncated`: a row that does not carry the fact never
+        // claims its turn was cancelled — and never claims it wasn't, either.
+        interrupted = (Self.getInt(row, "interrupted") ?? 0) != 0
         embedVector = row["embed_vector"]?.asData
     }
 

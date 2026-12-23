@@ -221,7 +221,7 @@ actor SessionCompressor {
         guard !sessionIds.isEmpty else { return [] }
         let marks = sessionIds.map { _ in "?" }.joined(separator: ",")
         let sql = """
-            SELECT id, session_id, role, content, created_at, token_count, tool_calls, reasoning, truncated
+            SELECT id, session_id, role, content, created_at, token_count, tool_calls, reasoning, truncated, interrupted
             FROM messages
             WHERE session_id IN (\(marks)) AND role IN ('user', 'assistant')
             ORDER BY created_at ASC, id ASC
@@ -332,6 +332,7 @@ actor SessionCompressor {
         toolCalls: [ToolCallRecord]? = nil,
         reasoning: String? = nil,
         truncated: Bool = false,
+        interrupted: Bool = false,
     ) async throws -> Int64 {
         guard ["user", "assistant", "system", "tool"].contains(role) else {
             throw SQLiteError.executionFailed(detail: "Invalid role: \(role)")
@@ -339,7 +340,7 @@ actor SessionCompressor {
         return try await addUnsafe(
             sessionId: sessionId, role: role, content: content,
             tokenCount: tokenCount, toolCalls: toolCalls,
-            reasoning: reasoning, truncated: truncated)
+            reasoning: reasoning, truncated: truncated, interrupted: interrupted)
     }
 
     private func addUnsafe(
@@ -350,6 +351,7 @@ actor SessionCompressor {
         toolCalls: [ToolCallRecord]? = nil,
         reasoning: String? = nil,
         truncated: Bool = false,
+        interrupted: Bool = false,
     ) async throws -> Int64 {
         let now = Int64(Date().timeIntervalSince1970 * 1_000_000)
         let toolCallsJson: String?
@@ -362,22 +364,23 @@ actor SessionCompressor {
         }
 
         let sql = """
-            INSERT INTO messages (session_id, role, content, created_at, token_count, tool_calls, reasoning, truncated)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO messages (session_id, role, content, created_at, token_count, tool_calls, reasoning, truncated, interrupted)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """
 
         do {
             let truncatedFlag = truncated ? 1 : 0
+            let interruptedFlag = interrupted ? 1 : 0
             let params: [AnyHashable] =
                 if let json = toolCallsJson {
                     [
                         sessionId, role, content, now, tokenCount, json, (reasoning ?? ""),
-                        truncatedFlag,
+                        truncatedFlag, interruptedFlag,
                     ]
                 } else {
                     [
                         sessionId, role, content, now, tokenCount, "", (reasoning ?? ""),
-                        truncatedFlag,
+                        truncatedFlag, interruptedFlag,
                     ]
                 }
             try await store.execute(sql: sql, parameters: params)
@@ -425,7 +428,7 @@ actor SessionCompressor {
     ) async throws -> [MessageModel] {
         let lim = limit ?? hotWindow
         let sql = """
-            SELECT id, session_id, role, content, created_at, token_count, tool_calls, reasoning, truncated
+            SELECT id, session_id, role, content, created_at, token_count, tool_calls, reasoning, truncated, interrupted
             FROM messages
             WHERE session_id = ?
             ORDER BY created_at DESC
@@ -459,7 +462,7 @@ actor SessionCompressor {
     func transcriptAscending(_ sessionId: Int64, limit: Int) async throws -> [MessageModel] {
         let placeholders = SessionTranscript.persistedRoles.map { _ in "?" }.joined(separator: ", ")
         let sql = """
-            SELECT id, session_id, role, content, created_at, token_count, tool_calls, reasoning, truncated
+            SELECT id, session_id, role, content, created_at, token_count, tool_calls, reasoning, truncated, interrupted
             FROM messages
             WHERE session_id = ? AND role IN (\(placeholders))
             ORDER BY created_at ASC, id ASC
