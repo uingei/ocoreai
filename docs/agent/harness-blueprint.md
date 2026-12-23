@@ -335,6 +335,63 @@ there is no server version a caller could compare. **Not acted on**: adding a wi
 growth under the freeze and no consumer has been convicted; it is recorded because the next external
 consumer will ask for it.
 
+## 5. The irreducible set, counted at the minimal end
+
+§ 4 read the two largest harnesses. A definition needs the other extreme, or it describes what
+expensive systems happen to contain. `mini-swe-agent` at HEAD `eea7bc9f` is that extreme and it is
+small enough to hold in one sitting: **196 lines of agent** (`src/minisweagent/agents/default.py`) and
+**222 lines of context management across four files** (`src/minisweagent/context/`). Read whole, what
+is irreducible is five things.
+
+1. **A trajectory.** `self.messages` is the only conversation state. Everything else is a counter
+   (`cost`, `n_calls`, `n_consecutive_format_errors`, `_start_time`) or a strategy object.
+2. **A context function, not a context store.** `self.model.query(self.context(self))` — the context
+   manager is `agent → list[dict]`, applied at query time. Three strategies are selectable by name
+   (`full` / `truncate` / `compact`, resolved by dotted path, an unknown name raising with the
+   available ones listed, `context/__init__.py:9-28`). The trajectory is truth; the prompt is derived
+   from it. **The audit artifact and what the model saw are different objects.**
+3. **An action executor.** `env.execute(action)` per action, observations appended.
+4. **Declared bounds, checked *before* the call.** `step_limit`, `cost_limit`,
+   `wall_time_limit_seconds`, `max_consecutive_format_errors` — all config, all `0 <` guarded so 0
+   means unlimited and says so (`default.py:27-38`, all four checked in `query()` at `:136-146`).
+5. **A loop that ends by appending a verdict into the trajectory.** `if
+   self.messages[-1].get("role") == "exit": break` (`default.py:126-127`). Every bound raises a typed
+   exception carrying its own exit message with an `exit_status`, and the run returns that message's
+   `extra`. **The outcome is a message the model and the reader both see, not a return value.**
+
+That fifth item is the one worth carrying. It makes "the trajectory always ends with a stated reason"
+a property of the design rather than a discipline someone has to remember, and it is roughly five
+lines — not an architecture. Read against § 4's finding, the two large harnesses put the loop and the
+verdict in one owner; this one puts the verdict *in the data*. ocoreai has neither: the outcome is a
+`finish_reason` string re-derived per face and a phase enum in the GUI, and nothing in the session
+record says how the turn ended.
+
+**Three mechanisms present here that most trees omit, each measured in the source:**
+
+- **A billed call that fails to parse is still billed.** `except FormatError: self.cost +=
+  e.messages[0].get("extra", {}).get("cost", 0.0)` with the reason in a comment — "the call was billed
+  before parsing failed, so `query()` never got to charge it" (`default.py:105-106`).
+- **A compaction that produces an empty summary skips itself**, logs `Model returned an empty summary,
+  skipping compaction`, and returns the un-compacted window (`context/compact.py:67-70`) — a
+  compaction that destroys the context is worse than none. The call it made is **billed to the
+  agent** (`compact.py:64-65`) and **recorded with its own provenance**: `extra["compaction"]` carries
+  `replaced_messages` as a range plus the request and the response (`compact.py:71-81`).
+- **A truncation cut point is only ever an assistant message**, so a tool result is never separated
+  from its call, and the latest model response is kept "even if it alone exceeds the budget"; if
+  nothing can be dropped, `find_truncation_start` returns `None` and nothing is dropped
+  (`context/truncate.py:11-29`). Token estimation unavailable ⇒ no truncation (`tokens is None`).
+
+The context strategy also serialises its own state — the watermark and `n_truncations` /
+`n_compactions` (`truncate.py:59-60`, `compact.py:87-88`) — so the artifact says what was removed and
+how often.
+
+**What is *not* in the definition, and the corpus's own evidence for that.** mini-swe-agent has no
+tool-calling interface in this path — actions are parsed from text (`models/utils/` carries the
+tool-call variant) — and it scores >74% on SWE-bench Verified with bash alone. So the action space is
+not the definition either: **a coding agent is the same five things with an edit/command action space
+and a `submission` payload.** Which is why § 1's counter-weight stands: scaffolding is priced by the
+model a product ships, never by how complete the scaffolding is.
+
 ## Adopted, refused, and what is left
 
 **Adopted this round** (each with the cite that proved it and the symbol that carries it):
