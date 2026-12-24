@@ -169,10 +169,15 @@ func completionsHandler(
         _ = try await scheduler.submitAndDispatch(schedulingRequest)
     } catch let e as SchedulerError {
         await scheduler.fail(schedulingRequest.id, with: e.localizedDescription)
+        // Every face answers an admission refusal with the same words: the `default` here used to
+        // flatten an OOM refusal to "Engine unavailable", so /v1/completions hid the memory
+        // snapshot that /v1/chat/completions, /v1/responses and /v1/messages all reported.
         switch e {
         case .queueFull(let capacity):
             throw AppError.queueFull(capacity: capacity)
-        default:
+        case .oomRefused(let used, let budget):
+            throw AppError.memoryExhausted(usedGB: used, budgetGB: budget)
+        case .admissionRefused:
             throw AppError.engineUnavailable
         }
     }

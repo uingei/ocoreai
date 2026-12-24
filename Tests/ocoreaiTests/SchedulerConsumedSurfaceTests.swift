@@ -105,6 +105,45 @@ struct SchedulerConsumedSurfaceTests {
         #expect(members == Self.consumedMembers, "new scheduler consumer in production: \(extras)")
     }
 
+    /// A refusal the caller does not name reaches the surface as a generic sentence, so a new
+    /// `SchedulerError` case must not fall through a `default`. Measured cost of letting one:
+    /// the completions face flattened an OOM refusal to "Engine unavailable" while the other
+    /// faces reported its memory snapshot, and a full queue answered "Engine pool exhausted
+    /// (max: 0)" on every face — a mechanism that never refused, with a capacity it never had.
+    @Test("every admission refusal names all three SchedulerError cases, with no default")
+    func refusalSwitchesNameEveryCase() throws {
+        let marker = "catch let e as SchedulerError"
+        var sites = 0
+        var incomplete: [String] = []
+        for (path, text) in try Self.sourceFiles() {
+            for chunk in text.components(separatedBy: marker).dropFirst() {
+                sites += 1
+                guard let open = chunk.range(of: "switch e {") else {
+                    incomplete.append("\(path): no switch over the refusal")
+                    continue
+                }
+                var depth = 1
+                var body = ""
+                for ch in chunk[open.upperBound...] {
+                    if ch == "{" { depth += 1 }
+                    if ch == "}" {
+                        depth -= 1
+                        if depth == 0 { break }
+                    }
+                    body.append(ch)
+                }
+                let missing = ["queueFull", "oomRefused", "admissionRefused"]
+                    .filter { !body.contains(".\($0)") }
+                if !missing.isEmpty { incomplete.append("\(path): missing \(missing)") }
+                if body.contains("default:") {
+                    incomplete.append("\(path): default: hides a future refusal case")
+                }
+            }
+        }
+        #expect(sites >= 5, "scan matched only \(sites) refusal sites — floor is 5")
+        #expect(incomplete.isEmpty, "refusal switches that flatten a case: \(incomplete)")
+    }
+
     @Test("the actor declares no lifecycle API without a consumer")
     func noUnconsumedLifecycleApi() throws {
         let root = try Self.repoRoot()

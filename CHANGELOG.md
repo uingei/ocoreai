@@ -13,6 +13,20 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-25 fix(completions):/v1/completions 的 OOM 拒绝不再退化成「Engine unavailable」——`default:` 抹掉了另外三个面都会报的内存快照**
+- 改进了:`catch let e as SchedulerError` 之后,/v1/chat/completions、/v1/responses、/v1/messages 与进程内直连各按三种拒绝分别作答,唯 /v1/completions 以 `default: throw AppError.engineUnavailable` 把其中两种压成一句泛化文案——同一压力在别的面上是 "memory 14 GB used of 16 GB budget",在它上面是什么原因都没有的 "Engine unavailable";拿不到原因的调用者无法决定是等、是换路、还是报 bug,GUI 也没有诚实的话可显示。改成与其余面一致的穷尽 switch:第四种拒绝种类出现时由编译器决定发生什么,而不是由 `default:` 吞掉。
+- 依据:同族缺陷(拒绝原因在途中被压平)在 163edc3e 刚修过另一半;`SchedulerConsumedSurfaceTests` 已是钉住调度器被消费面的地方,parity 归它管,不新增 gate。
+- 证明:该 suite 新增扫描例——Sources 内每个 `catch let e as SchedulerError` 的 switch 必须覆盖三种案例且无 `default:`(实测 6 处,下限 5,扫描自身失配即红);**红样本**——把本 handler 恢复成旧形状,该例当场红并指名 `missing ["oomRefused","admissionRefused"]` 与 `default: hides a future refusal case`,复原后 `make test FILTER='SchedulerConsumedSurface|Completions'` → 28 tests / 5 suites passed,exit 0。`make push-ready` 的 code-pattern audit、format-check(603.0.0 零重排)与 spell gate 绿。
+- 红门:`SchedulerConsumedSurfaceTests`「every admission refusal names all three SchedulerError cases, with no default」(红样本本轮已采)。
+- 账:本机 `make push-ready` 仍有两条红,都不是本轮造成的——① worktree-hygiene 报 3 条未提交路径(另一会话在 `ChatView.swift`、`ReasoningEffortPicker.swift`、`adoption-ledger.tsv` 上的在飞改动,本轮不碰也不 stash);② 提交集领先 origin/main,CI 尚未看过,push 之前它们按本仓规矩算未验证。
+
+**12-25 fix(scheduler):队列满不再谎称「Engine pool exhausted (max: 0)」——拒绝机制与它撞上的上限一起送到五个面**
+- 改进了:调度器在 `queue.count < maxQueueSize` 处拒绝(SchedulerActor.swift:180,默认 128),六个调用点把它统一映射成 `AppError.poolExhausted(0)`,文案是 "Engine pool exhausted (max: 0)"——机制错(引擎池从未拒绝过)且数字假(系统从未有过 0 这个容量),/v1/chat/completions、/v1/completions、/v1/responses、/v1/messages 与进程内 DirectInferenceClient 全部如此;没有任何调用点传过 0 以外的数,`(max: N)` 这个形状从未打印过一个实测值。修法是把上限从抛出点带出来:`SchedulerError.queueFull(capacity: maxQueueSize)` → `AppError.queueFull(capacity:)` → "Scheduler queue is full (max: 128) — retry shortly"。AppError 案例改名不是 wire 变更:body 的 `error.type` 由 HTTP status 推导(OpenAIModels.swift:2818-2825),status 保持 503(队列满是可重试的;OpenAIModels.swift:2538 记的是相反情形——12-09 openclaw 对一个永不改变的 503 重试 8 次)。DirectInferenceClient 的两处 `default:` 一并去掉:编译器判其死支("default will never be executed"),而死支会把未来新增的拒绝种类悄悄变成泛化文案。
+- 依据:不变量 2(surface 不得声称多于引擎交付得起的)正落在一条 GUI 与外部 harness 都会读的错误行上;owner 12-24 指令("Bug fixes and reliability improvements")即本轮 buy-in。
+- 证明:`SchedulerConcurrentTests` 新增 1 例,逐字断言两层的文案(scheduler 层 `Scheduler queue is full (max: 3)`、面映射层 `Scheduler queue is full (max: 3) — retry shortly`)与它携带的容量;`SchedulerLifecycleTests` 的 queueFull 断言改为带容量的精确相等:`make test FILTER='SchedulerConcurrent|SchedulerLifecycle|SchedulerConsumedSurface|AdmissionGate|EngineBusy|AnthropicErrorEnvelope'` → 57 tests / 12 suites passed,exit 0;`swift build -c release` 全树 Build complete。旧形状今日已不可编译——把上限放进案例本身就是点。
+- 红门:`SchedulerConcurrentTests`「a full queue surfaces its own bound at both layers」——任一层文案或容量回归即红(sandbox 层,不碰 Metal)。
+- 账:HTTP 缝上没有「先填满队列再读 body」的活体探针(要占满 128 个在飞请求),本轮把两层文案钉在缝下;真要补,按 `scripts/probes/` 的规矩走。
+
 **12-24 fix(sqlite):worktree 的 git 等待有了期限——挂起的 git 操作不再永久 parks 会话任务**
 - 改进了:`SessionWorkspace` 的私有 `git` helper 以无期限的 `proc.waitUntilExit()` 收尾——12-04 扫描点名的「CLI 设计路径之外最后一个无界进程等待」(open-items 注册在案:likelihood low、修复成本 trivial、「named here for the owner's buy-in, not fixed unasked」)。`createWorktreeSession` 经 `withCheckedThrowingContinuation` 骑在它上面:一次挂起的 `git worktree` 操作把会话任务永久 park,continuation 永不 resume。修法取该行点名的形状:新增 `waitBounded`(poll 到 `gitTimeoutSeconds`=30 s,到期经 `ExecTools.terminateProc` 升级——SIGTERM → 2 s grace → SIGKILL;该函数从 private 放开为 internal,kill 升级梯保持单一 home),超时 throw `gitFailed` 指名 step;读 rung 经 `gitOut` 的 `try?` 照旧落下一梯(resolver ladder 既有语义)。无新类型、无新 wire 字段、无新配置项。
 - 依据:helper 的 doc 注释一直声称「`ExecTools.runSync` pattern」但只取了 temp-file 捕获那一半——本轮把 deadline 那一半补齐,声称与代码对齐。30 s 是命名判断而非调出来的数:本 repo 实测 `git worktree add` 0.16 s,期限只需区分「挂起」与「合法慢」(会话可绑定任意更大的 repo)。owner 12-24 指令("Bug fixes and reliability improvements")即该行等待的 buy-in。
