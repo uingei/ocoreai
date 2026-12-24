@@ -276,7 +276,9 @@ enum ExecTools {
     }
 
     /// SIGTERM → grace → SIGKILL ladder (deterministic termination).
-    private static func terminateProc(_ proc: Process) {
+    // Internal, not private: `SessionWorkspace.waitBounded` escalates through the
+    // same SIGTERM → grace → SIGKILL ladder instead of carrying a second copy.
+    static func terminateProc(_ proc: Process) {
         let pid = proc.processIdentifier
         proc.terminate()
         let grace = Date().addingTimeInterval(killGraceSeconds)

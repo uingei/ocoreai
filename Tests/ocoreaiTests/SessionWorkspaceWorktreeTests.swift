@@ -238,3 +238,36 @@ struct SessionWorkspaceWorktreeTests {
         try GitProbe.sh("git worktree remove --force \(created.root)", in: repo)
     }
 }
+
+@Suite("SessionWorkspace — bounded git wait")
+struct SessionWorkspaceBoundedWaitTests {
+
+    private func started(_ path: String, _ args: [String]) throws -> Process {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: path)
+        proc.arguments = args
+        try proc.run()
+        return proc
+    }
+
+    @Test("a child that exits fast is reported exited, its status intact")
+    func fastChildExitsInTime() throws {
+        let proc = try started("/bin/echo", ["ok"])
+        #expect(SessionWorkspace.waitBounded(proc, timeoutSeconds: 5))
+        proc.waitUntilExit()
+        #expect(proc.terminationStatus == 0)
+    }
+
+    @Test("a hung child is terminated at the deadline — the wait never runs it out")
+    func hungChildIsTerminatedAtDeadline() throws {
+        let start = Date()
+        let proc = try started("/bin/sleep", ["300"])
+        #expect(!SessionWorkspace.waitBounded(proc, timeoutSeconds: 0.3))
+        // No trailing `waitUntilExit` here: in the red sample (terminate removed)
+        // it would park on the child's 300 s. `isRunning` is already false the
+        // moment the deadline won; `git()`'s own trailing wait is proven by the
+        // happy-path arm above, which drives the real helper end to end.
+        #expect(!proc.isRunning)
+        #expect(Date().timeIntervalSince(start) < 10)
+    }
+}

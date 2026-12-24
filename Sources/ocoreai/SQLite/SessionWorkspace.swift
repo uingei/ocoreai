@@ -158,6 +158,25 @@ enum SessionWorkspace {
 
     // MARK: - git primitives
 
+    /// Deadline for one git invocation. These are local ops with no fetch, so the
+    /// bound separates a hung op — which would park the session's continuation for
+    /// the life of the process — from a legitimate slow checkout; generous by design.
+    static let gitTimeoutSeconds: Double = 30
+
+    /// Poll to the deadline, then escalate through `ExecTools.terminateProc`
+    /// (SIGTERM → grace → SIGKILL). False = the deadline won; the child is
+    /// terminated either way, so the caller's `waitUntilExit` is always reachable
+    /// (temp-file capture — the `ExecTools.runSync` shape this file's `git` doc names).
+    static func waitBounded(_ proc: Process, timeoutSeconds: Double) -> Bool {
+        let deadline = Date().addingTimeInterval(timeoutSeconds)
+        while proc.isRunning, Date() < deadline {
+            Thread.sleep(forTimeInterval: ExecTools.pollInterval)
+        }
+        guard proc.isRunning else { return true }
+        ExecTools.terminateProc(proc)
+        return false
+    }
+
     /// Nearest ancestor (inclusive) containing `.git`. Codex `repository_root`,
     /// `WorkspaceContext.projectRoot` marker parity.
     private static func gitRoot(containing start: String) -> String? {
@@ -228,7 +247,14 @@ enum SessionWorkspace {
         // Strip server secrets. Git inherits the full parent env otherwise.
         proc.environment = ChildProcessEnv.sanitized()
         try proc.run()
-        proc.waitUntilExit()
+        let exitedInTime = Self.waitBounded(proc, timeoutSeconds: Self.gitTimeoutSeconds)
+        proc.waitUntilExit()  // both arms: a terminated child cannot park this
+        guard exitedInTime else {
+            try? FileManager.default.removeItem(at: tmp)
+            throw WorktreeError.gitFailed(
+                step: args.first ?? "git",
+                detail: "timed out after \(Int(Self.gitTimeoutSeconds))s — process terminated")
+        }
         let stdout = (try? String(contentsOf: outURL, encoding: .utf8)) ?? ""
         let stderr = (try? String(contentsOf: errURL, encoding: .utf8)) ?? ""
         try? FileManager.default.removeItem(at: tmp)

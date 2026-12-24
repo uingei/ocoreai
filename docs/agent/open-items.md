@@ -484,6 +484,18 @@ it waits honestly; every behavior change named here rides an existing flag or re
   origin), red-sampled synthetically (call removed→0, doubled→2, hand-built key reverted→0).
 
 - **The worktree git call waits without a deadline** (SQLite/). `SessionWorkspace`'s private `git` helper ends in `proc.waitUntilExit()` — the last unbounded process wait outside the CLI design path (12-04 sweep: `ExecTools` deadline-kills before waiting, `ExecSessions` documents the avoidance, `HarnessConnect`'s wait IS the product). Mode: a hung `git worktree` operation parks the worktree-session task forever. Likelihood: low — local operations with `standardInput = nullDevice`. Cost of the fix: trivial (the `PostWriteSyntax`-shaped bounded poll + terminate). Speculative per § Working here: named here for the owner's buy-in, not fixed unasked.
+  **Landed 12-24 — the owner's directive ("Bug fixes and reliability improvements") is the buy-in
+  this row asked for.** `SessionWorkspace.waitBounded` polls to `gitTimeoutSeconds` (30 s; measured
+  anchor: `git worktree add` on this repo is 0.16 s, so the bound separates a hang from a legitimate
+  checkout on any larger session repo), then escalates through `ExecTools.terminateProc` (SIGTERM →
+  2 s grace → SIGKILL — the ladder made internal rather than copied); the timeout throws `gitFailed`
+  naming the step, and a failed read falls to the next rung through `gitOut`'s `try?` exactly as any
+  other does. The helper's own doc already claimed the `ExecTools.runSync` pattern; it carried only
+  the temp-file half — the deadline half now matches the claim. Gate:
+  `SessionWorkspaceBoundedWaitTests` (fast child exits with status intact; hung `/bin/sleep 300` is
+  terminated at a 0.3 s deadline — red-sampled: removing the `terminateProc` line reddens the hung
+  arm at 0.328 s on `!proc.isRunning` with the fast arm green; restored → 2/2). CHANGELOG 12-24
+  carries the round.
 
 - **The outside-witness test ran for the first time, and it is RED** — closed; full record in `closed-items-log.md` (12-11 slimming).
 - **not readable from the wire** — closed; full record in `closed-items-log.md` (12-11 slimming).

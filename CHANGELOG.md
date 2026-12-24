@@ -13,6 +13,13 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-24 fix(sqlite):worktree 的 git 等待有了期限——挂起的 git 操作不再永久 parks 会话任务**
+- 改进了:`SessionWorkspace` 的私有 `git` helper 以无期限的 `proc.waitUntilExit()` 收尾——12-04 扫描点名的「CLI 设计路径之外最后一个无界进程等待」(open-items 注册在案:likelihood low、修复成本 trivial、「named here for the owner's buy-in, not fixed unasked」)。`createWorktreeSession` 经 `withCheckedThrowingContinuation` 骑在它上面:一次挂起的 `git worktree` 操作把会话任务永久 park,continuation 永不 resume。修法取该行点名的形状:新增 `waitBounded`(poll 到 `gitTimeoutSeconds`=30 s,到期经 `ExecTools.terminateProc` 升级——SIGTERM → 2 s grace → SIGKILL;该函数从 private 放开为 internal,kill 升级梯保持单一 home),超时 throw `gitFailed` 指名 step;读 rung 经 `gitOut` 的 `try?` 照旧落下一梯(resolver ladder 既有语义)。无新类型、无新 wire 字段、无新配置项。
+- 依据:helper 的 doc 注释一直声称「`ExecTools.runSync` pattern」但只取了 temp-file 捕获那一半——本轮把 deadline 那一半补齐,声称与代码对齐。30 s 是命名判断而非调出来的数:本 repo 实测 `git worktree add` 0.16 s,期限只需区分「挂起」与「合法慢」(会话可绑定任意更大的 repo)。owner 12-24 指令("Bug fixes and reliability improvements")即该行等待的 buy-in。
+- 证明:`SessionWorkspaceBoundedWaitTests` 2 例(快进程按期限退出且 status 完好;挂起的 `/bin/sleep 300` 在 0.3 s 期限被终止、`isRunning` 即假、全程 <10 s):`make test FILTER=SessionWorkspaceBoundedWait` 2/2;`make test FILTER=SessionWorkspace` 12/12(pointer、consumer precedence、真实 git 的 worktree happy/negative 路全绿——`git()` 的成功路由 happy-path 臂端到端驱动);**红样本**——摘掉 `waitBounded` 的 `terminateProc` 一行,挂起臂 0.328 s 内红于 `!proc.isRunning`(sleep 300 仍活)而快臂保持绿,复原后 2/2。`make format-check` 零重排。全量 `make test` **3877 tests / 690 suites passed**（0 红）。
+- 红门:`SessionWorkspaceBoundedWaitTests`——`waitBounded` 被摘(编译红)或 terminate 行被摘(挂起臂红,红样本本轮已采)即红;`git()` 走 `waitBounded` 是接线事实,由编译与 happy-path 臂钉住。
+- 账:① `App.swift` 的 `isPortInUse`(lsof 端口探测)同为 `launch()+waitUntilExit()` 无界等待,但无定罪失败在册、12-04 扫描未列它为缺陷、本轮未测 lsof 在本机的挂起行为——按「quote the failure before writing its guard」本轮不动;若哪天启动卡在该探测,形状照本轮(`waitBounded` 即取即用)。② 挂起臂的测试不带尾部 `waitUntilExit`(红样本下它会 park 300 s),`git()` 的尾部 wait 由 happy-path 臂背书;`#require` 在本树 Testing 版本需调用点显式 `try`(`EmbeddingsWireTests` 先例即 `try #require`),红样本的快红由断言序承担而非宏。
+
 **12-23 fix(gui):围栏内散文不再显示原始 markdown——两个渲染分支共用同一条纯解码缝,判定可断言**
 - 改进了:`ContentRouter` 的无围栏分支经 `AttributedString(markdown:)` 解码 inline markdown,但 `SegmentedContent` 的 `.text` 段仍走 plain `Text(segment.text)`——同一句散文在含围栏的消息里显示原始 `**粗体**`、在围栏外显示粗体(12-23 围栏配对轮「账」点名的剩下一半,open-items Batch 12-23b)。修法取该行关闭条件写明的最低梯级:解码抽为 `InlineMarkdownText.decodedInline`(纯函数,返 `AttributedString?`,decoded-vs-nil 判定可断言),新增 `InlineMarkdownText` 视图承载 font/lineSpacing/textSelection,两个分支都经它渲染;围栏散文由此也获得无围栏分支的 fallback 可选中。无新类型、无新 wire 字段。
 - 依据:open-items(Batch 12-23b)预写的关闭条件是「可断言的纯解码缝或活树复验」——本轮取前者;共享视图是「同一散文在两个分支渲染一致」的单一 home,缺陷族(两个分支各自渲染)失去第二个发生地。
