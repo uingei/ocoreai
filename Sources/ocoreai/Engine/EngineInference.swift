@@ -256,7 +256,7 @@ nonisolated func mtpHistoryOrphan(_ pairs: [MTPMessagePair]) -> String? {
 /// stopped calling, a call stalled, or the round cap was spent with a dispatched result
 /// the model never read. A cap cut the turn on the harness's authority, so its terminal is
 /// the cap word (`.maxTokens` renders `finish_reason: length` / `stop_reason: max_tokens`
-/// and folds into `truncatedByBudget`); re-using the last pass's natural stop would claim
+/// and folds into `truncatedByBudget`); reusing the last pass's natural stop would claim
 /// a completion the turn was never allowed.
 nonisolated func mtpLoopTerminalStopReason(
     lastStopReason: StopReason?, endedOnRoundCap: Bool

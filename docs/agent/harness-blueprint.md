@@ -427,7 +427,7 @@ model a product ships, never by how complete the scaffolding is.
 1. **Bound the turn.** **Landed 12-22** — see § 2's table row. What the landing did *not* take: the
    corpus's other three bounds (cost, wall-clock, format-error streak). The MTP lane's 10-round cap
    closed its half the same day: a round-cap exit states the cap through `mtpLoopTerminalStopReason`
-   (`.maxTokens`, the word both wire faces already render as a cut) instead of re-using the last
+   (`.maxTokens`, the word both wire faces already render as a cut) instead of reusing the last
    pass's natural stop; `MTPToolLoopCapTerminalTests` gates the ruling and the wiring. Same family,
    not yet closed: the std/reasoning lanes' `lastStopReason ?? .eos` fallbacks answer *eos* when a
    pass reported no reason at all — folding that needs the consumer of 2 below.
