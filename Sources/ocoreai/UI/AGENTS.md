@@ -35,15 +35,15 @@ Dark Mode + Dynamic Type, destructive-confirmation wording, and answering in the
   unreadable once they are gone, the defect is the layout — fix the layout, not the labels.
 - A container's `.accessibilityLabel` without an `.accessibilityElement` is a defect, not a label: it
   replaces every leaf text's content with the label and emits one element per leaf (measured live and in
-  a minimal repro, 12-18). Fold with `children: .ignore` when the container is one statement (a metric
+  a minimal repro). Fold with `children: .ignore` when the container is one statement (a metric
   tile), keep children with `children: .contain` when they stay readable (a page, a message bubble),
   hide decorative symbols. Verify claims with the live AX tree, not the modifier list — a label can
   silence a whole screen while every modifier looks right.
 - Colored pictographs are not icons: `Image(systemName:)` for icons, `↓ ★ ·` as punctuation, emoji only where emoji *is* the data. Gate: Class-K.
 Measured thinness, floored as ceilings (a `>=` floor cannot see a defect grow): `keyboardShortcut`
 in 6 files, `textSelection` in 6, `accessibilityLabel` in 17, across every `Sources/` file.
-(12-05: WelcomeView took the first two to 6 — its HIG duties are a primary action per phase,
-selectable proof/failure text, and labelled spinners; the accessibility ceiling held at 17.)
+(WelcomeView's HIG duties — a primary action per phase, selectable proof/failure text, and
+labelled spinners — are why the first two ceilings sit where they do.)
 <!-- claim:ui_keyboard_shortcut_files<=6 :: git grep -l keyboardShortcut -- Sources | wc -l -->
 <!-- claim:ui_text_selection_files<=6 :: git grep -l textSelection -- Sources | wc -l -->
 <!-- claim:ui_accessibility_files<=17 :: git grep -l accessibilityLabel -- Sources | wc -l -->
@@ -77,16 +77,17 @@ evidence was skipped. `scripts/e2e-gui-app.sh` adds
 the model-dependent half (version == tag, the :8080 listener *is* the bundle binary, one real completion
 `'OCOREAI_GUI_E2E_OK'` on the pinned first-run checkpoint, graceful SIGTERM). None of it licenses
 "the GUI works": the bridge is opt-in (App Store builds serve nothing) and CI skips the completion leg.
-Accessibility-driven control was unverified until 12-15, when it was driven by hand on the installed
-bundle — sidebar rows, the model menu and its rows, the composer and the reply — with nothing gated
-from it, so "a driver exists here" is not "a gate exists"; shape and caveats: `docs/agent/open-items.md`
-§ "GUI e2e proves the window, not the driving".
+Accessibility-driven control is driven by hand on the installed bundle — sidebar rows, the model menu
+and its rows, the composer and the reply — with nothing gated from it, so "a driver exists here" is
+not "a gate exists"; shape and caveats: `docs/agent/open-items.md` § "GUI e2e proves the window, not
+the driving".
 Their seam is `ChatState.chat` (`ViewModels/ChatViewModel.swift`); `ChatView.sendMessage` delegates to it.
 `ChatStateSendPathTests` executes it (live: `OCOREAI_GUI_LIVE=1`).
 
 ## Verification in this subtree
-- `make test FILTER='UIFocusDisciplineTests'` — ⌘ coverage and tab numbering follow the sidebar. A
-  filtered route drops the XCTest half and must say so (`docs/agent/build-gate-reality.md`).
+- `make test FILTER='UIFocusDisciplineTests'` — ⌘ coverage and tab numbering follow the sidebar. The
+  XCTest half never runs, filtered or not (`docs/agent/build-gate-reality.md`); the Makefile's
+  refusal gate reddens if `Tests/` ever gains an XCTest file.
 - `make test FILTER='ChatStateSendPathTests'` — the send path is executed at its real seam, and
   `PresentationEchoGuardTests` pins that our own read-echo chrome is stripped, not forwarded.
 - `GUI_REQUIRE_PIXELS=1 scripts/e2e-gui-app.sh` — the only honest claim about pixels here, and it

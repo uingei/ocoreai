@@ -36,15 +36,14 @@ rewound onto the conversation that arrived and hands the boundary to the caller 
 `AcquireResult.rewind`; the fork itself is the `rewind.source.session.fork(history:)` site in
 `EngineInference.swift`, the only such site. Its necessity ended upstream: the fork is
 caller-side because the split was made when `[Chat.Message]` was not `Sendable` and the
-transcript could not cross into the pool actor — but `Chat.Message`
-(`Libraries/MLXLMCommon/Chat.swift:14`) and `UserInput.Image`
-(`Libraries/MLXLMCommon/UserInput.swift:131`) are `Sendable` at the pin (conformance #810,
-11-30, inside the 12-02 bump window). The caller-side fork stands as the current shape; moving
+transcript could not cross into the pool actor — but `Chat.Message` and `UserInput.Image` are
+`Sendable` at the pinned revision (upstream conformance #810). The caller-side fork stands as the
+current shape; moving
 it into the pool actor is an engine re-derivation, not a necessity. The pool judges, the caller forks.
 
 Three conditions, and two of the ways they fail are silent (measured, not inferred):
 - **The reserve must be requested.** A rotating cache past its window reports `maxTrimCount == 0`
-  (upstream `mlx-swift-lm` `RotatingKVCache.maxTrimCount`, `Libraries/MLXLMCommon/KVCache.swift`), so
+  (upstream `mlx-swift-lm` `RotatingKVCache.maxTrimCount` at the pinned revision), so
   `RewindToCommonPrefixRule` downgrades the trim to
   `.rebuild`: the answer stays correct and `cached_tokens` stays 0.
   `kvCacheRewindReserveTokens` (`MLXBridge.swift`) is therefore passed at all three exits of
@@ -116,7 +115,7 @@ count is recomputed from the header.
 
 ## Line cites are marked, not trusted
 Every `file:line` this area leans on is asserted by markers in `docs/agent/engine-line-cites.md`,
-parked one hop out: a marker is a byte of rule the model never reads. The anchor gate retired 11-16 with the consumed trees as the standard; living prose cites symbols, and moving code means re-grepping its cites by hand.
+parked one hop out: a marker is a byte of rule the model never reads. The anchor gate is retired, with the consumed trees as the standard: living prose cites symbols, and moving code means re-grepping its cites by hand.
 
 ## The scripted lane — a contract verdict with no model resident
 `OCOREAI_SCRIPTED_ENGINE` (a script path) replaces the *model*, never the wire: `ScriptedInference`
@@ -139,7 +138,7 @@ so framing and accounting claims decide at k=1 in seconds instead of a Metal loa
   `MTLCreateSystemDefaultDevice() != nil`; full suite + live `serve` need escalation.
 - A sudden `CompileMetalFile` failure here is a stale shader node + unwritable module cache, not a
   regression: one unsandboxed build fixes it. Do not revert engine code to "fix" it.
-- Claims here carry `<!-- claim: id OP N :: command -->` instruments; the docs gates that re-ran them retired 11-16 — re-run one when you touch what it counts.
+- Claims here carry `<!-- claim: id OP N :: command -->` instruments; the docs gates that re-ran them are retired — re-run one when you touch what it counts.
 <!-- claim:coreai_engine_files>=14 :: ls Sources/ocoreai/Engine | grep -c '^CoreAI' -->
 
 ## The two lanes, and where each line lives

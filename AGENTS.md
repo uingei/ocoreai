@@ -110,7 +110,7 @@ routes; where each line lives is `Sources/ocoreai/Engine/AGENTS.md`.
   only if it ends on an external touch — an install, a real harness session, an outside consumer.
   Internal gates verify claims about the repo; a red adoption line is the state of the world and
   outranks them. **A freeze holds the low-value work queue, never the right to fix a product
-  defect** (owner 12-19; 12-18: the owner is a daily consumer, the GUI core loop is the red line).
+  defect** — the owner is a daily consumer, and the GUI core loop is the red line.
   Security, privacy, data-integrity, crash and core-correctness defects stand outside every freeze:
   confirm fact and root cause first, then fix minimally and verify — in the current round, no queue,
   no thaw-waiting. Where a fix or its verification cannot land now, apply a proportionate
@@ -135,7 +135,8 @@ Five empirical sources plus comparators; round verdicts: `CHANGELOG.md`.
 1. **`mlx-swift-lm`**: the `revision:` pin in `Package.swift` is the contract; the number lives in
    the manifest, never re-typed here. Bump protocol: audit the consumption surface → bump
    `.revision` → `make audit` (both lockfiles) → `swift build` + `make test-ci` green →
-   `CHANGELOG.md`. Upstream sources live under `Libraries/`, not `Sources/`.
+   `CHANGELOG.md`. The pinned package keeps the consumed sources under its own `Libraries/`
+   (checkouts resolve under `.build*/checkouts/`); this repo keeps no `Libraries/` of its own.
 2. **`coreai-models`**: Apple's reference tree, consumed as header-stamped forks; each file's header
    carries its upstream baseline; `make drift` reports the un-adjudicated window.
 3. **Apple Developer Documentation**: DocC for intent, the SDK's `.swiftinterface` for exact
@@ -187,8 +188,7 @@ Conventions plus the code.
   --name-status` before every commit, not just before staging.
   One logical change per commit; `CHANGELOG.md` records every user-visible change. Bookkeeping
   rides the commit it records: the `CHANGELOG.md` / `open-items.md` line lands in the same commit
-  as the change it describes — no standalone bookkeeping commits (measured 12-12: 181 of 303
-  commits in 30 days touched only state files).
+  as the change it describes — no standalone bookkeeping commits.
 - **Every claim answers the three questions** (what improved · what same-session output proves it ·
   which gate goes red if it regresses). Where upstream already has the answer, consume it or cite
   `file:line`; do not author a local variant.
