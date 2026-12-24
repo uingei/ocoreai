@@ -170,8 +170,8 @@ func completionsHandler(
     } catch let e as SchedulerError {
         await scheduler.fail(schedulingRequest.id, with: e.localizedDescription)
         switch e {
-        case .queueFull:
-            throw AppError.poolExhausted(0)
+        case .queueFull(let capacity):
+            throw AppError.queueFull(capacity: capacity)
         default:
             throw AppError.engineUnavailable
         }

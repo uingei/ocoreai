@@ -114,7 +114,9 @@ struct SchedulerLifecycleTests {
                     id: "c", priority: .chat, modelId: "m", prompt: "c", tokenBudget: 512))
             #expect(Bool(false))
         } catch {
-            #expect(error as? SchedulerError == .queueFull, "Expected .queueFull, got: \(error)")
+            #expect(
+                error as? SchedulerError == .queueFull(capacity: 2),
+                "Expected .queueFull(capacity: 2), got: \(error)")
         }
     }
 

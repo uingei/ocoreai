@@ -180,7 +180,7 @@ actor SchedulerActor {
         // 2. Queue capacity check
         guard queue.count < maxQueueSize else {
             logger.warning("Rejecting request: queue full (\(maxQueueSize))")
-            throw SchedulerError.queueFull
+            throw SchedulerError.queueFull(capacity: maxQueueSize)
         }
 
         let id = request.id
@@ -432,13 +432,15 @@ actor SchedulerActor {
 // MARK: - Errors
 
 public enum SchedulerError: Error, LocalizedError, Sendable, Equatable {
-    case queueFull
+    /// The bound is carried from the throw site so the surface can state the capacity it
+    /// actually hit; a refusal that names none invites the caller to invent one.
+    case queueFull(capacity: Int)
     case oomRefused(usedGB: Int, budgetGB: Int)
     case admissionRefused
 
     public var errorDescription: String? {
         switch self {
-        case .queueFull: "Scheduler queue is full"
+        case .queueFull(let capacity): "Scheduler queue is full (max: \(capacity))"
         case .oomRefused(let used, let budget):
             "Request refused due to OOM protection — memory \(used) GB used of \(budget) GB budget"
         case .admissionRefused: "Request refused — insufficient admission headroom"

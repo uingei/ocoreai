@@ -71,11 +71,49 @@ struct SchedulerConcurrentTests {
                     id: "overflow", priority: .chat, modelId: "m", prompt: "o", tokenBudget: 256
                 ))
             Issue.record("Expected queue full error")
-        } catch {
-            guard let se = error as? SchedulerError, se == .queueFull else {
+        } catch let error as SchedulerError {
+            guard case .queueFull(let capacity) = error else {
                 Issue.record("Wrong error: \(error)")
                 return
             }
+            #expect(capacity == 5, "the refusal states the bound it hit, not a placeholder")
+        }
+    }
+
+    /// The refusal's words are what a caller reads — on the wire body and in the GUI. They must
+    /// name the queue that refused and the bound it enforced: this refusal used to reach the
+    /// surface as "Engine pool exhausted (max: 0)", naming a mechanism that never refused and a
+    /// capacity the system never had.
+    @Test("a full queue surfaces its own bound at both layers")
+    func queueFullSurfacesItsOwnBound() async throws {
+        let sched = SchedulerActor(maxQueueSize: 3, log: Logger(label: "test.overflow.words"))
+        for i in (0 ..< 3) {
+            _ = try await sched.submit(
+                SchedulingRequest(
+                    id: "words-\(i)", priority: .chat, modelId: "m", prompt: "fill",
+                    tokenBudget: 256))
+        }
+
+        do {
+            _ = try await sched.submit(
+                SchedulingRequest(
+                    id: "words-overflow", priority: .chat, modelId: "m", prompt: "o",
+                    tokenBudget: 256))
+            Issue.record("the 4th submit must be refused")
+        } catch let e as SchedulerError {
+            #expect(
+                e.errorDescription == "Scheduler queue is full (max: 3)",
+                "the scheduler's own words: \(e.errorDescription ?? "nil")")
+            // The mapping every face makes: ChatHandler, CompletionsHandler, ResponsesHandler,
+            // AnthropicMessagesHandler, DirectInferenceClient.
+            guard case .queueFull(let capacity) = e else {
+                Issue.record("Wrong error: \(e)")
+                return
+            }
+            let surfaced = AppError.queueFull(capacity: capacity).description
+            #expect(
+                surfaced == "Scheduler queue is full (max: 3) — retry shortly",
+                "the words a caller reads: \(surfaced)")
         }
     }
 

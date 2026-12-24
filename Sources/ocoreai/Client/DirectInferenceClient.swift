@@ -342,10 +342,8 @@ extension DirectInferenceClient {
                 throw AppError.engineUnavailable
             case .oomRefused(let used, let budget):
                 throw AppError.memoryExhausted(usedGB: used, budgetGB: budget)
-            case .queueFull:
-                throw AppError.poolExhausted(0)
-            default:
-                throw AppError.engineUnavailable
+            case .queueFull(let capacity):
+                throw AppError.queueFull(capacity: capacity)
             }
         }
 
@@ -662,10 +660,8 @@ extension DirectInferenceClient {
                 throw AppError.engineUnavailable
             case .oomRefused(let used, let budget):
                 throw AppError.memoryExhausted(usedGB: used, budgetGB: budget)
-            case .queueFull:
-                throw AppError.poolExhausted(0)
-            default:
-                throw AppError.engineUnavailable
+            case .queueFull(let capacity):
+                throw AppError.queueFull(capacity: capacity)
             }
         }
 

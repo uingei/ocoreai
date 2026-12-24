@@ -2541,8 +2541,9 @@ enum AppError: Error, CustomStringConvertible, LocalizedError, HTTPResponseError
     /// `structurallyUnresolvableModelId`; the reason carries the upstream's own words.
     case modelUnsupported(modelId: String, reason: String)
 
-    /// Internal Error. Engine pool exhausted (max sessions reached)
-    case poolExhausted(Int)
+    /// Service Unavailable. The scheduler's pending queue is at its bound, so this request was
+    /// never admitted. `capacity` is the bound that refused it, measured at the throw site.
+    case queueFull(capacity: Int)
 
     /// Service Unavailable. Request queue closed during shutdown
     case queueClosed
@@ -2707,7 +2708,7 @@ enum AppError: Error, CustomStringConvertible, LocalizedError, HTTPResponseError
             "Model \(name) cannot be served by this engine: \(reason). "
                 + "The weights are on disk but this build has no runtime for that architecture; "
                 + "choose an id that GET /v1/models reports as ready."
-        case .poolExhausted(let max): "Engine pool exhausted (max: \(max))"
+        case .queueFull(let capacity): "Scheduler queue is full (max: \(capacity)) — retry shortly"
         case .queueClosed: "Request queue closed"
         case .coldStoreNotFound(let id): "Cold store entry \(id) not found"
         case .generationError(let msg): "Generation failed: \(msg)"
@@ -2771,7 +2772,7 @@ enum AppError: Error, CustomStringConvertible, LocalizedError, HTTPResponseError
             .badRequest
         case .modelNotFound, .coldStoreNotFound, .routeNotFound:
             .notFound
-        case .poolExhausted, .queueClosed, .engineUnavailable, .memoryExhausted,
+        case .queueFull, .queueClosed, .engineUnavailable, .memoryExhausted,
             .modelLoading,
             .sessionLimitExceeded:
             .serviceUnavailable

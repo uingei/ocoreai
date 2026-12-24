@@ -194,7 +194,7 @@ func responsesHandler(
         case .admissionRefused: throw AppError.engineUnavailable
         case .oomRefused(let used, let budget):
             throw AppError.memoryExhausted(usedGB: used, budgetGB: budget)
-        case .queueFull: throw AppError.poolExhausted(0)
+        case .queueFull(let capacity): throw AppError.queueFull(capacity: capacity)
         }
     }
 
