@@ -13,6 +13,11 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-25 fix(ios):Worktree 的 Process 辅助函数仅在 macOS 编译**
+- 改进了:`SessionWorkspace.waitBounded` 与 `Process`/`ExecTools` 调用一起置于 `#if os(macOS)`;iOS 保留明确的 `gitFailed(unsupported on iOS)` fallback,不再因 Foundation.Process 不存在而无法编译。
+- 证明:`xcodebuild build -workspace ocoreai.xcworkspace -scheme ocoreai -configuration Debug -destination 'generic/platform=iOS' -skipPackagePluginValidation -skipMacroValidation` → `BUILD SUCCEEDED`。
+- 红门:CI `xcode-27 · iOS compile-only` 的 `Process` 未定义错误重新出现时,该编译腿会变红。
+
 **12-25 docs(adoption):12-23 再次测量——stars 与 downloads 维持现状**
 - 改进了:`docs/agent/adoption-ledger.tsv` 按每次运行追加一条采样;GitHub API 复核 stars=1、forks=0、watchers=0、open_issues=0、releases_visible=1、asset_downloads=3。同一日期有多行符合 ledger 的“一次运行一行”格式。
 - 证明:API `/repos/uingei/ocoreai` 与 `/releases?per_page=100` 返回上述值;本次仅记录测量，不改变产品行为。

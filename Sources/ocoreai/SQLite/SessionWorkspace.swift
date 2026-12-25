@@ -163,6 +163,7 @@ enum SessionWorkspace {
     /// the life of the process — from a legitimate slow checkout; generous by design.
     static let gitTimeoutSeconds: Double = 30
 
+    #if os(macOS)
     /// Poll to the deadline, then escalate through `ExecTools.terminateProc`
     /// (SIGTERM → grace → SIGKILL). False = the deadline won; the child is
     /// terminated either way, so the caller's `waitUntilExit` is always reachable
@@ -176,6 +177,7 @@ enum SessionWorkspace {
         ExecTools.terminateProc(proc)
         return false
     }
+    #endif
 
     /// Nearest ancestor (inclusive) containing `.git`. Codex `repository_root`,
     /// `WorkspaceContext.projectRoot` marker parity.
