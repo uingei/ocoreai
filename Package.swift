@@ -45,11 +45,9 @@ let package = Package(
         // (verified 12-19: the checkout sits at the pinned sha, not the clone's HEAD).
         // A bump therefore needs that clone to contain the new sha (pull it first, or CI's
         // GitHub route resolves anyway).
-        // Current pin: origin/main 12-22. Of the window it crossed, #960 (ChatSession preamble
-        // cache) and #963 (float16 logits upcast before sampling) land on surfaces this repo
-        // consumes; the other five are inert here. ChatSession.swift is also the file the CI
-        // runner's region-isolation checker choked on, so that leg — not the API — is the risk.
-        .package(url: "https://github.com/ml-explore/mlx-swift-lm.git", revision: "0566fdf77"),
+        // The current revision includes the LoRA loss target-mask correction consumed by
+        // `LLMLifecycleHandler`; the transitive mlx-swift floor remains 0.33.1.
+        .package(url: "https://github.com/ml-explore/mlx-swift-lm.git", revision: "e1862000d"),
         // mlx-swift: pinned exact 0.33.1 (resolved revision 4838dd679). This sentence is
         // gated against the pin below and against Package.resolved by
         // DependencyPinStatementTests — this sentence named 0.32.2 as the pin long after

@@ -13,6 +13,11 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-25 chore(deps):mlx-swift-lm pin 推进到 e1862000d—— LoRA loss target-mask 修正随依赖到达**
+- 改进了:`Package.swift` 与 `Package.resolved` 的 pin 一致升级到 `e1862000d`;上游该 commit 只修改 `Libraries/MLXLLM/LoraTrain.swift` 及其测试,ocoreai 在 `LLMLifecycleHandler.swift:228` 和 `:412` 直接传入 `LoRATrain.loss`;第三方许可证索引同步新 pin。
+- 证明:`make test-clt` 全量 3707 tests / 661 suites passed,`make release` 的 delivery artifact check 绿;`DependencyPinStatementTests` 与 `ThirdPartyNoticesTests` 随相关 suites 通过。
+- 红门:manifest、lockfile 与 license pin 不一致时,对应测试会变红。
+
 **12-25 fix(parser):未闭合或不可读的 tool-call block 不再被静默丢弃——markers 与 body 作为文本保留**
 - 改进了:`ToolCallParser` 在 closed block 无法解析为 call、以及普通格式 EOS 未闭合时发回 `.text`;newline 格式仍可在 EOS 解析完整 call,有效 call 前后的 unread block 不会吞掉有效 call。
 - 证明:`ToolCallParserRecoveryTests` 新增 4 例精确断言文本与调用结果;`make test-clt` 全量 3707 tests / 661 suites passed,`make release` 的 delivery artifact check 绿。
