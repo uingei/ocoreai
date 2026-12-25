@@ -13,8 +13,10 @@ import Logging
 
 // SQLite result codes
 private let SQLITE_OK: CInt = 0
+private let SQLITE_ERROR: CInt = 1
 private let SQLITE_ROW: CInt = 100
 private let SQLITE_DONE: CInt = 101
+private let SQLITE_TOOBIG: CInt = 18
 
 // SQLite value types
 private let SQLITE_INTEGER: CInt = 1
@@ -80,6 +82,9 @@ private func _bind_blob(
     _ pDestroy: @convention(c) (UnsafeMutableRawPointer?) -> Void,
 ) -> CInt
 
+@_silgen_name("sqlite3_bind_parameter_count")
+private func _parameter_count(_ stmt: OpaquePointer) -> CInt
+
 @_silgen_name("sqlite3_column_count")
 private func _column_count(_ stmt: OpaquePointer) -> CInt
 
@@ -107,8 +112,10 @@ private func _column_name(_ stmt: OpaquePointer, _ index: CInt) -> UnsafePointer
 @_silgen_name("sqlite3_errmsg")
 private func _errmsg(_ db: OpaquePointer) -> UnsafePointer<Int8>?
 
-// Destroy callback for sqlite3_bind_*. Tells SQLite to copy data
-private let SQLITE_TRANSIENT: @convention(c) (UnsafeMutableRawPointer?) -> Void = { _ in }
+// SQLITE_TRANSIENT is the sentinel -1, not a no-op destructor. A real callback
+// makes SQLite retain the caller's pointer instead of copying the bytes.
+private typealias SQLiteDestructor = @convention(c) (UnsafeMutableRawPointer?) -> Void
+private let SQLITE_TRANSIENT: SQLiteDestructor = unsafeBitCast(-1, to: SQLiteDestructor.self)
 
 // MARK: - Connection Wrapper
 
@@ -340,51 +347,88 @@ actor SQLiteStore {
 
         guard let s = stmt else { return nil }
 
-        if let params {
-            for (i, val) in params.enumerated() {
-                bind(val, to: s, at: CInt(i + 1))
+        do {
+            let expected = Int(_parameter_count(s))
+            if let params {
+                guard params.count == expected else {
+                    throw SQLiteError.queryFailed(
+                        detail:
+                            "parameter count mismatch: expected \(expected), got \(params.count)")
+                }
+                for (i, val) in params.enumerated() {
+                    let bindCode = bind(val, to: s, at: CInt(i + 1))
+                    guard bindCode == SQLITE_OK else {
+                        throw SQLiteError.queryFailed(detail: errMsg(db))
+                    }
+                }
+            } else if expected != 0 {
+                throw SQLiteError.queryFailed(
+                    detail: "parameter count mismatch: expected \(expected), got 0")
             }
+            return s
+        } catch {
+            _ = _finalize(s)
+            throw error
         }
+    }
 
-        return s
+    private static func bindText(_ text: String, to stmt: OpaquePointer, at idx: CInt) -> CInt {
+        guard let utf = (text as NSString).utf8String else { return SQLITE_ERROR }
+        guard let count = CInt(exactly: text.utf8.count) else { return SQLITE_TOOBIG }
+        return _bind_text(stmt, idx, utf, count, SQLITE_TRANSIENT)
+    }
+
+    private static func bindBlob(_ blob: Data, to stmt: OpaquePointer, at idx: CInt) -> CInt {
+        guard let count = CInt(exactly: blob.count) else { return SQLITE_TOOBIG }
+        // A non-null pointer with length zero is an empty BLOB, not SQL NULL.
+        let storage = blob.isEmpty ? Data(repeating: 0, count: 1) : blob
+        return storage.withUnsafeBytes { rawPtr in
+            _bind_blob(stmt, idx, rawPtr.baseAddress, count, SQLITE_TRANSIENT)
+        }
     }
 
     /// Bind a Swift value to a sqlite3 parameter position
-    private static func bind(_ value: AnyHashable, to stmt: OpaquePointer, at idx: CInt) {
+    private static func bind(_ value: AnyHashable, to stmt: OpaquePointer, at idx: CInt) -> CInt {
         if let intVal = value as? Int64 {
-            _ = _bind_int64(stmt, idx, intVal)
+            return _bind_int64(stmt, idx, intVal)
         } else if let doubleVal = value as? Double {
-            _ = _bind_double(stmt, idx, doubleVal)
+            return _bind_double(stmt, idx, doubleVal)
         } else if let textVal = value as? String {
-            if let utf = (textVal as NSString).utf8String {
-                _ = _bind_text(stmt, idx, utf, -1, SQLITE_TRANSIENT)
-            }
+            return bindText(textVal, to: stmt, at: idx)
         } else if let blobVal = value as? Data {
-            _ = blobVal.withUnsafeBytes { rawPtr in
-                _bind_blob(stmt, idx, rawPtr.baseAddress, CInt(blobVal.count), SQLITE_TRANSIENT)
-            }
+            return bindBlob(blobVal, to: stmt, at: idx)
         } else {
             let fallingStr = String(describing: value)
-            if let utf = (fallingStr as NSString).utf8String {
-                _ = _bind_text(stmt, idx, utf, -1, SQLITE_TRANSIENT)
-            }
+            return bindText(fallingStr, to: stmt, at: idx)
         }
     }
 
     /// Extract a column value from a row by type
-    private static func colVal(stmt: OpaquePointer, col: CInt, type: CInt) -> Any? {
+    private static func colVal(stmt: OpaquePointer, col: CInt, type: CInt, db: OpaquePointer) throws
+        -> Any?
+    {
         switch type {
         case SQLITE_INTEGER:
             return _column_int64(stmt, col)
         case SQLITE_FLOAT:
             return _column_double(stmt, col)
         case SQLITE_TEXT:
-            guard let txt = _column_text(stmt, col) else { return nil }
-            return String(cString: txt)
-        case SQLITE_BLOB:
-            guard let blob = _column_blob(stmt, col) else { return nil }
             let len = Int(_column_bytes(stmt, col))
-            guard len > 0 else { return nil }
+            if len == 0 { return "" }
+            guard let txt = _column_text(stmt, col) else {
+                throw SQLiteError.queryFailed(
+                    detail: "SQLite text pointer missing (\(len) bytes): \(errMsg(db))")
+            }
+            let bytes = UnsafeRawPointer(txt).assumingMemoryBound(to: UInt8.self)
+            return String(
+                decoding: UnsafeBufferPointer(start: bytes, count: len), as: UTF8.self)
+        case SQLITE_BLOB:
+            let len = Int(_column_bytes(stmt, col))
+            if len == 0 { return Data() }
+            guard let blob = _column_blob(stmt, col) else {
+                throw SQLiteError.queryFailed(
+                    detail: "SQLite blob pointer missing (\(len) bytes): \(errMsg(db))")
+            }
             return Data(bytes: blob, count: len)
         case SQLITE_NULL:
             return nil
@@ -406,14 +450,13 @@ actor SQLiteStore {
         }
         defer { _ = _finalize(stmt) }
         let started = DispatchTime.now()
-        let stepped = _step(stmt) == SQLITE_ROW
+        let stepped = _step(stmt)
         let statementMs =
             Int(
                 (started.uptimeNanoseconds.distance(to: DispatchTime.now().uptimeNanoseconds))
                     / 1_000_000)
-        guard stepped else {
-            return WALCheckpoint(
-                busy: true, logPages: 0, checkpointedPages: 0, statementMs: statementMs)
+        guard stepped == SQLITE_ROW else {
+            throw SQLiteError.queryFailed(detail: errMsg(db))
         }
         return WALCheckpoint(
             busy: _column_int64(stmt, 0) != 0,
@@ -440,9 +483,13 @@ actor SQLiteStore {
     {
         guard let stmt = try prepare(sql: sql, params: parameters, db: db) else { return nil }
         defer { _ = _finalize(stmt) }
-        guard _step(stmt) == SQLITE_ROW else { return nil }
+        let stepped = _step(stmt)
+        guard stepped == SQLITE_ROW || stepped == SQLITE_DONE else {
+            throw SQLiteError.queryFailed(detail: errMsg(db))
+        }
+        guard stepped == SQLITE_ROW else { return nil }
         let type = _column_type(stmt, 0)
-        return colVal(stmt: stmt, col: 0, type: type)
+        return try colVal(stmt: stmt, col: 0, type: type, db: db)
     }
 
     /// Fetch multiple rows
@@ -455,14 +502,19 @@ actor SQLiteStore {
         let colCount = Int(_column_count(stmt))
         var results: [[String: Any]] = []
 
-        while _step(stmt) == SQLITE_ROW {
+        while true {
+            let stepped = _step(stmt)
+            if stepped == SQLITE_DONE { break }
+            guard stepped == SQLITE_ROW else {
+                throw SQLiteError.queryFailed(detail: errMsg(db))
+            }
             var row: [String: Any] = [:]
             for i in 0 ..< colCount {
                 let ci = CInt(i)
                 guard let namePtr = _column_name(stmt, ci) else { continue }
                 let name = String(cString: namePtr)
                 let type = _column_type(stmt, ci)
-                if let val = colVal(stmt: stmt, col: ci, type: type) {
+                if let val = try colVal(stmt: stmt, col: ci, type: type, db: db) {
                     row[name] = val
                 }
             }

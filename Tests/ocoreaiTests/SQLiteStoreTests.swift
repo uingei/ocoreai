@@ -161,6 +161,73 @@ struct SQLiteStoreDMLTests {
         try? FileManager.default.removeItem(atPath: testPath())
     }
 
+    @Test("text parameters preserve embedded NUL bytes")
+    func testTextParameterWithEmbeddedNUL() async throws {
+        let path = testPath()
+        let store = SQLiteStore(path: path)
+        try await store.open()
+        try await store.execute(sql: "CREATE TABLE text_probe (value TEXT)")
+        let value = "before\0after"
+        try await store.execute(
+            sql: "INSERT INTO text_probe (value) VALUES (?)", parameters: [value])
+        let rows = try await store.query("SELECT value, hex(value) AS hex FROM text_probe")
+        #expect(rows.count == 1)
+        #expect(rows[0]["value"]?.asString == value)
+        let expectedHex = value.utf8.map { String(format: "%02X", $0) }.joined()
+        #expect(rows[0]["hex"]?.asString == expectedHex)
+        await store.close()
+        try? FileManager.default.removeItem(atPath: path)
+    }
+
+    @Test("empty BLOB parameters remain empty BLOBs rather than NULL")
+    func testEmptyBlobParameter() async throws {
+        let path = testPath()
+        let store = SQLiteStore(path: path)
+        try await store.open()
+        try await store.execute(sql: "CREATE TABLE blob_probe (value BLOB)")
+        try await store.execute(
+            sql: "INSERT INTO blob_probe (value) VALUES (?)", parameters: [Data()])
+        let rows = try await store.query("SELECT value FROM blob_probe")
+        #expect(rows.count == 1)
+        #expect(rows[0]["value"] != nil)
+        #expect(rows[0]["value"]?.asData == Data())
+        await store.close()
+        try? FileManager.default.removeItem(atPath: path)
+    }
+
+    @Test("parameter count mismatch is refused instead of becoming NULL")
+    func testParameterCountMismatch() async throws {
+        let path = testPath()
+        let store = SQLiteStore(path: path)
+        try await store.open()
+        do {
+            _ = try await store.scalarQuery(sql: "SELECT ?", parameters: [])
+            Issue.record("expected a missing parameter to fail")
+        } catch let error as SQLiteError {
+            #expect(!error.localizedDescription.isEmpty)
+        }
+        await store.close()
+        try? FileManager.default.removeItem(atPath: path)
+    }
+
+    @Test("a query error after a row is not returned as a partial success")
+    func testQueryStepError() async throws {
+        let path = testPath()
+        let store = SQLiteStore(path: path)
+        try await store.open()
+        try await store.execute(sql: "CREATE TABLE error_probe (value INTEGER)")
+        try await store.execute(sql: "INSERT INTO error_probe VALUES (1)")
+        try await store.execute(sql: "INSERT INTO error_probe VALUES (-9223372036854775808)")
+        do {
+            _ = try await store.query("SELECT abs(value) FROM error_probe ORDER BY rowid")
+            Issue.record("expected abs(INT64.min) to fail after the first row")
+        } catch let error as SQLiteError {
+            #expect(!error.localizedDescription.isEmpty)
+        }
+        await store.close()
+        try? FileManager.default.removeItem(atPath: path)
+    }
+
     @Test("execute 错误处理 — 未连接报 notConnected")
     func testNotConnected() async throws {
         let store = SQLiteStore(path: testPath())

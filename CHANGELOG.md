@@ -13,6 +13,11 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-25 fix(sqlite):参数绑定与查询结果不再静默失真**
+- 改进了:`SQLiteStore` 使用真正的 `SQLITE_TRANSIENT`、显式 UTF-8 字节长度和非空指针的空 BLOB;参数数量/绑定返回值及查询步进错误现在抛出,嵌入 NUL 的文本与空 BLOB 不再被截断或改写成 NULL。
+- 证明:四条新回归在修复前均红(NUL 被截为 `before`、空 BLOB 变 `nil`、missing parameter 返回 NULL、`abs(INT64.min)` 后返回首行);修复后 targeted 10/10,相关存储套件 65/65,全量 `make test-clt` 3711 tests / 661 suites passed;`make format-check` 零重排。
+- 红门:`SQLiteStoreDMLTests` 的四条精确断言;回退到 `-1` 文本长度、`String(cString:)`、忽略 bind/step 错误或把空 BLOB 读成 NULL 都会变红。
+
 **12-25 fix(ios):Worktree 的 Process 辅助函数仅在 macOS 编译**
 - 改进了:`SessionWorkspace.waitBounded` 与 `Process`/`ExecTools` 调用一起置于 `#if os(macOS)`;iOS 保留明确的 `gitFailed(unsupported on iOS)` fallback,不再因 Foundation.Process 不存在而无法编译。
 - 证明:`xcodebuild build -workspace ocoreai.xcworkspace -scheme ocoreai -configuration Debug -destination 'generic/platform=iOS' -skipPackagePluginValidation -skipMacroValidation` → `BUILD SUCCEEDED`。
