@@ -228,8 +228,22 @@ actor SQLiteStore {
                     nil)
             } ?? SQLITE_OK
 
-        guard result == SQLITE_OK, let ptr = dbPtr else {
+        guard result == SQLITE_OK else {
+            if let ptr = dbPtr { _ = _close(ptr) }
             throw SQLiteError.connectionFailed(detail: "sqlite3_open error: \(result)")
+        }
+        guard let ptr = dbPtr else {
+            throw SQLiteError.connectionFailed(detail: "sqlite3_open returned no handle")
+        }
+        let conn = SQLiteConnection(ptr)
+        var opened = false
+        // The local wrapper owns ptr on every exit; a failed migration must not
+        // leave connection non-nil and make the next open a no-op.
+        defer {
+            if !opened {
+                connection = nil
+                lastOpenWALCheckpoint = nil
+            }
         }
 
         // PRAGMAs, `busy_timeout` must be the *first* statement, because everything below it
@@ -265,8 +279,9 @@ actor SQLiteStore {
         }
         try SQLiteStore.exec(sql: "PRAGMA page_size=4096;", db: ptr)
 
-        connection = SQLiteConnection(ptr)
+        connection = conn
         try ensureSchema(db: ptr)
+        opened = true
     }
 
     /// Close the database connection.
@@ -471,9 +486,12 @@ actor SQLiteStore {
     {
         guard let stmt = try prepare(sql: sql, params: parameters, db: db) else { return }
         defer { _ = _finalize(stmt) }
-        let result = _step(stmt)
-        if result != SQLITE_DONE, result != SQLITE_ROW {
-            throw SQLiteError.executionFailed(detail: errMsg(db))
+        while true {
+            let result = _step(stmt)
+            if result == SQLITE_DONE { break }
+            guard result == SQLITE_ROW else {
+                throw SQLiteError.executionFailed(detail: errMsg(db))
+            }
         }
     }
 

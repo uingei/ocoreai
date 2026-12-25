@@ -228,6 +228,50 @@ struct SQLiteStoreDMLTests {
         try? FileManager.default.removeItem(atPath: path)
     }
 
+    @Test("execute drains row-returning statements and surfaces later errors")
+    func testExecuteStepError() async throws {
+        let path = testPath()
+        let store = SQLiteStore(path: path)
+        try await store.open()
+        try await store.execute(sql: "CREATE TABLE exec_error_probe (value INTEGER)")
+        try await store.execute(sql: "INSERT INTO exec_error_probe VALUES (1)")
+        try await store.execute(sql: "INSERT INTO exec_error_probe VALUES (-9223372036854775808)")
+        do {
+            try await store.execute(
+                sql: "SELECT abs(value) FROM exec_error_probe ORDER BY rowid")
+            Issue.record("expected a later row error to fail execute")
+        } catch let error as SQLiteError {
+            #expect(!error.localizedDescription.isEmpty)
+        }
+        await store.close()
+        try? FileManager.default.removeItem(atPath: path)
+    }
+
+    @Test("a failed open does not leave a usable connection behind")
+    func testFailedOpenClosesConnection() async throws {
+        let path = testPath()
+        let setup = SQLiteStore(path: path)
+        try await setup.open()
+        try await setup.execute(sql: "PRAGMA foreign_keys=OFF")
+        try await setup.execute(sql: "DROP TABLE sessions")
+        try await setup.execute(sql: "CREATE VIEW sessions AS SELECT 1 AS id")
+        await setup.close()
+
+        let store = SQLiteStore(path: path)
+        do {
+            try await store.open()
+            Issue.record("expected the malformed schema to refuse open")
+        } catch {}
+        do {
+            _ = try await store.scalarQuery(sql: "SELECT 1")
+            Issue.record("failed open left a connection that can still query")
+        } catch let error as SQLiteError {
+            #expect(error.localizedDescription.contains("not connected"))
+        }
+        await store.close()
+        try? FileManager.default.removeItem(atPath: path)
+    }
+
     @Test("execute 错误处理 — 未连接报 notConnected")
     func testNotConnected() async throws {
         let store = SQLiteStore(path: testPath())

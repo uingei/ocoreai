@@ -13,6 +13,11 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-25 fix(sqlite):执行与打开失败不再留下部分成功**
+- 改进了:`SQLiteStore.exec` 迨完所有结果行并抛出后续步进错误；`open` 在 pragma 或 schema 迁移失败时释放连接、复位状态，重试不会误把失败连接当成已打开。
+- 证明:两条新回归先红（`exec` 在首行后吞掉 `abs(INT64.min)` 错误，失败打开后仍可查询）；修复后 targeted 12/12，存储相关 `make test-clt FILTER='SQLite|AuditPersistence|PlanPersistence|ProjectStore|ReasoningPersistence|InterruptedPersistence|TruncationPersistence'` → 70 tests / 15 suites passed。
+- 红门:`SQLiteStoreDMLTests` 的行返回错误与失败打开状态断言会变红。
+
 **12-25 fix(security):审计轨迹在进入内存与 SQLite 前脱敏**
 - 改进了:`AuditTrail` 在参数进入审计令牌、结果进入内存环、以及持久化写入和历史行读出时统一调用 `SecretRedactor`；新写入和读出面不再携带已识别的密钥，工具结果协议不变。
 - 证明:新回归先红（SQLite `arguments_json`、`result_summary` 和内存环均含原密钥），修复后 `make test-clt FILTER='AuditPersistenceSQLiteTests'` → 8 tests / 2 suites passed；`make format-check` 零重排。
