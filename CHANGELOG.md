@@ -13,6 +13,11 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-25 feat(gui):聊天工具栏增加按模型的推理强度选择——与模型选择同一入口**
+- 改进了:`ChatView` 用 `resolvedModelId` 解析当前模型或池默认模型,并将 `ReasoningEffortPicker` 放入现有 toolbar;Picker 按模型加载/保存 `ModelSamplingConfig.reasoningEffort`,默认项为 nil,选项与 Models 参数页一致。
+- 证明:`make test-clt FILTER='PerModelSettings|SettingsStore|ReasoningEffort|ChatViewModelBehavioral|ApprovalTests'` → 135 tests / 27 suites passed;同一工作树的全量 `make test-clt` 3707 tests / 661 suites 和 `make release` delivery 检查通过。
+- 红门:模型 ID 解析不一致、picker 未持久化或选项表漂移时,相关 settings/reasoning suites 会变红;GUI 视觉效果仍需 live AX 复核。
+
 **12-25 chore(deps):mlx-swift-lm pin 推进到 e1862000d—— LoRA loss target-mask 修正随依赖到达**
 - 改进了:`Package.swift` 与 `Package.resolved` 的 pin 一致升级到 `e1862000d`;上游该 commit 只修改 `Libraries/MLXLLM/LoraTrain.swift` 及其测试,ocoreai 在 `LLMLifecycleHandler.swift:228` 和 `:412` 直接传入 `LoRATrain.loss`;第三方许可证索引同步新 pin。
 - 证明:`make test-clt` 全量 3707 tests / 661 suites passed,`make release` 的 delivery artifact check 绿;`DependencyPinStatementTests` 与 `ThirdPartyNoticesTests` 随相关 suites 通过。

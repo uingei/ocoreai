@@ -167,6 +167,14 @@ struct ChatView: View {
         ModelManager.shared.modelIdStrings()
     }
 
+    /// Model id the chat is bound to: the selected model, or the pool's configured
+    /// default when none is selected. Same resolution the send path uses.
+    private var resolvedModelId: String {
+        currentModel.isEmpty
+            ? (OcoreaiEngine.shared.activeEnginePool?.config.defaultModelId ?? "")
+            : currentModel
+    }
+
     /// Model selector (toolbar item). Kept as a distinct `@ToolbarContentBuilder`
     /// so the inline `.toolbar` expression stays within the compiler's type-check budget
     /// (iOS SwiftUI type-checks the whole toolbar closure as one expression).
@@ -310,6 +318,9 @@ struct ChatView: View {
         }
         .toolbar {
             modelSelectorToolbar
+            ToolbarItem(placement: .automatic) {
+                ReasoningEffortPicker(modelId: resolvedModelId)
+            }
             // HIG-02: destructive non-modal operations shouldn't be in .primaryAction,
             //  .automatic is the neutral placement for secondary/destructive toolbar items
             ToolbarItem(placement: .automatic) {
