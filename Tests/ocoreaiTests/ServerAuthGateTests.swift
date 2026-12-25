@@ -25,7 +25,6 @@ final class LoopbackBindingTests {
             "::1",  // IPv6 loopback
             "::ffff:127.0.0.1",
             "localhost",
-            "local",
         ] {
             #expect(LoopbackBinding.classify(host) == .loopback, "expected loopback for \(host)")
         }
@@ -56,6 +55,18 @@ final class LoopbackBindingTests {
         #expect(LoopbackBinding.classify("localhost") == .loopback)
         #expect(LoopbackBinding.classify("  127.0.0.1  ") == .loopback)
         #expect(LoopbackBinding.classify(" ::1 ") == .loopback)
+    }
+
+    @Test("an arbitrary hostname is not a loopback alias")
+    func localHostnameIsNotLoopback() {
+        #expect(LoopbackBinding.classify("local") == .nonLoopback)
+        do {
+            try ServerAuthGate.checkHost("local", authEnabled: false, logger: nil)
+            Issue.record("an unresolved hostname must not bypass the auth gate")
+        } catch is ServerAuthGate.RefusedToServeError {
+        } catch {
+            Issue.record("unexpected error from the auth gate")
+        }
     }
 }
 

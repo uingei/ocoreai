@@ -43,7 +43,7 @@ enum LoopbackBinding {
         guard !host.isEmpty else { return .nonLoopback }
 
         // Bare loopback names
-        for name in ["127.0.0.1", "::1", "localhost", "local"] where host == name {
+        for name in ["127.0.0.1", "::1", "localhost"] where host == name {
             return .loopback
         }
 

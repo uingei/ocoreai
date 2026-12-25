@@ -13,6 +13,11 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-25 fix(security):任意 hostname 不再绕过无密钥绑定门**
+- 改进了:`LoopbackBinding` 只认 `127/8`、`::1` 与 `localhost`，删除把任意主机名 `local` 当作 loopback 的特殊情况；未解析或非 loopback 的 bind 在未配置 API key 时 fail-closed。
+- 证明:新回归先红（`local` 同时通过分类与 gate），修复后 `make test-clt FILTER='LoopbackBindingTests|ServerAuthGateTests'` → 7 tests / 2 suites passed。
+- 红门:`ServerAuthGateTests` 的 hostname 分类与无密钥拒绝断言会变红。
+
 **12-25 fix(sqlite):执行与打开失败不再留下部分成功**
 - 改进了:`SQLiteStore.exec` 迨完所有结果行并抛出后续步进错误；`open` 在 pragma 或 schema 迁移失败时释放连接、复位状态，重试不会误把失败连接当成已打开。
 - 证明:两条新回归先红（`exec` 在首行后吞掉 `abs(INT64.min)` 错误，失败打开后仍可查询）；修复后 targeted 12/12，存储相关 `make test-clt FILTER='SQLite|AuditPersistence|PlanPersistence|ProjectStore|ReasoningPersistence|InterruptedPersistence|TruncationPersistence'` → 70 tests / 15 suites passed。
