@@ -67,6 +67,46 @@ final class AuditPersistenceSQLiteTests {
         await store2.close()
     }
 
+    @Test("secrets are redacted before audit entries reach memory or SQLite")
+    func redactsSecretsAtAuditBoundary() async throws {
+        let path = uniqueDB()
+        let store = SQLiteStore(path: path)
+        try await store.open()
+        let secret = "sk-" + String(repeating: "a", count: 24)
+        let entry = AuditEntry(
+            id: "aud-secret-1",
+            timestamp: Date(),
+            caller: "agent",
+            toolName: "write_file",
+            toolset: "core",
+            arguments: ["content": secret],
+            status: .success,
+            resultSummary: "read key \(secret)",
+            durationMs: 1.0,
+            traceID: "tr-secret",
+        )
+        try await AuditTrail.persistEntry(store: store, entry: entry, retentionDays: 30)
+        let rows = try await store.query(
+            "SELECT arguments_json, result_summary FROM audit_traces WHERE id = ?",
+            parameters: [entry.id]
+        )
+        #expect(rows.count == 1)
+        #expect(rows[0]["arguments_json"]?.asString?.contains(secret) == false)
+        #expect(rows[0]["result_summary"]?.asString?.contains(secret) == false)
+
+        let trail = AuditTrail(maxEntries: 10, serviceName: "test")
+        let token = await trail.beginCall(
+            caller: "agent", toolName: "write_file", toolset: "core",
+            arguments: ["content": secret])
+        await trail.completeToken(token, status: .success, result: "read key \(secret)")
+        let memory = await trail.recent(limit: 1)
+        #expect(memory.count == 1)
+        #expect(memory[0].arguments["content"]?.contains(secret) == false)
+        #expect(memory[0].resultSummary.contains(secret) == false)
+        await store.close()
+        try? FileManager.default.removeItem(atPath: path)
+    }
+
     @Test("retentionDaysPurgesExpiredAndKeepsCurrent")
     func retentionDaysPurgesExpiredAndKeepsCurrent() async throws {
         let now = Date(timeIntervalSince1970: 1_767_225_600)  // 2026-01-01 UTC

@@ -13,6 +13,11 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-25 fix(security):审计轨迹在进入内存与 SQLite 前脱敏**
+- 改进了:`AuditTrail` 在参数进入审计令牌、结果进入内存环、以及持久化写入和历史行读出时统一调用 `SecretRedactor`；新写入和读出面不再携带已识别的密钥，工具结果协议不变。
+- 证明:新回归先红（SQLite `arguments_json`、`result_summary` 和内存环均含原密钥），修复后 `make test-clt FILTER='AuditPersistenceSQLiteTests'` → 8 tests / 2 suites passed；`make format-check` 零重排。
+- 红门:审计边界绕过 `SecretRedactor` 或直接写入原始 `AuditEntry` 时，该测试变红。
+
 **12-25 fix(sqlite):参数绑定与查询结果不再静默失真**
 - 改进了:`SQLiteStore` 使用真正的 `SQLITE_TRANSIENT`、显式 UTF-8 字节长度和非空指针的空 BLOB;参数数量/绑定返回值及查询步进错误现在抛出,嵌入 NUL 的文本与空 BLOB 不再被截断或改写成 NULL。
 - 证明:四条新回归在修复前均红(NUL 被截为 `before`、空 BLOB 变 `nil`、missing parameter 返回 NULL、`abs(INT64.min)` 后返回首行);修复后 targeted 10/10,相关存储套件 65/65,全量 `make test-clt` 3711 tests / 661 suites passed;`make format-check` 零重排。

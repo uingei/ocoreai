@@ -135,13 +135,14 @@ actor AuditTrail {
         arguments: [String: String],
     ) -> AuditToken {
         let traceID = UUID().uuidString
+        let safeArguments = arguments.mapValues { SecretRedactor.redact($0) }
         return AuditToken(
             id: UUID().uuidString,
             traceID: traceID,
             caller: caller,
             toolName: toolName,
             toolset: toolset,
-            arguments: arguments,
+            arguments: safeArguments,
             startedAt: ContinuousClock.now,
         )
     }
@@ -155,17 +156,19 @@ actor AuditTrail {
         let duration =
             Double(toolDuration.components.seconds) * 1000.0
             + Double(toolDuration.components.attoseconds) / 1e15
-        let entry = AuditEntry(
-            id: token.id,
-            timestamp: Date(),
-            caller: token.caller,
-            toolName: token.toolName,
-            toolset: token.toolset,
-            arguments: token.arguments,
-            status: status,
-            resultSummary: String(result.prefix(512)),
-            durationMs: duration,
-            traceID: token.traceID,
+        let entry = Self.redacted(
+            AuditEntry(
+                id: token.id,
+                timestamp: Date(),
+                caller: token.caller,
+                toolName: token.toolName,
+                toolset: token.toolset,
+                arguments: token.arguments,
+                status: status,
+                resultSummary: String(SecretRedactor.redact(result).prefix(512)),
+                durationMs: duration,
+                traceID: token.traceID
+            )
         )
         entries.append(entry)
         enforceLimit()
@@ -261,6 +264,24 @@ actor AuditTrail {
         }
     }
 
+    /// Apply the tool-result sanitizer at the audit boundary too. The registry
+    /// redacts the model-facing result later; the audit has its own memory and
+    /// durable readers and must not become a second, unredacted copy of it.
+    private static func redacted(_ entry: AuditEntry) -> AuditEntry {
+        AuditEntry(
+            id: entry.id,
+            timestamp: entry.timestamp,
+            caller: entry.caller,
+            toolName: entry.toolName,
+            toolset: entry.toolset,
+            arguments: entry.arguments.mapValues { SecretRedactor.redact($0) },
+            status: entry.status,
+            resultSummary: SecretRedactor.redact(entry.resultSummary),
+            durationMs: entry.durationMs,
+            traceID: entry.traceID
+        )
+    }
+
     // MARK: - SQLite persistence (nonisolated static 纯函数。离线精确值可测)
 
     /// Persist one entry to `audit_traces` (INSERT OR IGNORE = 先写生效、幂等),
@@ -275,8 +296,9 @@ actor AuditTrail {
         log: @Sendable (String) -> Void = { _ in },
     ) async {
         do {
-            let tsMs = Int64(entry.timestamp.timeIntervalSince1970 * 1000)
-            let argsJSON = try encodeArguments(entry.arguments)
+            let safeEntry = Self.redacted(entry)
+            let tsMs = Int64(safeEntry.timestamp.timeIntervalSince1970 * 1000)
+            let argsJSON = try encodeArguments(safeEntry.arguments)
             try await store.execute(
                 sql: """
                     INSERT OR IGNORE INTO audit_traces (
@@ -285,16 +307,16 @@ actor AuditTrail {
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                 parameters: [
-                    entry.id as AnyHashable,
+                    safeEntry.id as AnyHashable,
                     tsMs as AnyHashable,
-                    entry.caller as AnyHashable,
-                    entry.toolName as AnyHashable,
-                    entry.toolset as AnyHashable,
+                    safeEntry.caller as AnyHashable,
+                    safeEntry.toolName as AnyHashable,
+                    safeEntry.toolset as AnyHashable,
                     argsJSON as AnyHashable,
-                    entry.status.rawValue as AnyHashable,
-                    entry.resultSummary as AnyHashable,
-                    entry.durationMs as AnyHashable,
-                    entry.traceID as AnyHashable,
+                    safeEntry.status.rawValue as AnyHashable,
+                    safeEntry.resultSummary as AnyHashable,
+                    safeEntry.durationMs as AnyHashable,
+                    safeEntry.traceID as AnyHashable,
                 ],
             )
             let cutoffMs =
@@ -355,17 +377,19 @@ actor AuditTrail {
                 guard let arguments = try? decodeArguments(argsRaw) else { continue }
                 let tsMs = tsRaw.asInt64 ?? Int64(tsRaw.asDouble ?? 0)
                 out.append(
-                    AuditEntry(
-                        id: id,
-                        timestamp: Date(timeIntervalSince1970: Double(tsMs) / 1000),
-                        caller: caller,
-                        toolName: toolName,
-                        toolset: toolset,
-                        arguments: arguments,
-                        status: status,
-                        resultSummary: summary,
-                        durationMs: dur,
-                        traceID: traceID,
+                    Self.redacted(
+                        AuditEntry(
+                            id: id,
+                            timestamp: Date(timeIntervalSince1970: Double(tsMs) / 1000),
+                            caller: caller,
+                            toolName: toolName,
+                            toolset: toolset,
+                            arguments: arguments,
+                            status: status,
+                            resultSummary: summary,
+                            durationMs: dur,
+                            traceID: traceID
+                        )
                     )
                 )
             }
