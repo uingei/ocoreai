@@ -37,8 +37,8 @@ struct ToolCallParser {
     /// Emit any pending buffered content as final events.
     ///
     /// Required at end of stream. Without it, text held back to wait for a
-    /// possible marker match is silently lost. An unclosed block
-    /// at EOS is dropped (malformed JSON is not useful to surface as text).
+    /// possible marker match is silently lost. An unclosed ordinary block is
+    /// emitted as text; newline-terminated formats still parse a complete call at EOS.
     /// Exception: newline-terminated formats (e.g. Mistral\'[TOOL_CALLS])
     /// have no trailing close token, so the buffered content is parsed on EOS.
     mutating func flush() -> [Event] {
@@ -58,7 +58,7 @@ struct ToolCallParser {
     private mutating func processMarker(at range: Range<String.Index>, events: inout [Event]) {
         let before = String(buffer[buffer.startIndex ..< range.lowerBound])
         if isInsideToolCall {
-            events.append(contentsOf: parseToolCalls(from: before))
+            events.append(contentsOf: blockEvents(from: before, close: closeMarker))
         } else if !before.isEmpty {
             events.append(.text(before))
         }
@@ -68,9 +68,9 @@ struct ToolCallParser {
     private mutating func processRemainder(of events: inout [Event], isFinal: Bool) {
         if isInsideToolCall {
             guard isFinal else { return }
-            if closeMarker == "\n" {
-                events.append(contentsOf: parseToolCalls(from: buffer))
-            }
+            events.append(
+                contentsOf: blockEvents(
+                    from: buffer, close: nil, allowUnclosedCall: closeMarker == "\n"))
             buffer = ""
         } else {
             let safe = isFinal ? buffer.endIndex : lastSafeIndex(for: openMarker)
@@ -80,6 +80,20 @@ struct ToolCallParser {
                 buffer = String(buffer[safe...])
             }
         }
+    }
+
+    /// Keep blocks that do not yield a call as content, including their markers.
+    private func blockEvents(
+        from body: String, close: String?, allowUnclosedCall: Bool = false
+    ) -> [Event] {
+        if close == nil && !allowUnclosedCall {
+            return [.text(openMarker + body)]
+        }
+        let calls = parseToolCalls(from: body)
+        if calls.isEmpty {
+            return [.text(openMarker + body + (close ?? ""))]
+        }
+        return calls
     }
 
     private func parseToolCalls(from json: String) -> [Event] {

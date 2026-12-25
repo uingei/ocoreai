@@ -13,6 +13,11 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-25 fix(parser):未闭合或不可读的 tool-call block 不再被静默丢弃——markers 与 body 作为文本保留**
+- 改进了:`ToolCallParser` 在 closed block 无法解析为 call、以及普通格式 EOS 未闭合时发回 `.text`;newline 格式仍可在 EOS 解析完整 call,有效 call 前后的 unread block 不会吞掉有效 call。
+- 证明:`ToolCallParserRecoveryTests` 新增 4 例精确断言文本与调用结果;`make test-clt` 全量 3707 tests / 661 suites passed,`make release` 的 delivery artifact check 绿。
+- 红门:parser 回归测试会在 block 丢失、markers 改变或有效 call 被误吞时变红。
+
 **12-25 fix(completions):/v1/completions 的 OOM 拒绝不再退化成「Engine unavailable」——`default:` 抹掉了另外三个面都会报的内存快照**
 - 改进了:`catch let e as SchedulerError` 之后,/v1/chat/completions、/v1/responses、/v1/messages 与进程内直连各按三种拒绝分别作答,唯 /v1/completions 以 `default: throw AppError.engineUnavailable` 把其中两种压成一句泛化文案——同一压力在别的面上是 "memory 14 GB used of 16 GB budget",在它上面是什么原因都没有的 "Engine unavailable";拿不到原因的调用者无法决定是等、是换路、还是报 bug,GUI 也没有诚实的话可显示。改成与其余面一致的穷尽 switch:第四种拒绝种类出现时由编译器决定发生什么,而不是由 `default:` 吞掉。
 - 依据:同族缺陷(拒绝原因在途中被压平)在 163edc3e 刚修过另一半;`SchedulerConsumedSurfaceTests` 已是钉住调度器被消费面的地方,parity 归它管,不新增 gate。

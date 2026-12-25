@@ -100,3 +100,63 @@ struct ToolCallParserIDTests {
         #expect(tc[0].args == #"{"k":"v"}"#)
     }
 }
+
+@Suite("ToolCallParser — unread blocks remain content")
+struct ToolCallParserRecoveryTests {
+    private let open = "\u{8958}"
+    private let close = "\u{8959}"
+
+    private func text(_ events: [ToolCallParser.Event]) -> String {
+        events.compactMap { event in
+            if case .text(let text) = event { return text }
+            return nil
+        }.joined()
+    }
+
+    @Test("an unclosed block is text even when its body is valid JSON")
+    func unclosedBlockIsText() {
+        var parser = ToolCallParser()
+        let body = #"{"name":"weather","arguments":{}}"#
+        let events = parser.consume(open + body) + parser.flush()
+        #expect(text(events) == open + body)
+        #expect(
+            events.filter { event in
+                if case .toolCall(_, _, _) = event { return true }
+                return false
+            }.isEmpty)
+    }
+
+    @Test("a closed block with no readable call keeps its markers and body")
+    func closedMalformedBlockIsText() {
+        var parser = ToolCallParser()
+        let body = "not json"
+        let events = parser.consume(open + body + close) + parser.flush()
+        #expect(text(events) == open + body + close)
+    }
+
+    @Test("a valid call before an unread block still gets emitted")
+    func validCallSurvivesUnreadBlock() {
+        var parser = ToolCallParser()
+        let valid = #"{"name":"weather","arguments":{}}"#
+        let input = open + valid + close + "between" + open + "not json" + close
+        let events = parser.consume(input) + parser.flush()
+        let names = events.compactMap { event -> String? in
+            if case .toolCall(_, let name, _) = event { return name }
+            return nil
+        }
+        #expect(names == ["weather"])
+        #expect(text(events) == "between" + open + "not json" + close)
+    }
+
+    @Test("newline formats still parse a complete call at EOS")
+    func newlineFormatParsesAtEOS() {
+        var parser = ToolCallParser(openMarker: open, closeMarker: "\n")
+        let body = #"{"name":"weather","arguments":{}}"#
+        let events = parser.consume(open + body) + parser.flush()
+        let names = events.compactMap { event -> String? in
+            if case .toolCall(_, let name, _) = event { return name }
+            return nil
+        }
+        #expect(names == ["weather"])
+    }
+}
