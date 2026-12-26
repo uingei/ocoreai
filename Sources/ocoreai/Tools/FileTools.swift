@@ -34,6 +34,88 @@ enum FileTools {
         "sqlite", "db",
     ]
 
+    // MARK: - Bounded file reads
+
+    private enum FileReadFailure: Error {
+        case tooLarge(limit: Int, observed: Int)
+        case unreadable
+    }
+
+    /// Reads at most `count` bytes, never to EOF. Only regular files are accepted: a
+    /// special file must not turn a tool read into an unbounded wait or allocation.
+    private static func readUpTo(_ url: URL, count: Int) throws -> Data {
+        guard count > 0, Self.isRegularFile(url) else { throw FileReadFailure.unreadable }
+        guard let handle = try? FileHandle(forReadingFrom: url) else {
+            throw FileReadFailure.unreadable
+        }
+        defer { try? handle.close() }
+
+        var result = Data()
+        while result.count < count {
+            let remaining = count - result.count
+            let chunk: Data?
+            do {
+                chunk = try handle.read(upToCount: min(remaining, 8192))
+            } catch {
+                throw FileReadFailure.unreadable
+            }
+            guard let chunk, !chunk.isEmpty else { break }
+            result.append(contentsOf: chunk.prefix(remaining))
+        }
+        return result
+    }
+
+    /// Reads one tool input with a hard byte ceiling and maps failures at the tool boundary.
+    private static func readBoundedData(
+        at url: URL,
+        maxBytes: Int,
+        operation: String,
+        path: String,
+        unreadableMessage: String
+    ) throws -> Data {
+        do {
+            let data = try readUpTo(url, count: maxBytes + 1)
+            guard data.count <= maxBytes else {
+                throw FileReadFailure.tooLarge(limit: maxBytes, observed: data.count)
+            }
+            return data
+        } catch let failure as FileReadFailure {
+            switch failure {
+            case .tooLarge(let limit, let observed):
+                throw Self.fileTooLargeError(
+                    operation: operation, path: path, url: url, limit: limit, observed: observed)
+            case .unreadable:
+                throw ToolError.invalidParameter(unreadableMessage)
+            }
+        } catch {
+            throw ToolError.invalidParameter(unreadableMessage)
+        }
+    }
+
+    private static func fileTooLargeError(
+        operation: String, path: String, url: URL, limit: Int, observed: Int
+    ) -> ToolError {
+        let actual = Self.fileSize(at: url).map { max($0, Int64(observed)) } ?? Int64(observed)
+        return .invalidParameter(
+            "\(operation): file too large (\(actual) bytes, max \(limit)): \(path)")
+    }
+
+    private static func fileSize(at url: URL) -> Int64? {
+        let resolved = url.resolvingSymlinksInPath()
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: resolved.path),
+            let size = attributes[.size] as? NSNumber
+        else { return nil }
+        return size.int64Value
+    }
+
+    private static func isRegularFile(_ url: URL) -> Bool {
+        let resolved = url.resolvingSymlinksInPath()
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: resolved.path),
+            let type = attributes[.type] as? FileAttributeType
+        else { return false }
+        return type == .typeRegular
+    }
+
     // MARK: - read_file
 
     /// Read a text file as numbered `N|line` text.
@@ -45,14 +127,9 @@ enum FileTools {
         -> String
     {
         let url = resolve(path)
-        guard let data = try? Data(contentsOf: url, options: .uncached) else {
-            throw ToolError.invalidParameter(
-                "read_file: cannot read: \(path)\(Self.pathContext(url))")
-        }
-        guard data.count <= maxReadBytes else {
-            throw ToolError.invalidParameter(
-                "read_file: file too large (\(data.count) bytes, max \(maxReadBytes)): \(path)")
-        }
+        let data = try Self.readBoundedData(
+            at: url, maxBytes: Self.maxReadBytes, operation: "read_file", path: path,
+            unreadableMessage: "read_file: cannot read: \(path)\(Self.pathContext(url))")
         // PDF. Extract the text layer (system framework, no third-party dep → 开箱即用).
         // Runs before the plain-text decode: a PDF is not a NUL-byte UTF-8 file, and
         // PDFKit's `page.string` is the honest source of its text.
@@ -168,7 +245,7 @@ enum FileTools {
             throw ToolError.invalidParameter(
                 "write_file: content too large (\(bytes.count) bytes, max \(maxWriteBytes))")
         }
-        let existingBytes = (try? Data(contentsOf: url, options: .uncached))?.count
+        let existingBytes = Self.fileSize(at: url)
         let parent = url.deletingLastPathComponent()
         if parent != URL(fileURLWithPath: "/") {
             try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
@@ -179,7 +256,8 @@ enum FileTools {
             throw ToolError.invalidParameter("write_file: \(error.localizedDescription)")
         }
         // Apply-before-verify: read-back must byte-match what we wrote.
-        guard let back = try? Data(contentsOf: url, options: .uncached), back == bytes else {
+        guard let back = try? Self.readUpTo(url, count: Self.maxWriteBytes + 1), back == bytes
+        else {
             throw ToolError.invalidParameter("write_file: read-back verification failed: \(path)")
         }
         let lineCount = echo.text.components(separatedBy: "\n").count
@@ -216,9 +294,13 @@ enum FileTools {
         replaceAll: Bool? = nil
     ) throws -> String {
         let url = resolve(path)
-        guard let original = try? String(contentsOf: url, encoding: .utf8) else {
-            throw ToolError.invalidParameter(
-                "edit_file: cannot read (missing or non-UTF8): \(path)\(Self.pathContext(url))")
+        let unreadable =
+            "edit_file: cannot read (missing or non-UTF8): \(path)\(Self.pathContext(url))"
+        let data = try Self.readBoundedData(
+            at: url, maxBytes: Self.maxReadBytes, operation: "edit_file", path: path,
+            unreadableMessage: unreadable)
+        guard let original = String(data: data, encoding: .utf8) else {
+            throw ToolError.invalidParameter(unreadable)
         }
         guard !oldString.isEmpty else {
             throw ToolError.invalidParameter("edit_file: oldString must not be empty")
@@ -409,7 +491,7 @@ enum FileTools {
             throw ToolError.invalidParameter(
                 "edit_file: write failed: \(error.localizedDescription)")
         }
-        guard let readBack = try? Data(contentsOf: url, options: .uncached),
+        guard let readBack = try? Self.readUpTo(url, count: Self.maxWriteBytes + 1),
             readBack == bytes
         else {
             throw ToolError.invalidParameter("edit_file: read-back verification failed: \(path)")
@@ -673,9 +755,13 @@ enum FileTools {
         -> String
     {
         let url = resolve(path)
-        guard let original = try? String(contentsOf: url, encoding: .utf8) else {
-            throw ToolError.invalidParameter(
-                "edit_lines: cannot read (missing or non-UTF8): \(path)\(Self.pathContext(url))")
+        let unreadable =
+            "edit_lines: cannot read (missing or non-UTF8): \(path)\(Self.pathContext(url))"
+        let data = try Self.readBoundedData(
+            at: url, maxBytes: Self.maxReadBytes, operation: "edit_lines", path: path,
+            unreadableMessage: unreadable)
+        guard let original = String(data: data, encoding: .utf8) else {
+            throw ToolError.invalidParameter(unreadable)
         }
         let lines = Self.numberedContentLines(original)
         let total = lines.count
@@ -754,7 +840,8 @@ enum FileTools {
             throw ToolError.invalidParameter(
                 "edit_lines: write failed: \(error.localizedDescription)")
         }
-        guard let readBack = try? Data(contentsOf: url, options: .uncached), readBack == bytes
+        guard let readBack = try? Self.readUpTo(url, count: Self.maxWriteBytes + 1),
+            readBack == bytes
         else {
             throw ToolError.invalidParameter("edit_lines: read-back verification failed: \(path)")
         }
@@ -836,8 +923,11 @@ enum FileTools {
                     break
                 }
                 scanned += 1
-                guard let data = try? Data(contentsOf: candidate, options: .uncached),
-                    data.count <= maxSearchFileBytes
+                guard
+                    let data = try? Self.readBoundedData(
+                        at: candidate, maxBytes: Self.maxSearchFileBytes, operation: "search_files",
+                        path: candidate.path,
+                        unreadableMessage: "search_files: cannot read: \(candidate.path)")
                 else { continue }
                 // PDF. Extract the text layer (reuse the same extractor as `read`);
                 // skip anything that can't be opened as a PDF (binary / invalid).
@@ -854,7 +944,7 @@ enum FileTools {
                     continue
                 }
                 #endif
-                guard !isBinary(candidate) else { continue }
+                guard !isBinary(candidate, data: data) else { continue }
                 let text = String(decoding: data, as: UTF8.self)
                 guard !text.contains("\0"), text.contains(pattern) else { continue }
                 matches.append(candidate.path)
@@ -1212,9 +1302,15 @@ enum FileTools {
         }
     }
 
-    static func isBinary(_ url: URL) -> Bool {
+    static func isBinary(_ url: URL, data: Data? = nil) -> Bool {
         if binaryExtensions.contains(url.pathExtension.lowercased()) { return true }
-        guard let data = try? Data(contentsOf: url, options: .uncached) else { return true }
-        return data.prefix(1024).contains(0)
+        let prefix: Data
+        if let data {
+            prefix = Data(data.prefix(1024))
+        } else {
+            guard let read = try? Self.readUpTo(url, count: 1024) else { return true }
+            prefix = read
+        }
+        return prefix.contains(0)
     }
 }

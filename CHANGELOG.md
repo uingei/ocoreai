@@ -13,6 +13,11 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-26 fix(files): bound every file read before allocating**
+- 改进了:`FileTools` 的读、内容搜索、二进制探测和编辑路径不再先 `Data(contentsOf:)` 读完整文件；regular file 最多读 `limit + 1` 字节，超限明确拒绝，`isBinary` 只读 1024 字节前缀。`edit_file` / `edit_lines` 以 `maxReadBytes` 为输入上界，写回校验也按 `maxWriteBytes + 1` 有界读取；`write_file` 用文件属性取得旧大小。
+- 证明:修复前红样有 7 处 whole-file API，且 `edit_lines` 接受超限输入；新增 4 个 regular-file 用例覆盖精确上界、超限拒绝与不变写、前缀二进制判定和 unbounded API 扫描。全量 `make test-clt` → 3726 tests / 663 suites passed;`make format-check` 零重排;`make build` 通过。
+- 红门:`FileToolsBoundsTests` 的 edit-input 和 no-unbounded-reads 用例会在回退到整文件读取或删除输入上界时变红；扫描同时 floor bounded-read 调用数，避免模式失配后空转通过。
+
 **12-26 fix(mcp): bound stdio lines and fail closed on oversized output**
 - 改进了:`MCPStdioTransport` 对管道 stdout 每行强制 8 MiB 上界（换行不计入内容）；超限清空缓冲并关闭传输，`MCPStdioClient` 将错误保留为 `.protocolError` 并携带 stderr evidence。行缓冲只扫描新读块，避免大半行触发二次方扫描。
 - 证明:新增 5 个真实 stdio 用例覆盖恰好上限（带/不带换行）、多行与 EOF 残行、超限带/不带换行，以及 handshake 错误映射；全量 `make test-clt` → 3722 tests / 662 suites passed;`make format-check` 零重排。
