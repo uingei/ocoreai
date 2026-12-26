@@ -341,7 +341,14 @@ actor MCPStdioClient {
                     proc.terminationStatus, stderr: await stderrEvidence())
             }
             #endif
-            guard let line = await transport.readLine(), !line.isEmpty else {
+            let line: String?
+            do {
+                line = try await transport.readLine()
+            } catch {
+                throw MCPClientError.protocolError(
+                    error.localizedDescription, stderr: stderrTail.snapshot())
+            }
+            guard let line, !line.isEmpty else {
                 try await Task.sleep(for: .milliseconds(100))
                 continue
             }

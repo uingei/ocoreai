@@ -13,6 +13,11 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-26 fix(mcp): bound stdio lines and fail closed on oversized output**
+- 改进了:`MCPStdioTransport` 对管道 stdout 每行强制 8 MiB 上界（换行不计入内容）；超限清空缓冲并关闭传输，`MCPStdioClient` 将错误保留为 `.protocolError` 并携带 stderr evidence。行缓冲只扫描新读块，避免大半行触发二次方扫描。
+- 证明:新增 5 个真实 stdio 用例覆盖恰好上限（带/不带换行）、多行与 EOF 残行、超限带/不带换行，以及 handshake 错误映射；全量 `make test-clt` → 3722 tests / 662 suites passed;`make format-check` 零重排。
+- 红门:`MCPStdioTransportBoundsTests` 的 oversized cases 在移除上界或吞掉传输错误时会变红；边界用例同时锁定 delimiter 不计入内容和 EOF 半行语义。
+
 **12-26 fix(parsing):agentic 流式截断的路由头不再泄漏成正文**
 - 改进了:`ThinkTagParser` 在最终刷新时丢弃仍以 `<|start|>assistant` 开头且缺少 `<|message|>` 的不完整路由头；流式中继续 hold back，`<|start|> hi` 等普通文本保留。ATEM 测试 fixture 的 `<|message|>` 也与上游原文对齐（本地移植时少了 `>`）。
 - 依据:上游 `coreai-models` #651 `0e52931`。修复前三种截断头（`assistant`、`to=user`、`to=self`）均在 `text(events)` 中出现，修复后不泄漏；既有 ATEM 与 tagPair 路径通过回归测试。只吸收 #651，不把后续窗口整体标为已裁决。

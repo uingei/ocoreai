@@ -20,6 +20,10 @@ import Logging
 ///   2. **管道模式**：直接通过 `stdinPipe` / `stdoutPipe` 与
 ///      子进程通信。适用于 MCP client ↔ remote server。
 actor MCPStdioTransport {
+    /// Codex's rmcp transport uses the same ceiling for valid but large tool results
+    /// (`executor_process_transport.rs:56-60`). The newline is a delimiter, not line content.
+    static let maxLineBytes = 8 * 1024 * 1024
+
     /// 队列模式下的输入缓冲区
     private var inputQueue: [String] = []
     /// 管道模式的 stdin/stdout 引用（子进程通信用）
@@ -27,6 +31,8 @@ actor MCPStdioTransport {
     private var stdoutPipe: Pipe?
     /// 管道读字节缓冲（跨调用累积，处理无换行的半行 + 多行同 chunk）
     private var pipeReadBuffer: Data = Data()
+    /// 是否已有换行；为 false 时只需扫描新读块，避免反复扫描半行。
+    private var pipeReadBufferHasNewline = false
     /// 传输是否就绪
     private var ready: Bool = false
     /// 管道已结束（close() 或 EOF 置位）：readLine() 立即返回 nil，
@@ -50,6 +56,7 @@ actor MCPStdioTransport {
         self.stdoutPipe = stdoutPipe
         self.transportClosed = false
         self.pipeReadBuffer.removeAll()
+        self.pipeReadBufferHasNewline = false
         ready = true
     }
 
@@ -67,17 +74,22 @@ actor MCPStdioTransport {
     ///
     /// 无数据时单次有界等待（≤50ms）后返回 nil（不死等）；
     /// EOF/closed 状态立即返回 nil。半行数据留在 `pipeReadBuffer` 供下轮取用。
-    func readLine() async -> String? {
+    func readLine() async throws -> String? {
         if transportClosed { return nil }
         if let pipe = stdoutPipe {
-            return readLineFromPipe(pipe)
+            do {
+                return try readLineFromPipe(pipe)
+            } catch {
+                await close()
+                throw error
+            }
         }
         guard !inputQueue.isEmpty else { return nil }
         return inputQueue.removeFirst()
     }
 
     /// select 有界等待 → 非阻塞 drain → 从缓冲取第一完整行。
-    private func readLineFromPipe(_ pipe: Pipe) -> String? {
+    private func readLineFromPipe(_ pipe: Pipe) throws -> String? {
         let fh = pipe.fileHandleForReading
         let fd = fh.fileDescriptor
         guard fd >= 0 else { return nil }
@@ -88,54 +100,92 @@ actor MCPStdioTransport {
             _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
         }
 
-        // 已缓冲数据 → 不必等内核，直接取行
-        if pipeReadBuffer.isEmpty {
-            // poll 有界等待（≤50ms）；EINTR 重试；其他错误交给 drain 判定
-            var pfd = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
-            while true {
-                let r = poll(&pfd, 1, 50)
-                if r > 0 { break }  // POLLIN / POLLHUP / POLLNVAL
-                if r < 0, errno == EINTR { continue }
-                break  // timeout 或错误 → 进入 drain 判定
+        // 已有完整行时不继续 drain；否则先 enforced 已缓冲半行的上界。
+        if !pipeReadBufferHasNewline {
+            if pipeReadBuffer.count > Self.maxLineBytes {
+                throw rejectOversizedLine()
             }
-        }
+            if pipeReadBuffer.isEmpty {
+                // poll 有界等待（≤50ms）；EINTR 重试；其他错误交给 drain 判定
+                var pfd = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+                while true {
+                    let r = poll(&pfd, 1, 50)
+                    if r > 0 { break }  // POLLIN / POLLHUP / POLLNVAL
+                    if r < 0, errno == EINTR { continue }
+                    break  // timeout 或错误 → 进入 drain 判定
+                }
+            }
 
-        // 非阻塞 drain：读满当前可读（EAGAIN = 清空），n==0 = EOF
-        var chunk = [UInt8](repeating: 0, count: 8192)
-        while !transportClosed {
-            let n = read(fd, &chunk, chunk.count)
-            if n > 0 {
-                pipeReadBuffer.append(contentsOf: chunk[0 ..< n])
-                continue
-            }
-            if n == 0 {
-                transportClosed = true  // EOF：子进程关闭了 stdout
+            // 非阻塞 drain：读到第一行即停，避免把后续行的字节也算进当前行。
+            var chunk = [UInt8](repeating: 0, count: 8192)
+            while !transportClosed {
+                let n = read(fd, &chunk, chunk.count)
+                if n > 0 {
+                    let bytes = chunk[0 ..< n]
+                    if let newline = bytes.firstIndex(of: 0x0A) {
+                        let lineBytes =
+                            pipeReadBuffer.count
+                            + bytes.distance(from: bytes.startIndex, to: newline)
+                        guard lineBytes <= Self.maxLineBytes else {
+                            throw rejectOversizedLine()
+                        }
+                        pipeReadBuffer.append(contentsOf: bytes)
+                        pipeReadBufferHasNewline = true
+                        break
+                    }
+                    guard pipeReadBuffer.count + bytes.count <= Self.maxLineBytes else {
+                        throw rejectOversizedLine()
+                    }
+                    pipeReadBuffer.append(contentsOf: bytes)
+                    continue
+                }
+                if n == 0 {
+                    transportClosed = true  // EOF：子进程关闭了 stdout
+                    break
+                }
+                if errno == EAGAIN || errno == EWOULDBLOCK {
+                    break
+                }
+                // 其他读错误：按 EOF 处理（管道不可用）
+                transportClosed = true
                 break
             }
-            if errno == EAGAIN || errno == EWOULDBLOCK {
-                break
-            }
-            // 其他读错误：按 EOF 处理（管道不可用）
-            transportClosed = true
-            break
         }
 
         // 取第一完整行（\n 之前），残留字节留到下轮
-        if let nl = pipeReadBuffer.firstIndex(of: 0x0A) {
+        if pipeReadBufferHasNewline {
+            guard let nl = pipeReadBuffer.firstIndex(of: 0x0A) else {
+                pipeReadBufferHasNewline = false
+                return nil
+            }
+            let lineBytes = pipeReadBuffer.distance(from: pipeReadBuffer.startIndex, to: nl)
+            guard lineBytes <= Self.maxLineBytes else { throw rejectOversizedLine() }
             let line = String(decoding: pipeReadBuffer[..<nl], as: UTF8.self)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             pipeReadBuffer.removeSubrange(..<pipeReadBuffer.index(after: nl))
+            pipeReadBufferHasNewline = pipeReadBuffer.firstIndex(of: 0x0A) != nil
             return line.isEmpty ? nil : line
         }
         guard !pipeReadBuffer.isEmpty else { return nil }
         // 无换行的残留：子进程已终止（EOF，closed=true）→ 返回残行；否则等待下轮补足
         if transportClosed {
+            guard pipeReadBuffer.count <= Self.maxLineBytes else { throw rejectOversizedLine() }
             let leftover = String(decoding: pipeReadBuffer, as: UTF8.self)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             pipeReadBuffer.removeAll()
+            pipeReadBufferHasNewline = false
             return leftover.isEmpty ? nil : leftover
         }
         return nil
+    }
+
+    /// Oversized input is a protocol failure, not an EOF or a timeout. Drop the
+    /// allocation immediately so a hostile child cannot retain it through the buffer.
+    private func rejectOversizedLine() -> MCPStdioTransportError {
+        transportClosed = true
+        pipeReadBuffer.removeAll()
+        pipeReadBufferHasNewline = false
+        return .lineTooLong(limit: Self.maxLineBytes)
     }
 
     /// 写入一条 JSON-RPC 消息（排队）。
@@ -187,10 +237,22 @@ actor MCPStdioTransport {
     func close() async {
         transportClosed = true
         pipeReadBuffer.removeAll()
+        pipeReadBufferHasNewline = false
         stdinPipe?.fileHandleForWriting.closeFile()
         stdoutPipe?.fileHandleForReading.closeFile()
         stdinPipe = nil
         stdoutPipe = nil
         ready = false
+    }
+}
+
+enum MCPStdioTransportError: Error, LocalizedError, Equatable {
+    case lineTooLong(limit: Int)
+
+    var errorDescription: String? {
+        switch self {
+        case .lineTooLong(let limit):
+            return "MCP stdout line exceeds \(limit) bytes; transport closed"
+        }
     }
 }
