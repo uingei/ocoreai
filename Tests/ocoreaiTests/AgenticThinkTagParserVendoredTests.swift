@@ -53,7 +53,7 @@ struct AgenticThinkTagParserVendoredTests {
         let atem =
             "<atem:function_calls>\n<atem:invoke name=\"get_weather\">\n<atem:parameter name=\"city\">Tokyo</atem:parameter>\n</atem:invoke>\n</atem:function_calls>"
         let input =
-            " to=self<|message|>Need weather.<|eom|><|start|>assistant to=get_weather<|message|\(atem)"
+            " to=self<|message|>Need weather.<|eom|><|start|>assistant to=get_weather<|message|>\(atem)"
         let events = parser.consume(input) + parser.flush()
         #expect(reasoning(events) == "Need weather.")
         #expect(text(events).contains("<atem:function_calls>"))
@@ -103,6 +103,32 @@ struct AgenticThinkTagParserVendoredTests {
             " to=self<|message|>plan<|eom|><|start|>assistant to=search_web<|message|>tool content here"
         let events = parser.consume(input) + parser.flush()
         #expect(text(events) == "tool content here")
+    }
+
+    @Test(
+        "A reply cut off inside a routing header leaves no markup in the text",
+        arguments: [
+            "<|start|>assistant", "<|start|>assistant to=user", "<|start|>assistant to=self",
+        ])
+    func cutOffInsideRoutingHeader(header: String) {
+        var parser = makeParser()
+        let events = parser.consume(" to=self<|message|>Thinking.<|eom|>" + header) + parser.flush()
+        #expect(reasoning(events) == "Thinking.")
+        #expect(text(events) == "")
+
+        var afterText = makeParser()
+        let replied =
+            afterText.consume(" to=user<|message|>Hi.<|eot|>" + header) + afterText.flush()
+        #expect(text(replied) == "Hi.")
+    }
+
+    @Test("A reply that starts with <|start|> but no assistant header keeps it as text")
+    func startTokenWithoutHeaderStaysText() {
+        var parser = makeParser()
+        // Short enough that the parser still holds all of it when the stream ends.
+        let reply = "<|start|> hi"
+        let events = parser.consume(" to=user<|message|>" + reply) + parser.flush()
+        #expect(text(events) == reply)
     }
 
     @Test("stripReasoning extracts only user-facing text")

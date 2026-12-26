@@ -280,6 +280,14 @@ struct ThinkTagParser {
                 return events
             }
 
+            // An incomplete assistant routing header is markup, not user-facing text.
+            if isFinal && buffer.hasPrefix("<|start|>assistant")
+                && buffer.range(of: messageToken) == nil
+            {
+                buffer = ""
+                return events
+            }
+
             _ = consumeEntryMarker(
                 selfMarker: selfMarker, userMarker: userMarker, messageToken: messageToken)
 

@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-26 fix(parsing):agentic 流式截断的路由头不再泄漏成正文**
+- 改进了:`ThinkTagParser` 在最终刷新时丢弃仍以 `<|start|>assistant` 开头且缺少 `<|message|>` 的不完整路由头；流式中继续 hold back，`<|start|> hi` 等普通文本保留。ATEM 测试 fixture 的 `<|message|>` 也与上游原文对齐（本地移植时少了 `>`）。
+- 依据:上游 `coreai-models` #651 `0e52931`。修复前三种截断头（`assistant`、`to=user`、`to=self`）均在 `text(events)` 中出现，修复后不泄漏；既有 ATEM 与 tagPair 路径通过回归测试。只吸收 #651，不把后续窗口整体标为已裁决。
+- 证明:`make test-clt FILTER='ThinkTagParser'` → 17 tests / 3 suites passed;全量 `make test-clt` → 3717 tests / 661 suites passed;`make format-check` 零重排。
+- 红门:删除最终刷新 guard，新增参数化用例的三例会变红；ATEM 用例防止把路由头后的内容整块丢掉。
+
 **12-25 fix(security):任意 hostname 不再绕过无密钥绑定门**
 - 改进了:`LoopbackBinding` 只认 `127/8`、`::1` 与 `localhost`，删除把任意主机名 `local` 当作 loopback 的特殊情况；未解析或非 loopback 的 bind 在未配置 API key 时 fail-closed。
 - 证明:新回归先红（`local` 同时通过分类与 gate），修复后 `make test-clt FILTER='LoopbackBindingTests|ServerAuthGateTests'` → 7 tests / 2 suites passed。
