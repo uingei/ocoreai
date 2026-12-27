@@ -637,7 +637,8 @@ Borrow: `preserve_thinking` is the vendor's name for the cost § Open's thinking
   the consequence and its owner live there, not twice.
 
 - `modelcontextprotocol`. The spec's home, not a codebase (4 945 commits since 2024-09; audited 11-06): the
-  draft carries its own `changelog.mdx` and `deprecated.mdx`, and the date-version discipline pins the draft at
+  draft carries its own `docs/specification/draft/changelog.mdx` and
+  `docs/specification/draft/deprecated.mdx`, and the date-version discipline pins the draft at
   `2026-07-28` (`a11b1550`, 05-27); the governance grew in the open around it. SEP process 2025-07-18 (`#987`),
   maintainer nominations 2025-08-22 (`#1368`), WG charters current 10-13 (`#3376`) and 10-30 (`#3447`)
 Contains: the substrate `Sources/ocoreai/MCP/` speaks; every wire word we advertise in `tools[]` ages on this
@@ -951,3 +952,28 @@ and carry **no verdict**; studying any of them still owes the worth-studying tes
   unread.
 - `uni-agent`. "An open training framework towards frontier agentic intelligence". Training-side;
   unread.
+
+## Current snapshot 12-27 — registered without full adjudication
+
+- `Agent-Venus`. Multimodal MoE agent with CUA skill, safety evaluation and local vLLM serving
+  (HEAD `d7ea1fa7e4b6`). Documented: 19 native desktop tools and offline CUA/macOS preview checks
+  (`README.md:63-73`; `skills/agent-venus-cua/references/macos.md:33-49`). No explicit roadmap read.
+  Unresolved/limits: end-to-end GPU inference
+  is not verified (`README.md:75-79`), and live macOS click requires explicit authorization
+  (`skills/agent-venus-cua/references/macos.md:57-63`). ocoreai: CUA/tool-contract, safety and
+  local-serving axes only; no direct Swift consumer or adoption decision.
+- `MHR`. Python/PyTorch parametric 3D human body model with identity, pose, facial expression and
+  LOD parameters (`README.md:3-19`, HEAD `f03a9bf60d63`). Documented: parameterized body model and
+  pure-PyTorch loading route (`README.md:76-95`). No explicit roadmap read. Unresolved/limits:
+  legacy TorchScript is limited to LOD 1 (`README.md:42-60`).
+  ocoreai: 3D research; no Swift consumer found, so no agent-core import.
+- `mistral-vibe`. Mistral API coding-agent harness (HEAD `41cad90b80ef`). Documented: risk approval
+  (`README.md:20`), sensitive-file checks (`docs/managed-shell-tools.md:19-32`), image/context
+  compaction and ACP compaction errors (`CHANGELOG.md:47-48,73-74`). Current in-progress evidence: managed shell
+  tools are experimental (`docs/managed-shell-tools.md:3-6`). Unresolved/limits: no evidence here
+  of local NemoChonk inference optimization; do not import that slogan. ocoreai: harness
+  safety/compaction/ACP lessons are relevant; local-inference optimization is not established.
+- `sam-3d-body`. Single-image full-body 3D human mesh reconstruction (HEAD `b5c765a0d89d`).
+  Documented: reconstruction model and demo (`README.md:82-95`). No explicit roadmap read.
+  Unresolved/limits: checkpoints require access and heavy Python dependencies (`INSTALL.md:16-53`).
+  ocoreai: 3D research; no Swift consumer found, so out of current scope.

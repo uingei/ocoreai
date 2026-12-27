@@ -9,6 +9,16 @@
 > **registry (dated)** = the problem statement carried by that tree's row, its own dated snapshot;
 > **inferred** = judgment, labelled. A new row's cites are read 11-20 unless marked otherwise.
 
+> Current dated snapshot: `references-problem-audit-2026-12-27.md` records 75 clones: the 74-clone
+> Git-object snapshot at 2026-12-27T06:41:59+08:00 plus `Agent-Venus` at `d7ea1fa7e4b6`, with
+> separate documented/in-progress/unresolved/not-adjudicated states. It is a **dated snapshot, not
+> live HEAD**: 19 clones had already moved at re-check (`OpenHands`, `Rapid-MLX`, `TensorFold`,
+> `claude-code`, `codex`, `hermes-agent`, `llama.cpp`, `mlx`, `mlx-serve`, `oh-my-pi`, `omlx`,
+> `openclaw`, `opencode`, `pi`, `qwen-code`, `sglang`, `tokenspeed`, `unsloth`, `vllm`).
+> The dated audit's "Snapshot drift and high-relevance recheck" section records the re-check and
+> current-object citations. The counts and verdicts below are historical; do not read them as the
+> current corpus state.
+
 ## Corpus at HEAD (measured 11-20)
 
 The registry header's own instrument, `for r in $(ls "$HOME/references"); do … CHANGELOG count … done`,
