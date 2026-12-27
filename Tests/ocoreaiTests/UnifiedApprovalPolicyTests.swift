@@ -119,7 +119,7 @@ struct UnifiedApprovalPolicyTests {
     // MARK: - 4. setter creates the agent block when yaml lacks it
 
     @Test("setter writes agent block when absent")
-    func setterWritesAgentBlockWhenAbsent() {
+    func setterWritesAgentBlockWhenAbsent() throws {
         SettingsStore.resetTestState()
         let home = tempHome()
         defer {
@@ -138,6 +138,15 @@ struct UnifiedApprovalPolicyTests {
         let after = readDoc(home)
         #expect(after.contains("agent:"), "agent block written when yaml had none:\n\(after)")
         #expect(after.contains("approvalPolicy: never"), "value `never` persisted to yaml")
+        let path = SettingsStore.resolvedConfigYamlPath()
+        let filePerms =
+            try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? NSNumber
+        let dirPerms =
+            try FileManager.default.attributesOfItem(
+                atPath: (path as NSString).deletingLastPathComponent)[.posixPermissions]
+            as? NSNumber
+        #expect(filePerms?.int16Value == 0o600, "settings YAML write must remain 0600")
+        #expect(dirPerms?.int16Value == 0o700, "settings YAML directory must remain 0700")
     }
 
     // MARK: - 5. pre-existing yaml agent block is not clobbered

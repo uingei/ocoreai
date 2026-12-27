@@ -513,10 +513,13 @@ final class SettingsStore {
             return  // already present — do not clobber user's authored block
         }
         let block = "\nagent:\n  approvalPolicy: \(value)\n"
-        let out = URL(fileURLWithPath: path)
-        try? FileManager.default.createDirectory(
-            at: out.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? (content + block).write(to: out, atomically: true, encoding: .utf8)
+        do {
+            try ConfigRecovery.writeConfigText(
+                content + block,
+                toConfigDirectory: (path as NSString).deletingLastPathComponent)
+        } catch {
+            return
+        }
     }
 
     // MARK: Test injection

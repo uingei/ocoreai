@@ -13,6 +13,11 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-27 fix(config): 配置写入与恢复快照强制私有权限**
+- 改进了:`ConfigRecovery` 以同一个安全写入 seam 创建 `0700` 配置目录、`0600` 配置与快照文件；有效配置即使在快照刷新失败时也会保留并告警，不再退回默认值；SettingsStore 的 YAML 写入沿用同一权限边界。
+- 证明:`make test FILTER='ConfigRecovery|UnifiedApprovalPolicy'` → 19 tests / 3 suites passed；全量 `make test` → 3904 tests / 693 suites passed；`swift build -c release` 与 `make format-check` 通过。
+- 红门:`ConfigRecoveryTests` 会锁定 good-path、`0600/0700` 权限与 round-trip 快照；`UnifiedApprovalPolicyTests` 会在 SettingsStore 写回丢失 YAML 权限边界时变红。
+
 **12-26 fix(files): bound every file read before allocating**
 - 改进了:`FileTools` 的读、内容搜索、二进制探测和编辑路径不再先 `Data(contentsOf:)` 读完整文件；regular file 最多读 `limit + 1` 字节，超限明确拒绝，`isBinary` 只读 1024 字节前缀。`edit_file` / `edit_lines` 以 `maxReadBytes` 为输入上界，写回校验也按 `maxWriteBytes + 1` 有界读取；`write_file` 用文件属性取得旧大小。
 - 证明:修复前红样有 7 处 whole-file API，且 `edit_lines` 接受超限输入；新增 4 个 regular-file 用例覆盖精确上界、超限拒绝与不变写、前缀二进制判定和 unbounded API 扫描。全量 `make test-clt` → 3726 tests / 663 suites passed;`make format-check` 零重排;`make build` 通过。

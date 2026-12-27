@@ -122,7 +122,8 @@ struct ConfigRecoveryTests {
         let (cfg, good) = try Self.fixture()
         defer { Self.cleanup(((cfg as NSString).deletingLastPathComponent)) }
 
-        try ConfigRecovery.snapshotGood(fileAt: cfg, logger: Self.logger)
+        try ConfigRecovery.snapshotGood(
+            configDirectory: ((cfg as NSString).deletingLastPathComponent), logger: Self.logger)
 
         #expect(FileManager.default.fileExists(atPath: good))
         let perms =
@@ -134,6 +135,47 @@ struct ConfigRecoveryTests {
         #expect(decoded == Self.exactConfig())
     }
 
+    @Test("verifyAndSnapshot: secures the source config and its directory")
+    func verifyAndSnapshotSecuresSource() throws {
+        let (cfg, _) = try Self.fixture()
+        let dir = (cfg as NSString).deletingLastPathComponent
+        defer { Self.cleanup(dir) }
+        let fm = FileManager.default
+        try fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: cfg)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir)
+
+        #expect(
+            ConfigRecovery.verifyAndSnapshot(configDirectory: dir, logger: Self.logger))
+        let filePerms =
+            try fm.attributesOfItem(atPath: cfg)[.posixPermissions] as? NSNumber
+        let dirPerms =
+            try fm.attributesOfItem(atPath: dir)[.posixPermissions] as? NSNumber
+        #expect(filePerms?.int16Value == 0o600, "source config must be 0600")
+        #expect(dirPerms?.int16Value == 0o700, "config directory must be 0700")
+    }
+
+    @Test("writeConfigText: creates a private directory and exact private file")
+    func writeConfigTextSecuresNewFile() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cfgwrite_\(UUID().uuidString.prefix(8))")
+        defer { Self.cleanup(root.path) }
+        let dir = root.appendingPathComponent("nested/.ocoreai")
+        let cfg = dir.appendingPathComponent("config.yaml")
+        let text = "agent:\n  approvalPolicy: never\n"
+
+        try ConfigRecovery.writeConfigText(text, toConfigDirectory: dir.path)
+
+        #expect(try String(contentsOf: cfg, encoding: .utf8) == text)
+        let filePerms =
+            try FileManager.default.attributesOfItem(atPath: cfg.path)[.posixPermissions]
+            as? NSNumber
+        let dirPerms =
+            try FileManager.default.attributesOfItem(atPath: dir.path)[.posixPermissions]
+            as? NSNumber
+        #expect(filePerms?.int16Value == 0o600, "written config must be 0600")
+        #expect(dirPerms?.int16Value == 0o700, "new config directory must be 0700")
+    }
+
     // MARK: - Restore (the core recovery guarantees)
 
     @Test(
@@ -142,7 +184,8 @@ struct ConfigRecoveryTests {
         let (cfg, _) = try Self.fixture()
         defer { Self.cleanup(((cfg as NSString).deletingLastPathComponent)) }
 
-        try ConfigRecovery.snapshotGood(fileAt: cfg, logger: Self.logger)
+        try ConfigRecovery.snapshotGood(
+            configDirectory: ((cfg as NSString).deletingLastPathComponent), logger: Self.logger)
         let corruptBytes = "***"
         try corruptBytes.data(using: .utf8)?.write(to: URL(fileURLWithPath: cfg))
 
@@ -174,7 +217,8 @@ struct ConfigRecoveryTests {
         let (cfg, good) = try Self.fixture()
         defer { Self.cleanup(((cfg as NSString).deletingLastPathComponent)) }
 
-        try ConfigRecovery.snapshotGood(fileAt: cfg, logger: Self.logger)
+        try ConfigRecovery.snapshotGood(
+            configDirectory: ((cfg as NSString).deletingLastPathComponent), logger: Self.logger)
         // Corrupt the snapshot itself.
         try Data(":::::".utf8).write(to: URL(fileURLWithPath: good))
         try Data("###".utf8).write(to: URL(fileURLWithPath: cfg))
@@ -190,14 +234,16 @@ struct ConfigRecoveryTests {
         defer { Self.cleanup(((cfg as NSString).deletingLastPathComponent)) }
 
         // First good = fixture.
-        try ConfigRecovery.snapshotGood(fileAt: cfg, logger: Self.logger)
+        try ConfigRecovery.snapshotGood(
+            configDirectory: ((cfg as NSString).deletingLastPathComponent), logger: Self.logger)
 
         // Save a NEW config to the main path, then verify+snapshot.
         var updated = Self.exactConfig()
         updated.backend.maxConcurrentSessions = 19
         try Self.writeConfig(updated, to: cfg)
 
-        let ok = ConfigRecovery.verifyAndSnapshot(newFileAt: cfg, logger: Self.logger)
+        let ok = ConfigRecovery.verifyAndSnapshot(
+            configDirectory: ((cfg as NSString).deletingLastPathComponent), logger: Self.logger)
         #expect(ok == true)
         let redecoded = try ConfigRecovery.decode(at: good)
         #expect(
@@ -212,11 +258,14 @@ struct ConfigRecoveryTests {
         let (cfg, good) = try Self.fixture()
         defer { Self.cleanup(((cfg as NSString).deletingLastPathComponent)) }
 
-        try ConfigRecovery.snapshotGood(fileAt: cfg, logger: Self.logger)  // good = fixture (sessions 18)
+        try ConfigRecovery.snapshotGood(
+            configDirectory: ((cfg as NSString).deletingLastPathComponent),
+            logger: Self.logger)  // good = fixture (sessions 18)
 
         // Simulate a failed save: main file is now corrupt.
         try Data("broken:".utf8).write(to: URL(fileURLWithPath: cfg))
-        let ok = ConfigRecovery.verifyAndSnapshot(newFileAt: cfg, logger: Self.logger)
+        let ok = ConfigRecovery.verifyAndSnapshot(
+            configDirectory: ((cfg as NSString).deletingLastPathComponent), logger: Self.logger)
         #expect(ok == false, "round-trip verification of a corrupt file must fail")
 
         let goodNow = try ConfigRecovery.decode(at: good)

@@ -79,7 +79,13 @@ actor ConfigSystem {
             config = configCopy
             // Last-known-good snapshot (hermes `de2d6a1b93`): every successful
             // parse+validate leaves a recoverable copy for the next startup.
-            try? ConfigRecovery.snapshotGood(fileAt: configPath, logger: logger)
+            do {
+                try ConfigRecovery.snapshotGood(configDirectory: configDir, logger: logger)
+            } catch {
+                // A permission or snapshot failure must not turn a valid authored
+                // config into defaults; keep the loaded value and surface the warning.
+                logger.warning("Could not secure or refresh config snapshot: \(error)")
+            }
             return true
         } catch {
             logger.warning("Config parse error: \(error)")
@@ -92,7 +98,7 @@ actor ConfigSystem {
     func adopt(_ adopted: AppConfig) {
         config = adopted
         do {
-            try ConfigRecovery.snapshotGood(fileAt: configPath, logger: logger)
+            try ConfigRecovery.snapshotGood(configDirectory: configDir, logger: logger)
         } catch {
             logger.warning("Recovery snapshot failed: \(error)")
         }
@@ -107,17 +113,19 @@ actor ConfigSystem {
     /// parse).
     func save() async throws {
         let yaml = try YAMLEncoder().encode(config)
-        try yaml.write(to: URL(fileURLWithPath: configPath), atomically: true, encoding: .utf8)
-        ConfigRecovery.verifyAndSnapshot(newFileAt: configPath, logger: logger)
+        try ConfigRecovery.writeConfigText(yaml, toConfigDirectory: configDir)
+        guard
+            ConfigRecovery.verifyAndSnapshot(
+                configDirectory: configDir, logger: logger)
+        else {
+            throw ConfigValidationError(
+                "config round-trip verification or permission hardening failed")
+        }
         logger.info("Config saved to \(configPath)")
     }
 
     /// Generate and save default config on first run.
     func saveDefault() async throws {
-        let fileManager = FileManager.default
-        if !fileManager.fileExists(atPath: configDir) {
-            try fileManager.createDirectory(atPath: configDir, withIntermediateDirectories: true)
-        }
         config = AppConfig()
         try await save()
     }

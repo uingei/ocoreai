@@ -25,8 +25,37 @@ enum ConfigRecovery {
     /// `<configDir>/backups/config/config.yaml.good`
     /// (hermes layout: "leaves a `good` copy in backups/config/").
     static func goodPath(forConfigPath configPath: String) -> String {
-        let dir = (configPath as NSString).deletingLastPathComponent
-        return "\(dir)/backups/config/config.yaml.good"
+        goodPath(forConfigDirectory: (configPath as NSString).deletingLastPathComponent)
+    }
+
+    private static func goodPath(forConfigDirectory configDirectory: String) -> String {
+        "\(configDirectory)/backups/config/config.yaml.good"
+    }
+
+    private static func configPath(forConfigDirectory configDirectory: String) -> String {
+        "\(configDirectory)/config.yaml"
+    }
+
+    /// Make a config directory private, including when it already exists.
+    private static func secureConfigDirectory(at path: String) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(
+            atPath: path, withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700])
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path)
+    }
+
+    /// Make an existing config file private.
+    private static func secureConfigFile(at path: String) throws {
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+    }
+
+    /// Write config text without exposing it through a default-created file mode.
+    static func writeConfigText(_ text: String, toConfigDirectory configDirectory: String) throws {
+        try secureConfigDirectory(at: configDirectory)
+        let path = configPath(forConfigDirectory: configDirectory)
+        try text.write(to: URL(fileURLWithPath: path), atomically: true, encoding: .utf8)
+        try secureConfigFile(at: path)
     }
 
     /// Decode + validate a config file. Throws on read, YAML syntax error, a
@@ -50,24 +79,24 @@ enum ConfigRecovery {
     /// path, and `restoreLastGood` would hand it back next startup.
     /// Callers: `ConfigSystem.load()` (startup), `ConfigSystem.save()` (after a
     /// round-trip-verified write), `ConfigSystem.saveDefault()` (first run).
-    static func snapshotGood(fileAt path: String, logger: Logger) throws {
+    static func snapshotGood(configDirectory: String, logger: Logger) throws {
+        let path = configPath(forConfigDirectory: configDirectory)
         // Verification gate. Decode + validation must both succeed before any
         // byte of `path` is allowed to replace the last-known-good copy.
         // The decoded value is intentionally discarded: only throw-safety matters here.
         _ = try decode(at: path)
+        try secureConfigDirectory(at: configDirectory)
+        try secureConfigFile(at: path)
         let fm = FileManager.default
-        let good = goodPath(forConfigPath: path)
+        let good = goodPath(forConfigDirectory: configDirectory)
         let goodDir = (good as NSString).deletingLastPathComponent
-        try fm.createDirectory(
-            atPath: goodDir, withIntermediateDirectories: true,
-            attributes: [.posixPermissions: 0o700])
+        try secureConfigDirectory(at: goodDir)
+        try fm.setAttributes(
+            [.posixPermissions: 0o700],
+            ofItemAtPath: (goodDir as NSString).deletingLastPathComponent)
         let data = try Data(contentsOf: URL(fileURLWithPath: path))
         try data.write(to: URL(fileURLWithPath: good), options: .atomic)
-        do {
-            try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: good)
-        } catch {
-            logger.warning("Could not set 0600 on \(good): \(error)")
-        }
+        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: good)
     }
 
     /// Restore the last-known-good copy for a corrupt `path`.
@@ -102,9 +131,10 @@ enum ConfigRecovery {
     /// the good snapshot is NOT updated from an unverified write.
     @discardableResult
     static func verifyAndSnapshot(
-        newFileAt path: String,
+        configDirectory: String,
         logger: Logger
     ) -> Bool {
+        let path = configPath(forConfigDirectory: configDirectory)
         do {
             _ = try decode(at: path)
         } catch {
@@ -112,7 +142,7 @@ enum ConfigRecovery {
             return false
         }
         do {
-            try snapshotGood(fileAt: path, logger: logger)
+            try snapshotGood(configDirectory: configDirectory, logger: logger)
             return true
         } catch {
             logger.warning("Could not refresh last-known-good snapshot: \(error)")
