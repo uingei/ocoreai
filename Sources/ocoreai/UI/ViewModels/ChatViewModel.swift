@@ -802,10 +802,14 @@ final class ChatState {
         guard let compressor = OcoreaiEngine.shared.activeSessionCompressor else { return nil }
         return try await compressor.createSession(modelId: modelId)
     }
-    var activateSessionForModelSwitch: @MainActor (Int64) async -> Void = { sessionID in
+    /// Refresh only the list; restoring a selection here could rebind a newer chat.
+    var refreshSessionsForModelSwitch: @MainActor () async -> Void = {
+        await SessionManager.shared.load(restoreSelection: false)
+    }
+    /// Synchronous commit seam after the model-switch version check.
+    var activateSessionForModelSwitch: @MainActor (Int64) -> Void = { sessionID in
         SessionWorkspace.clear()
         SessionManager.shared.adoptActiveSession(sessionID)
-        await SessionManager.shared.load()
     }
 
     private func invalidateModelSwitch() {
@@ -814,6 +818,14 @@ final class ChatState {
         pendingUnloadTask = nil
         pendingModelSwitchID = nil
         loading = false
+    }
+
+    /// Resolve an explicit picker choice. Active-model reselection is forwarded so
+    /// `onModelChanged` can cancel a pending switch back to the current model.
+    func selectModel(_ model: String, defaultModelID: String) {
+        let targetModel = model.isEmpty ? defaultModelID : model
+        guard !targetModel.isEmpty else { return }
+        onModelChanged(newModelId: targetModel)
     }
 
     func onModelChanged(newModelId: String) {
@@ -851,9 +863,12 @@ final class ChatState {
             guard !Task.isCancelled, targetVersion == modelSwitchVersion else { return }
 
             if let createdSessionID {
-                sessionId = createdSessionID
-                await activateSessionForModelSwitch(createdSessionID)
+                // Refresh only the list. The binding commit below is synchronous, so
+                // a stale refresh cannot reload a transcript over a newer selection.
+                await refreshSessionsForModelSwitch()
                 guard !Task.isCancelled, targetVersion == modelSwitchVersion else { return }
+                sessionId = createdSessionID
+                activateSessionForModelSwitch(createdSessionID)
             }
 
             activeModelId = newModelId

@@ -21,6 +21,7 @@ struct ChatStateModelSwitchTests {
         let state = ChatState()
         state.turnEndVoiceStopHook = {}
         state.turnEndApprovalClosureHook = {}
+        state.refreshSessionsForModelSwitch = {}
         return state
     }
 
@@ -32,6 +33,7 @@ struct ChatStateModelSwitchTests {
         var unloadCount = 0
         var createCount = 0
         var activateCount = 0
+        var refreshCount = 0
         state.unloadModelForModelSwitch = { _ in
             unloadCount += 1
             gate.entered = true
@@ -42,6 +44,7 @@ struct ChatStateModelSwitchTests {
             createCount += 1
             return 42
         }
+        state.refreshSessionsForModelSwitch = { refreshCount += 1 }
         state.activateSessionForModelSwitch = { _ in activateCount += 1 }
 
         state.onModelChanged(newModelId: "model-b")
@@ -54,6 +57,7 @@ struct ChatStateModelSwitchTests {
         gate.released = true
         if let task { await task.value }
         #expect(createCount == 1)
+        #expect(refreshCount == 1)
         #expect(activateCount == 1)
         #expect(state.sessionId == 42)
         #expect(state.activeModelId == "model-b")
@@ -86,44 +90,77 @@ struct ChatStateModelSwitchTests {
         #expect(activations.isEmpty)
     }
 
-    @MainActor @Test("a newer model choice wins after an older activation suspends")
-    func newerChoiceWinsAfterActivation() async {
+    @MainActor @Test("a newer model choice wins after an older refresh suspends")
+    func newerChoiceWinsAfterOlderRefresh() async {
         let state = Self.makeState()
         state.bindTranscript(to: Self.session(1, modelId: "model-a"))
-        let oldActivation = ModelSwitchGate()
-        let newActivation = ModelSwitchGate()
+        let oldRefresh = ModelSwitchGate()
+        let newRefresh = ModelSwitchGate()
         defer {
-            oldActivation.released = true
-            newActivation.released = true
+            oldRefresh.released = true
+            newRefresh.released = true
         }
         var activations: [Int64] = []
+        var refreshCount = 0
         state.unloadModelForModelSwitch = { _ in true }
         state.createSessionForModelSwitch = { modelId in
             modelId == "model-b" ? Int64(20) : Int64(30)
         }
-        state.activateSessionForModelSwitch = { id in
-            activations.append(id)
-            let gate = id == 20 ? oldActivation : newActivation
+        state.refreshSessionsForModelSwitch = {
+            refreshCount += 1
+            let gate = refreshCount == 1 ? oldRefresh : newRefresh
             gate.entered = true
             while !gate.released { await Task.yield() }
         }
+        state.activateSessionForModelSwitch = { id in activations.append(id) }
 
         state.onModelChanged(newModelId: "model-b")
-        while !oldActivation.entered { await Task.yield() }
+        while !oldRefresh.entered { await Task.yield() }
         let oldTask = state.pendingUnloadTask
         state.onModelChanged(newModelId: "model-c")
-        while !newActivation.entered { await Task.yield() }
+        while !newRefresh.entered { await Task.yield() }
         let newTask = state.pendingUnloadTask
 
-        newActivation.released = true
+        newRefresh.released = true
         if let newTask { await newTask.value }
         #expect(state.activeModelId == "model-c")
         #expect(state.sessionId == 30)
 
-        oldActivation.released = true
+        oldRefresh.released = true
         if let oldTask { await oldTask.value }
         #expect(state.activeModelId == "model-c")
         #expect(state.sessionId == 30)
-        #expect(activations == [20, 30])
+        #expect(activations == [30])
+    }
+
+    @MainActor @Test("reselecting the active model cancels a pending switch before commit")
+    func reselectingActiveModelCancelsPendingSwitch() async {
+        let state = Self.makeState()
+        state.bindTranscript(to: Self.session(1, modelId: "model-a"))
+        let refresh = ModelSwitchGate()
+        var activations: [Int64] = []
+        state.unloadModelForModelSwitch = { _ in true }
+        state.createSessionForModelSwitch = { _ in 99 }
+        state.refreshSessionsForModelSwitch = {
+            refresh.entered = true
+            while !refresh.released { await Task.yield() }
+        }
+        state.activateSessionForModelSwitch = { id in activations.append(id) }
+
+        state.selectModel("model-b", defaultModelID: "model-a")
+        while !refresh.entered { await Task.yield() }
+        let task = state.pendingUnloadTask
+
+        state.selectModel("model-a", defaultModelID: "model-a")
+        #expect(state.pendingUnloadTask == nil)
+        #expect(state.activeModelId == "model-a")
+        #expect(state.sessionId == 1)
+
+        refresh.released = true
+        if let task { await task.value }
+        #expect(state.activeModelId == "model-a")
+        #expect(state.sessionId == 1)
+        #expect(activations.isEmpty)
+        #expect(!state.loading)
     }
 }

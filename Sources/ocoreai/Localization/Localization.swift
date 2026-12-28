@@ -427,6 +427,7 @@ public enum StringKey: String, CaseIterable, Sendable {
     case reasoningTokMeter = "Chat.ReasoningTokMeter"  // "reasoning: %d tok"
     case mtpMeter = "Chat.MTPMeter"  // "mtp: %d/%d"
     case contextMeter = "Chat.ContextMeter"  // "ctx: %d/%d (%d left)"
+    case contextMeterLabel = "Chat.ContextMeterLabel"
     // Context-window provenance (who decided this number),
     case contextWindowFromModel = "Chat.ContextWindowFromModel"
     case contextWindowSetManually = "Chat.ContextWindowSetManually"
@@ -939,6 +940,7 @@ enum L10nTables {
         .reasoningTokMeter: "reasoning: %d tok",
         .mtpMeter: "mtp: %d/%d",
         .contextMeter: "ctx: %d/%d (%d left)",
+        .contextMeterLabel: "Context usage",
         .contextWindowFromModel: "from model",
         .contextWindowSetManually: "set by you",
         .modelLoadError: "Load Failed",
@@ -1354,6 +1356,7 @@ enum L10nTables {
         .reasoningTokMeter: "推理: %d tok",
         .mtpMeter: "mtp: %d/%d",
         .contextMeter: "上下文: %d/%d (余 %d)",
+        .contextMeterLabel: "上下文用量",
         .contextWindowFromModel: "模型声明",
         .contextWindowSetManually: "你已设置",
         .settingsTitle: "设置",

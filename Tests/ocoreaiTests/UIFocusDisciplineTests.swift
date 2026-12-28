@@ -249,6 +249,8 @@ struct UIFocusDisciplineTests {
         #expect(inputBar.contains("modelSelectorMenu"))
         #expect(inputBar.contains("ReasoningEffortPicker(modelId: resolvedModelId)"))
         #expect(inputBar.contains("contextWatermark"))
+        #expect(chat.contains("chatState.selectModel(model, defaultModelID: defaultModelID)"))
+        #expect(!chat.contains("targetModel != chatState.activeModelId"))
         #expect(!chat.contains("modelSelectorToolbar"))
 
         let toolbarParts = chat.components(separatedBy: ".toolbar {")
@@ -259,5 +261,14 @@ struct UIFocusDisciplineTests {
         #expect(!toolbar.contains("modelSelectorMenu"))
         #expect(!toolbar.contains("ReasoningEffortPicker"))
         #expect(!toolbar.contains("contextWatermark"))
+    }
+
+    @Test("context meter accessibility label is not a format string")
+    func contextMeterAccessibilityLabelIsPlain() throws {
+        let chat = try Self.read("Sources/ocoreai/UI/Views/ChatView.swift")
+        #expect(chat.contains(".accessibilityLabel(StringKey.contextMeterLabel.l)"))
+        #expect(!chat.contains(".accessibilityLabel(StringKey.contextMeter.l)"))
+        #expect(!StringKey.contextMeterLabel.localized(for: .en).contains("%"))
+        #expect(!StringKey.contextMeterLabel.localized(for: .zhHans).contains("%"))
     }
 }

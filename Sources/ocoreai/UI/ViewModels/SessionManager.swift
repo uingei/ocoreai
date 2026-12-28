@@ -45,7 +45,9 @@ final class SessionManager {
 
     // MARK: - Lifecycle
 
-    func load() async {
+    /// `restoreSelection` is false for background refreshes that must not rebind
+    /// the open transcript, such as a stale model-switch refresh.
+    func load(restoreSelection: Bool = true) async {
         guard let compressor else {
             errorMessage = StringKey.sessionCompressorUnavailable.l
             return
@@ -55,8 +57,10 @@ final class SessionManager {
 
         do {
             sessions = try await compressor.listSessions(limit: 200)
-            // P8: auto-restore previously selected session
-            await restoreLastSelectedSession()
+            if restoreSelection {
+                // P8: auto-restore previously selected session
+                await restoreLastSelectedSession()
+            }
         } catch {
             errorMessage = StringKey.sessionLoadFailed.l
         }

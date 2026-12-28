@@ -185,10 +185,7 @@ struct ChatView: View {
     /// restoration updates `currentModel` separately and must not fork a chat.
     private func selectModel(_ model: String) {
         currentModel = model
-        let targetModel =
-            model.isEmpty ? defaultModelID : model
-        guard !targetModel.isEmpty, targetModel != chatState.activeModelId else { return }
-        chatState.onModelChanged(newModelId: targetModel)
+        chatState.selectModel(model, defaultModelID: defaultModelID)
     }
 
     /// Composer model menu. The menu presents above the composer on macOS and iOS.
@@ -761,7 +758,7 @@ struct ChatView: View {
                     ProgressView(value: fraction)
                         .progressViewStyle(.linear)
                         .tint(meterColor)
-                        .accessibilityLabel(StringKey.contextMeter.l)
+                        .accessibilityLabel(StringKey.contextMeterLabel.l)
                         .accessibilityValue(
                             String(format: StringKey.contextMeter.l, used, limit, remaining))
                     Text(
@@ -783,7 +780,7 @@ struct ChatView: View {
                 .padding(14)
                 .frame(width: 250, alignment: .leading)
             }
-            .accessibilityLabel(StringKey.contextMeter.l)
+            .accessibilityLabel(StringKey.contextMeterLabel.l)
             .accessibilityValue(
                 String(format: StringKey.contextMeter.l, used, limit, remaining))
         }

@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-28 fix(gui): 修复模型切换回退与上下文无障碍标签**
+- 改进了:`ChatState` 统一 picker 选择入口，pending 切换时重选原模型可取消；会话列表刷新不再恢复转录，模型/会话绑定在版本校验后同步提交，避免旧异步刷新覆盖新会话。上下文用量改用独立无障碍名称，token 明细仍使用格式化 value。
+- 证明:`make test-clt` → 3738 tests / 664 suites passed；定向回归 `ChatStateModelSwitchTests|ChatStateSessionTests|UIFocusDisciplineTests|LocaleTableCompletenessTests|LocaleResolutionTests` → 43 tests / 7 suites passed；较宽回归 `ChatState|Session|Transcript|EmptyTurn|Composer|FirstRun|ChatEmbedderGate|ModelSwitch|UIFocusDiscipline|Locale` → 334 tests / 68 suites passed；`make format-check` zero reformat；`make app` exit 0，delivery artifact check passed（coreai=no、minos=14.0）。
+- 限制:本轮仍未进行隔离 GUI/AX 视觉复测，不把构建或源码扫描当作视觉验证。
+- 红门:`ChatStateModelSwitchTests.reselectingActiveModelCancelsPendingSwitch` 覆盖 A→B→A；`UIFocusDisciplineTests.contextMeterAccessibilityLabelIsPlain` 锁定纯无障碍 label。
+
 **12-28 fix(gui): composer 合并为同一操作表面并修复会话切换**
 - 改进了:`ChatView` 将模型、推理强度、上下文用量、附件与发送/停止控件收进同一个圆角 composer；模型与推理菜单显示当前值和勾选态，上下文以紧凑百分比入口打开精确 token popover，并为进度条与用量补 accessibility label/value；`ChatState` 在显式会话加载时递增 binding revision，并序列化模型切换任务，防止旧异步任务覆盖新会话。模型选择器文档同步更新。
 - 证明:过滤回归 `ChatState|Session|Transcript|EmptyTurn|Composer|FirstRun|ChatEmbedderGate|ModelSwitch|UIFocusDiscipline` → 317 tests / 63 suites passed；定向回归 `ChatStateModelSwitchTests|ChatStateSessionTests|SessionResumeLedgerTests|UIFocusDisciplineTests|ComposerDraftPlacementTests` → 30 tests / 5 suites passed；`make test` → 3912 tests / 694 suites 中 3911 passed；`make format-check` zero reformat；`make app` exit 0，delivery artifact check passed（coreai=no、minos=14.0）。
