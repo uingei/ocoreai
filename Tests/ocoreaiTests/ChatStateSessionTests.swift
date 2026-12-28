@@ -33,10 +33,47 @@ struct SessionResumeLedgerTests {
         // instead of claiming a session the manager never read.
         #expect(m.selectedSession == nil)
     }
+
+    @MainActor
+    @Test("clearActiveSession clears the ledger without deleting session rows")
+    func clearActiveSessionClearsLedger() {
+        let suite = UserDefaults(suiteName: "test.ocoreai.clear.\(UUID().uuidString)")!
+        let m = SessionManager()
+        m.settings = SettingsStore(defaults: suite)
+        m.settings.lastSessionId = 42
+        m.clearActiveSession()
+        #expect(m.settings.lastSessionId == nil)
+        #expect(m.selectedSession == nil)
+    }
 }
 
 @Suite("ChatState: sessionId and activeModelId lifecycle")
 struct ChatStateSessionTests {
+
+    @MainActor @Test("startNewChat clears draft and active ledger without keeping undo")
+    func startNewChatClearsDraftAndLedger() async throws {
+        let lease = await ProcessGlobalLease()
+        defer { lease.release() }
+        let s = ChatState()
+        defer { s.resetForTesting() }
+        let suite = UserDefaults(suiteName: "test.ocoreai.newChat.\(UUID().uuidString)")!
+        let manager = SessionManager()
+        manager.settings = SettingsStore(defaults: suite)
+        manager.settings.lastSessionId = 42
+        s.messages = [ChatMessage(role: "user", content: "old")]
+        s.inputText = "draft"
+        s.pendingAttachments = [
+            ChatState.AttachedImage(dataURL: "data:image/png;base64,AA")
+        ]
+        s.responseText = "partial"
+        s.startNewChat(sessionManager: manager)
+        #expect(s.messages.isEmpty)
+        #expect(s.inputText.isEmpty)
+        #expect(s.pendingAttachments.isEmpty)
+        #expect(!s.hasUndo)
+        #expect(s.sessionId == nil)
+        #expect(manager.settings.lastSessionId == nil)
+    }
 
     @MainActor @Test("resetConversation clears messages, responseText, errorMessage")
     func resetClearsState() async throws {

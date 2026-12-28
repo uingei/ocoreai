@@ -305,11 +305,16 @@ private struct TabDetailView: View {
 
 private struct SidebarView: View {
     @Bindable private var appState = AppState.shared
+    @State private var sessionManager = SessionManager.shared
 
     var body: some View {
         sidebarBody
             .listStyle(.sidebar)
             .accessibilityLabel(StringKey.sidebarNavigation.l)
+            .task(id: appState.isConnected) {
+                guard appState.isConnected else { return }
+                await sessionManager.ensureRestored()
+            }
     }
 
     #if os(macOS)
@@ -332,11 +337,44 @@ private struct SidebarView: View {
     private var sidebarSections: some View {
         sidebarSection(
             icon: "server.rack", title: StringKey.sectionServer.l, tabs: AppTab.serverGroup)
+        recentChatsSection
         sidebarSection(
             icon: "brain.head.profile", title: StringKey.sectionWorkflow.l,
             tabs: AppTab.workflowGroup)
         sidebarSection(
             icon: "gearshape.2", title: StringKey.sectionSystem.l, tabs: AppTab.systemGroup)
+    }
+
+    @ViewBuilder
+    private var recentChatsSection: some View {
+        if !sessionManager.recentSessions.isEmpty {
+            Section {
+                ForEach(sessionManager.recentSessions, id: \.id) { session in
+                    Button {
+                        Task {
+                            await sessionManager.selectSession(session)
+                            appState.selectedTab = .chat
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(session.summary ?? session.modelId)
+                                .font(.ocoreaiText(12))
+                                .lineLimit(1)
+                            Text(session.modelId)
+                                .font(.ocoreaiText(10))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(session.summary ?? session.modelId)
+                    .accessibilityHint(StringKey.openSession.l)
+                }
+            } header: {
+                Text(StringKey.recentChats.l)
+            }
+        }
     }
 
     private func sidebarSection(icon: String, title: String, tabs: [AppTab]) -> some View {

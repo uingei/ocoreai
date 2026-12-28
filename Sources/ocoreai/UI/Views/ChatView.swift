@@ -319,6 +319,16 @@ struct ChatView: View {
         .toolbar {
             modelSelectorToolbar
             ToolbarItem(placement: .automatic) {
+                Button {
+                    chatState.startNewChat()
+                } label: {
+                    Label(StringKey.newChat.l, systemImage: "square.and.pencil")
+                }
+                .accessibilityLabel(StringKey.newChat.l)
+                .accessibilityHint(StringKey.newChatHint.l)
+                .disabled(isStreaming || resolvedModelId.isEmpty)
+            }
+            ToolbarItem(placement: .automatic) {
                 ReasoningEffortPicker(modelId: resolvedModelId)
             }
             // HIG-02: destructive non-modal operations shouldn't be in .primaryAction,

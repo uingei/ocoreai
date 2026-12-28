@@ -225,4 +225,17 @@ struct UIFocusDisciplineTests {
                 in: app, range: NSRange(location: 0, length: app.utf16.count)) != nil,
             "the Settings button declares ⌘, itself")
     }
+
+    @Test("recent chats and new chat are wired on their owning surfaces")
+    func recentChatsAndNewChatAreWired() throws {
+        let chat = try Self.read("Sources/ocoreai/UI/Views/ChatView.swift")
+        #expect(chat.contains("chatState.startNewChat()"))
+        #expect(chat.contains("StringKey.newChat.l"))
+        let app = try Self.read("Sources/ocoreai/UI/Application.swift")
+        #expect(app.contains("sessionManager.recentSessions"))
+        #expect(app.contains("sessionManager.selectSession(session)"))
+        #expect(app.contains("StringKey.recentChats.l"))
+        let manager = try Self.read("Sources/ocoreai/UI/ViewModels/SessionManager.swift")
+        #expect(manager.contains("Array(sessions.prefix(8))"))
+    }
 }

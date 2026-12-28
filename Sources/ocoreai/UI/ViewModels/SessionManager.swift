@@ -21,6 +21,7 @@ final class SessionManager {
     private(set) var sessions: [SessionModel] = []
     private(set) var selectedSession: SessionModel?
     private(set) var sessionSummary: String?
+    var recentSessions: [SessionModel] { Array(sessions.prefix(8)) }
 
     // MARK: - Memory data
 
@@ -95,6 +96,14 @@ final class SessionManager {
         if let s = sessions.first(where: { $0.id == id }) {
             selectedSession = s
         }
+    }
+
+    /// Clear the active-chat pointer without deleting any session rows.
+    func clearActiveSession() {
+        selectedSession = nil
+        sessionSummary = nil
+        settings.lastSessionId = nil
+        errorMessage = nil
     }
 
     private var didRestore = false

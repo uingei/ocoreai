@@ -828,6 +828,7 @@ final class ChatState {
                         // The ledger follows the chat the user is now in (resume lands here).
                         if let sid = self.sessionId {
                             SessionManager.shared.adoptActiveSession(sid)
+                            await SessionManager.shared.load()
                         }
                     } catch {
                         Self.logger.warning(
@@ -858,6 +859,15 @@ final class ChatState {
     /// Returns true if there is an undoable action available.
     var hasUndo: Bool {
         undoSnapshot != nil
+    }
+
+    private func clearUndo() {
+        undoSnapshot = nil
+        undoResponseText = nil
+        undoErrorMessage = nil
+        undoSessionId = nil
+        undoActiveModelId = nil
+        AppState.shared.undoAction = nil
     }
 
     // MARK: - Lifecycle
@@ -1187,6 +1197,7 @@ final class ChatState {
         _lastUserInput = text
 
         // Ensure persistent session exists
+        let previousSessionId = sessionId
         await ensureSession(for: model)
 
         // MARK: - Perception context capture
@@ -1246,6 +1257,10 @@ final class ChatState {
         let userMsg = ChatMessage(role: "user", content: text, imageURLs: attachmentURLs)
         messages.append(userMsg)
         await persistMessage(role: "user", content: text)
+        if previousSessionId != sessionId {
+            // The first user row carries the session summary used by Recents.
+            await SessionManager.shared.load()
+        }
 
         responseText = ""
         currentReasoningText = ""
@@ -1719,6 +1734,18 @@ final class ChatState {
         let models = await pool.listModels()
         return models.map { $0["id"] ?? "unknown" }
     }
+
+    /// Start a blank conversation without deleting the current session's history.
+    /// The next sent message creates its persistent session through `ensureSession`.
+    func startNewChat(sessionManager: SessionManager = .shared) {
+        resetConversation()
+        inputText = ""
+        pendingAttachments = []
+        steerComposerText = ""
+        clearUndo()
+        sessionManager.clearActiveSession()
+    }
+
     /// Snapshot current state, then clear the conversation.
     /// Also resets SQLite session ID to prevent new messages bleeding
     /// into the old session's database record.
@@ -1829,13 +1856,6 @@ final class ChatState {
         // nothing to commit to.
         editingMessageID = nil
         editingText = ""
-        // Undo state
-        undoSnapshot = nil
-        undoResponseText = nil
-        undoErrorMessage = nil
-        undoSessionId = nil
-        undoActiveModelId = nil
-        // Disconnect undo from AppState to prevent stale captures
-        AppState.shared.undoAction = nil
+        clearUndo()
     }
 }

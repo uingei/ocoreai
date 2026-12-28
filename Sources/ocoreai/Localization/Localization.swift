@@ -494,6 +494,10 @@ public enum StringKey: String, CaseIterable, Sendable {
 
     // Sessions,
     case tabSessions = "Tab.Sessions"
+    case newChat = "Chat.NewChat"
+    case newChatHint = "A11y.NewChatHint"
+    case recentChats = "Chat.RecentChats"
+    case openSession = "Session.Open"
     case sessionSearchPlaceholder = "Session.SearchPlaceholder"
     case sessionListEmpty = "Session.ListEmpty"
     case sessionSelectHint = "Session.SelectHint"
@@ -1183,6 +1187,10 @@ enum L10nTables {
 
         // Sessions
         .tabSessions: "Sessions",
+        .newChat: "New Chat",
+        .newChatHint: "Start a new conversation without deleting this one",
+        .recentChats: "Recent Chats",
+        .openSession: "Open in Chat",
         .sessionSearchPlaceholder: "Search sessions...",
         .sessionListEmpty: "No sessions yet",
         .sessionSelectHint: "Select a session to view details",
@@ -1690,6 +1698,10 @@ enum L10nTables {
 
         // Sessions
         .tabSessions: "会话",
+        .newChat: "新聊天",
+        .newChatHint: "开始新对话，保留当前对话",
+        .recentChats: "最近聊天",
+        .openSession: "在聊天中打开",
         .sessionSearchPlaceholder: "搜索会话...",
         .sessionListEmpty: "暂无会话",
         .sessionSelectHint: "选择会话查看详情",

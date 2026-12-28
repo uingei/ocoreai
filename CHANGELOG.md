@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-28 feat(gui): 侧栏最近聊天与「新聊天」入口**
+- 改进了:`SidebarView` 展示最近 8 个会话，点击后载入并切回聊天；聊天工具栏新增「新聊天」，清空当前草稿与撤销槽、保留历史会话，首次发送时创建新会话并刷新摘要。
+- 证明:`make test FILTER='ChatStateSessionTests|SessionResumeLedgerTests|InterruptedPersistenceSQLiteTests|EmptyTurnTerminalStateTests|ComposerDraftPlacementTests|UIFocusDisciplineTests|LocaleResolutionTests'` → 61 tests / 12 suites passed;`make format-check` zero reformat;`make app` → BUILD_RC=0，delivery artifact check passed；AX 实测新聊天创建 session 3，旧 sessions 1/2 保留，recent 按钮可切回旧对话。
+- 限制:本地 `make test-ci` 构建成功，但宿主机 xctest 在报告前 SIGSEGV，无测试总结；既有 host-only 问题，不把它算作通过。
+- 红门:`ChatStateSessionTests.startNewChatClearsDraftAndLedger` 与 `UIFocusDisciplineTests.recentChatsAndNewChatAreWired` 会在草稿/ledger 清理或 UI 接线回退时变红。
+
 **12-27 fix(config): 配置写入与恢复快照强制私有权限**
 - 改进了:`ConfigRecovery` 以同一个安全写入 seam 创建 `0700` 配置目录、`0600` 配置与快照文件；有效配置即使在快照刷新失败时也会保留并告警，不再退回默认值；SettingsStore 的 YAML 写入沿用同一权限边界。
 - 证明:`make test FILTER='ConfigRecovery|UnifiedApprovalPolicy'` → 19 tests / 3 suites passed；全量 `make test` → 3904 tests / 693 suites passed；`swift build -c release` 与 `make format-check` 通过。
