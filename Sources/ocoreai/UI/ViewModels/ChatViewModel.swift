@@ -515,6 +515,9 @@ final class ChatState {
     /// from this, not a list default: a mismatch makes the next model-change
     /// create a fresh session and fork the open conversation.
     private(set) var activeModelId: String?
+    /// Advances on every explicit transcript load, including a different
+    /// session that uses the same model.
+    private(set) var sessionBindingRevision = 0
 
     /// SessionCompressor accessor. Nil when engine not booted.
     private var compressor: SessionCompressor? {
@@ -781,68 +784,85 @@ final class ChatState {
     /// Called when the user switches the model selector.
     /// Unloads the old model from EnginePool to free GPU memory.
     ///
-    /// Serialize unload tasks. Rapid model switching spawned orphan Tasks
-    /// that could concurrently modify EnginePool.loadedModels.
-    private var pendingUnloadTask: Task<Void, Error>?
+    /// The active model-switch task. Tests read it to await a suspended operation.
+    private(set) var pendingUnloadTask: Task<Void, Never>?
+    private var pendingModelSwitchID: String?
 
     /// Monotonic version counter. Increments on every model switch.
     /// Stale tasks observe this counter and abort when the version changed.
     private var modelSwitchVersion: Int = 0
 
+    /// Engine seams for model switching. Tests inject suspended closures to
+    /// drive stale-task ordering without a GPU or database.
+    var unloadModelForModelSwitch: @MainActor (String) async -> Bool = { modelId in
+        guard let pool = OcoreaiEngine.shared.activeEnginePool else { return false }
+        return await pool.unloadModel(modelId)
+    }
+    var createSessionForModelSwitch: @MainActor (String) async throws -> Int64? = { modelId in
+        guard let compressor = OcoreaiEngine.shared.activeSessionCompressor else { return nil }
+        return try await compressor.createSession(modelId: modelId)
+    }
+    var activateSessionForModelSwitch: @MainActor (Int64) async -> Void = { sessionID in
+        SessionWorkspace.clear()
+        SessionManager.shared.adoptActiveSession(sessionID)
+        await SessionManager.shared.load()
+    }
+
+    private func invalidateModelSwitch() {
+        modelSwitchVersion += 1
+        pendingUnloadTask?.cancel()
+        pendingUnloadTask = nil
+        pendingModelSwitchID = nil
+        loading = false
+    }
+
     func onModelChanged(newModelId: String) {
+        if newModelId == pendingModelSwitchID { return }
+        if newModelId == activeModelId && pendingUnloadTask == nil { return }
+
+        invalidateModelSwitch()
         // Cancel any in-flight inference before switching
         cancelInference()
 
-        // Bump version so previously queued tasks can detect they are stale
-        modelSwitchVersion += 1
         let targetVersion = modelSwitchVersion
+        guard let oldModel = activeModelId, oldModel != newModelId else { return }
 
-        // Cancel previous unload that hasn't finished yet
-        pendingUnloadTask?.cancel()
-        pendingUnloadTask = nil
-
-        // Unload the old model if it differs from the new one
-        if let oldModel = activeModelId, oldModel != newModelId {
-            // Asynchronous model cleanup. Unload old model, reset session
-            // for new model, but preserve UI message history for conversation continuity.
-            // version gate prevents stale unload tasks from
-            // overwriting a newer activeModelId (A→B→C→A: B's task sees version bump
-            // and exits without touching state).
-            loading = true
-            Task { @MainActor in
-                // Verify this task is still the freshest
-                guard !Task.isCancelled, targetVersion == modelSwitchVersion else { return }
-                // Unload old model from GPU
-                if let pool = OcoreaiEngine.shared.activeEnginePool {
-                    await pool.unloadModel(oldModel)
+        loading = true
+        pendingModelSwitchID = newModelId
+        let task = Task { @MainActor in
+            defer {
+                if targetVersion == modelSwitchVersion {
+                    pendingUnloadTask = nil
+                    pendingModelSwitchID = nil
+                    loading = false
                 }
-                // Re-verify before mutating shared state
-                guard !Task.isCancelled, targetVersion == modelSwitchVersion else { return }
-                // Create new SQLite session for the new model
-                if let sc = OcoreaiEngine.shared.activeSessionCompressor {
-                    do {
-                        self.sessionId = try await sc.createSession(modelId: newModelId)
-                        // Blank session carries no worktree binding. Drop the
-                        // previous session's pointer so exec/file don't leak in.
-                        SessionWorkspace.clear()
-                        // The ledger follows the chat the user is now in (resume lands here).
-                        if let sid = self.sessionId {
-                            SessionManager.shared.adoptActiveSession(sid)
-                            await SessionManager.shared.load()
-                        }
-                    } catch {
-                        Self.logger.warning(
-                            "Model switch: failed to create session: \(error.localizedDescription)")
-                    }
-                }
-                self.activeModelId = newModelId
-                self.inferenceSessionId = "chat-\(UUID().uuidString.prefix(8))"
-                // Clear only the streaming response text. Preserve messages
-                self.responseText = ""
-                self.currentReasoningText = ""
-                self.loading = false
             }
+            guard !Task.isCancelled, targetVersion == modelSwitchVersion else { return }
+            _ = await unloadModelForModelSwitch(oldModel)
+            guard !Task.isCancelled, targetVersion == modelSwitchVersion else { return }
+
+            var createdSessionID: Int64?
+            do {
+                createdSessionID = try await createSessionForModelSwitch(newModelId)
+            } catch {
+                Self.logger.warning(
+                    "Model switch: failed to create session: \(error.localizedDescription)")
+            }
+            guard !Task.isCancelled, targetVersion == modelSwitchVersion else { return }
+
+            if let createdSessionID {
+                sessionId = createdSessionID
+                await activateSessionForModelSwitch(createdSessionID)
+                guard !Task.isCancelled, targetVersion == modelSwitchVersion else { return }
+            }
+
+            activeModelId = newModelId
+            inferenceSessionId = "chat-\(UUID().uuidString.prefix(8))"
+            // Clear only the streaming response text. Preserve messages.
+            responseText = ""
+            currentReasoningText = ""
         }
+        pendingUnloadTask = task
     }
 
     // MARK: - Undo support
@@ -889,6 +909,7 @@ final class ChatState {
     /// Reload messages from SQLite for the given session.
     /// Called when the user switches sessions in the Session tab.
     func reloadSession(for session: SessionModel) async {
+        invalidateModelSwitch()
         cancelInference()
         loading = true
         messages = []
@@ -899,8 +920,7 @@ final class ChatState {
         cancelEdit()
         if let compressor {
             do {
-                sessionId = session.id
-                activeModelId = session.modelId
+                bindTranscript(to: session)
                 // Session-scoped workspace activation: bind the pointer to this
                 // session's worktree directory, or clear it when the session has
                 // none so `exec_command` / file tools / the system prompt all
@@ -923,6 +943,14 @@ final class ChatState {
             }
         }
         loading = false
+    }
+
+    /// Bind session identity and model atomically. The revision is the view's
+    /// signal that a new transcript was explicitly loaded, even for equal models.
+    internal func bindTranscript(to session: SessionModel) {
+        sessionId = session.id
+        activeModelId = session.modelId
+        sessionBindingRevision += 1
     }
 
     // MARK: - Persistence
@@ -1750,6 +1778,7 @@ final class ChatState {
     /// Also resets SQLite session ID to prevent new messages bleeding
     /// into the old session's database record.
     func resetConversation() {
+        invalidateModelSwitch()
         // cancel in-flight inference FIRST, before clearing any state.
         // Before: resetConversation cleared messages/responseText/sessionId but never
         // stopped the running stream, and actively re-opened the `_cancelledByUI` append
@@ -1768,9 +1797,6 @@ final class ChatState {
             SteerQueue.shared.discard(sessionKey: key)
         }
         pendingSteerCount = 0
-        // Symmetric with onModelChanged L405-406 / resetForTesting L1057-1058.
-        pendingUnloadTask?.cancel()
-        pendingUnloadTask = nil
         // cap undo snapshot to last 50 messages. Prevents holding entire
         // conversation in memory when user clears a long-running session
         let maxUndoMessages = 50
@@ -1834,8 +1860,7 @@ final class ChatState {
     /// Internal (not private) so @testable import in tests can use it.
     internal func resetForTesting() {
         // Cancel any in-flight operations
-        pendingUnloadTask?.cancel()
-        pendingUnloadTask = nil
+        invalidateModelSwitch()
         currentCancellation = nil
         // Clear all mutable state
         messages = []
@@ -1852,6 +1877,7 @@ final class ChatState {
         // Persistence state
         sessionId = nil
         activeModelId = nil
+        sessionBindingRevision = 0
         // Inline editor state. An editor open against a wiped transcript has
         // nothing to commit to.
         editingMessageID = nil

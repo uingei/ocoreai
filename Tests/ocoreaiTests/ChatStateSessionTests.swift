@@ -224,4 +224,26 @@ struct ChatStateSessionTests {
         #expect(s.messages.last?.interrupted == true)
         #expect(s.messages.last?.content.contains("partial") == true)
     }
+
+    @MainActor
+    @Test("session binding advances the picker revision even when the model is unchanged")
+    func sessionBindingAdvancesRevisionForSameModel() {
+        func session(_ id: Int64, modelId: String) -> SessionModel {
+            SessionModel(
+                id: id, modelId: modelId, createdAt: .now, updatedAt: .now,
+                messageCount: 0, tokenCount: 0, summary: nil, ttlDays: 0,
+                workspaceDirectory: nil)
+        }
+
+        let s = ChatState()
+        s.bindTranscript(to: session(1, modelId: "model-a"))
+        #expect(s.sessionBindingRevision == 1)
+        s.bindTranscript(to: session(2, modelId: "model-a"))
+        #expect(s.sessionId == 2)
+        #expect(s.activeModelId == "model-a")
+        #expect(s.sessionBindingRevision == 2)
+        s.bindTranscript(to: session(3, modelId: "model-b"))
+        #expect(s.activeModelId == "model-b")
+        #expect(s.sessionBindingRevision == 3)
+    }
 }

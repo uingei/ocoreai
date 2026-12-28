@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-28 fix(gui): composer 合并为同一操作表面并修复会话切换**
+- 改进了:`ChatView` 将模型、推理强度、附件与发送/停止控件收进同一个圆角 composer，模型菜单显示当前值和勾选态；`ChatState` 在显式会话加载时递增 binding revision，并序列化模型切换任务，防止旧异步任务覆盖新会话。模型选择器文档同步更新。
+- 证明:`make test` → 3912 tests / 694 suites passed；过滤回归 `ChatState|Session|Transcript|EmptyTurn|Composer|FirstRun|ChatEmbedderGate|ModelSwitch|UIFocusDiscipline` → 317 tests / 63 suites passed；定向回归 `ChatStateModelSwitchTests|ChatStateSessionTests|SessionResumeLedgerTests|UIFocusDisciplineTests|ComposerDraftPlacementTests` → 30 tests / 5 suites passed；`make format-check` zero reformat；`make app` exit 0，delivery artifact check passed（coreai=no、minos=14.0）。
+- 限制:本轮尚未进行隔离 GUI/AX 复测，不把构建或源码扫描当作视觉验证；context watermark 和 reasoning shortcut 的 Codex 对齐另行核对。
+- 红门:`ChatStateModelSwitchTests` 覆盖重复选择、reload 使旧切换失效和新选择胜过旧激活；`UIFocusDisciplineTests.modelAndReasoningControlsAreOwnedByComposer` 会在控件退回工具栏时变红；`ChatStateSessionTests.sessionBindingAdvancesRevisionForSameModel` 锁定同一模型会话切换的 revision。
+
 **12-28 feat(gui): 侧栏最近聊天与「新聊天」入口**
 - 改进了:`SidebarView` 展示最近 8 个会话，点击后载入并切回聊天；聊天工具栏新增「新聊天」，清空当前草稿与撤销槽、保留历史会话，首次发送时创建新会话并刷新摘要。
 - 证明:`make test FILTER='ChatStateSessionTests|SessionResumeLedgerTests|InterruptedPersistenceSQLiteTests|EmptyTurnTerminalStateTests|ComposerDraftPlacementTests|UIFocusDisciplineTests|LocaleResolutionTests'` → 61 tests / 12 suites passed;`make format-check` zero reformat;`make app` → BUILD_RC=0，delivery artifact check passed；AX 实测新聊天创建 session 3，旧 sessions 1/2 保留，recent 按钮可切回旧对话。

@@ -1,7 +1,7 @@
 // Copyright © 2026 uingei@163.com.
 // Licensed under MIT.
 
-/// ReasoningEffortPicker. Chat-toolbar reasoning-effort selector.
+/// ReasoningEffortPicker. Chat-composer reasoning-effort selector.
 ///
 /// Per-model config (`ModelSamplingConfig.reasoningEffort`), loaded and saved via
 /// `SettingsStore` (save also pushes `pool.updateSamplingConfig`). Extracted as a

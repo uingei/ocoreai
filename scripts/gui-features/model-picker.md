@@ -1,12 +1,12 @@
 # Model picker — choosing which engine answers
 
 ## Sub-features
-- The toolbar model menu (the `brain` menu button, `AXMenuButton |brain|`).
+- The composer model menu (the `brain` menu button beside the reasoning-effort picker).
 - Row list with load state per checkpoint; picking an arm.
 - The Models page's own download/load affordances (one truth with the first-run flow).
 
 ## How to get to it (user POV)
-Toolbar (top of the chat window) → the brain menu button → read the rows →
+Composer bottom controls → the brain/model menu → read the rows →
 click the checkpoint. State is a fact (load state), not a promise of servability.
 
 ## Driving it

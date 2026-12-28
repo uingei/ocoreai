@@ -167,38 +167,69 @@ struct ChatView: View {
         ModelManager.shared.modelIdStrings()
     }
 
+    private var defaultModelID: String {
+        OcoreaiEngine.shared.activeEnginePool?.config.defaultModelId ?? ""
+    }
+
     /// Model id the chat is bound to: the selected model, or the pool's configured
     /// default when none is selected. Same resolution the send path uses.
     private var resolvedModelId: String {
-        currentModel.isEmpty
-            ? (OcoreaiEngine.shared.activeEnginePool?.config.defaultModelId ?? "")
-            : currentModel
+        currentModel.isEmpty ? defaultModelID : currentModel
     }
 
-    /// Model selector (toolbar item). Kept as a distinct `@ToolbarContentBuilder`
-    /// so the inline `.toolbar` expression stays within the compiler's type-check budget
-    /// (iOS SwiftUI type-checks the whole toolbar closure as one expression).
-    @ToolbarContentBuilder
-    private var modelSelectorToolbar: some ToolbarContent {
-        // Model selector moved to toolbar. HIG: global controls belong in toolbar
-        ToolbarItem(placement: .automatic) {
-            Menu {
-                ForEach(models, id: \.self) { m in
-                    Button(m) { currentModel = m }
+    /// Only an explicit picker choice may change the bound model. Session
+    /// restoration updates `currentModel` separately and must not fork a chat.
+    private func selectModel(_ model: String) {
+        currentModel = model
+        let targetModel =
+            model.isEmpty ? defaultModelID : model
+        guard !targetModel.isEmpty, targetModel != chatState.activeModelId else { return }
+        chatState.onModelChanged(newModelId: targetModel)
+    }
+
+    /// Composer model menu. The menu presents above the composer on macOS and iOS.
+    private var modelSelectorMenu: some View {
+        Menu {
+            ForEach(models, id: \.self) { model in
+                Button {
+                    selectModel(model)
+                } label: {
+                    HStack {
+                        Text(model)
+                        Spacer()
+                        if model == currentModel {
+                            Image(systemName: "checkmark")
+                                .accessibilityHidden(true)
+                        }
+                    }
                 }
-                // B4: model search/load moved to Models tab
-                Divider()
-                Button(StringKey.defaultModel.l) { currentModel = "" }
-            } label: {
-                Label(
-                    currentModel.isEmpty ? StringKey.noModelSelected.l : currentModel,
-                    systemImage: "brain",
-                )
             }
-            .accessibilityLabel(StringKey.modelSelectorLabel.l)
-            .accessibilityValue(
-                currentModel.isEmpty ? StringKey.modelSelectorValueDefault.l : currentModel)
+            Divider()
+            Button {
+                selectModel("")
+            } label: {
+                HStack {
+                    Text(StringKey.defaultModel.l)
+                    Spacer()
+                    if currentModel.isEmpty {
+                        Image(systemName: "checkmark")
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+        } label: {
+            Label(
+                resolvedModelId.isEmpty ? StringKey.noModelSelected.l : resolvedModelId,
+                systemImage: "brain",
+            )
+            .font(.ocoreaiText(11))
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .frame(maxWidth: 180, alignment: .leading)
         }
+        .accessibilityLabel(StringKey.modelSelectorLabel.l)
+        .accessibilityValue(
+            resolvedModelId.isEmpty ? StringKey.modelSelectorValueDefault.l : resolvedModelId)
     }
 
     var body: some View {
@@ -317,7 +348,6 @@ struct ChatView: View {
             AppState.shared.proactiveObservation = nil
         }
         .toolbar {
-            modelSelectorToolbar
             ToolbarItem(placement: .automatic) {
                 Button {
                     chatState.startNewChat()
@@ -327,9 +357,6 @@ struct ChatView: View {
                 .accessibilityLabel(StringKey.newChat.l)
                 .accessibilityHint(StringKey.newChatHint.l)
                 .disabled(isStreaming || resolvedModelId.isEmpty)
-            }
-            ToolbarItem(placement: .automatic) {
-                ReasoningEffortPicker(modelId: resolvedModelId)
             }
             // HIG-02: destructive non-modal operations shouldn't be in .primaryAction,
             //  .automatic is the neutral placement for secondary/destructive toolbar items
@@ -370,14 +397,11 @@ struct ChatView: View {
             ApprovalBanner(appState: AppState.shared)
         }
         // B4 fix: removed .sheet. Model search/load already available via Models tab
-        // P0-2: On model selector change, unload old model to free GPU memory
-        .onChange(of: currentModel) { _, newModel in
-            let targetModel =
-                newModel.isEmpty
-                ? OcoreaiEngine.shared.activeEnginePool?.config.defaultModelId ?? ""
-                : newModel
-            guard !targetModel.isEmpty else { return }
-            chatState.onModelChanged(newModelId: targetModel)
+        // A session load is not a model choice. Refresh only the picker; calling
+        // onModelChanged here would fork the session being reopened.
+        .onChange(of: chatState.sessionBindingRevision) { _, _ in
+            guard let bound = chatState.activeModelId, !bound.isEmpty else { return }
+            currentModel = bound
         }
         // `.contain`: a bare label on the page root reached the composer (measured in the
         // live AX tree) — attach/toggle/send/field all announced "聊天 ocoreai" and lost
@@ -799,116 +823,131 @@ struct ChatView: View {
             // 自主回路切片 1：主动建议条（只提案、永不自动执行；点"查看"= 填入输入框待审）
             ProactiveSuggestionBar(appState: AppState.shared)
 
-            // Main input row
-            HStack(spacing: 10) {
-                // Attachment button
-                Button {
-                    pickImages()
-                } label: {
-                    Image(systemName: "plus.circle")
-                        .font(.title3)
-                        .foregroundStyle(theme.textSecondary)
-                }
-                .accessibilityLabel(StringKey.attachFiles.l)
-                .accessibilityHint(StringKey.attachFilesHint.l)
-
-                Button {
-                    showMultimodal.toggle()
-                } label: {
-                    Image(systemName: "camera.viewfinder")
-                        .font(.title3)
-                        .foregroundStyle(showMultimodal ? theme.accent : theme.textSecondary)
-                }
-                .accessibilityLabel(StringKey.multimodalToggleLabel.l)
-                .accessibilityHint(StringKey.multimodalToggleHint.l)
-
+            // Composer surface: the text is the primary layer and its controls
+            // share the same visual container. Keeping the field opaque would
+            // create a second card inside the composer.
+            VStack(spacing: 10) {
                 TextField(StringKey.chatPlaceholder.l, text: $chatState.inputText, axis: .vertical)
                     .font(.ocoreaiText(15))
                     .textFieldStyle(.plain)
-                    .frame(minHeight: 36)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(minHeight: 42)
                     .submitLabel(.send)
                     .onSubmit { sendMessage() }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(theme.inputBg)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(theme.inputBorder.opacity(0.5), lineWidth: 0.5),
-                    )
                     .accessibilityLabel(StringKey.messageInputLabel.l)
                     .accessibilityHint(StringKey.messageInputHint.l)
 
-                Button {
-                    if isStreaming {
-                        // Streaming + text present → this is a STEER (route it live);
-                        // the stop control remains reachable via the dedicated
-                        // stop affordance once the field is empty, and Esc anywhere.
-                        let trimmed = chatState.inputText.trimmingCharacters(
-                            in: .whitespacesAndNewlines)
-                        if trimmed.isEmpty {
-                            stopStreaming()
-                        } else {
-                            sendVoiceMessage(trimmed)
-                        }
-                    } else {
-                        sendMessage()
+                HStack(spacing: 8) {
+                    // Attachment button
+                    Button {
+                        pickImages()
+                    } label: {
+                        Image(systemName: "plus.circle")
+                            .font(.title3)
+                            .foregroundStyle(theme.textSecondary)
                     }
-                } label: {
-                    if isStreaming {
-                        Image(
-                            systemName:
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(StringKey.attachFiles.l)
+                    .accessibilityHint(StringKey.attachFilesHint.l)
+
+                    Button {
+                        showMultimodal.toggle()
+                    } label: {
+                        Image(systemName: "camera.viewfinder")
+                            .font(.title3)
+                            .foregroundStyle(showMultimodal ? theme.accent : theme.textSecondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(StringKey.multimodalToggleLabel.l)
+                    .accessibilityHint(StringKey.multimodalToggleHint.l)
+
+                    modelSelectorMenu
+                    ReasoningEffortPicker(modelId: resolvedModelId)
+                    Spacer(minLength: 4)
+
+                    Button {
+                        if isStreaming {
+                            // Streaming + text present → this is a STEER (route it live);
+                            // the stop control remains reachable via the dedicated
+                            // stop affordance once the field is empty, and Esc anywhere.
+                            let trimmed = chatState.inputText.trimmingCharacters(
+                                in: .whitespacesAndNewlines)
+                            if trimmed.isEmpty {
+                                stopStreaming()
+                            } else {
+                                sendVoiceMessage(trimmed)
+                            }
+                        } else {
+                            sendMessage()
+                        }
+                    } label: {
+                        if isStreaming {
+                            Image(
+                                systemName:
+                                    chatState.inputText.trimmingCharacters(
+                                        in: .whitespacesAndNewlines
+                                    ).isEmpty
+                                    ? "stop.circle.fill" : "bolt.circle.fill"
+                            )
+                            .font(.title2)
+                            .foregroundStyle(
                                 chatState.inputText.trimmingCharacters(
                                     in: .whitespacesAndNewlines
                                 ).isEmpty
-                                ? "stop.circle.fill" : "bolt.circle.fill"
-                        )
-                        .font(.title2)
-                        .foregroundStyle(
-                            chatState.inputText.trimmingCharacters(
+                                    ? theme.redDot : theme.accent
+                            )
+                        } else {
+                            Image(systemName: "arrow.up.circle.fill")
+                                .font(.title2)
+                                .foregroundStyle(theme.accent)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(
+                        isStreaming
+                            ? (chatState.inputText.trimmingCharacters(
                                 in: .whitespacesAndNewlines
                             ).isEmpty
-                                ? theme.redDot : theme.accent
-                        )
-                    } else {
-                        Image(systemName: "arrow.up.circle.fill")
-                            .font(.title2)
-                            .foregroundStyle(theme.accent)
+                                ? StringKey.stopStreamingLabel.l : StringKey.composerSteerLabel.l)
+                            : StringKey.sendMessageLabel.l
+                    )
+                    .accessibilityHint(
+                        isStreaming
+                            ? StringKey.composerSteerHint.l : StringKey.sendMessageHint.l
+                    )
+                    // Stop stays reachable while streaming; plain send needs content.
+                    .disabled(
+                        !isStreaming
+                            && chatState.inputText.trimmingCharacters(in: .whitespaces).isEmpty
+                            && chatState.pendingAttachments.isEmpty)
+                }
+                // Steering queue chip. Truthful badge: engine drains decrement it,
+                // turn-end flush zeroes it. Only ever visible while streaming.
+                if chatState.pendingSteerCount > 0 {
+                    HStack(spacing: 4) {
+                        Image(systemName: "bolt.badge.clock")
+                            .font(.ocoreaiText(9))
+                        Text("\(StringKey.composerSteerQueued.l) · \(chatState.pendingSteerCount)")
+                            .font(.ocoreaiText(10, weight: .medium))
                     }
+                    .foregroundStyle(theme.accent)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(
+                        "\(StringKey.composerSteerQueued.l) \(chatState.pendingSteerCount)")
                 }
-                .accessibilityLabel(
-                    isStreaming
-                        ? (chatState.inputText.trimmingCharacters(
-                            in: .whitespacesAndNewlines
-                        ).isEmpty
-                            ? StringKey.stopStreamingLabel.l : StringKey.composerSteerLabel.l)
-                        : StringKey.sendMessageLabel.l
-                )
-                .accessibilityHint(
-                    isStreaming
-                        ? StringKey.composerSteerHint.l : StringKey.sendMessageHint.l
-                )
-                // Stop stays reachable while streaming; plain send needs content.
-                .disabled(
-                    !isStreaming && chatState.inputText.trimmingCharacters(in: .whitespaces).isEmpty
-                        && chatState.pendingAttachments.isEmpty)
             }
-            // Steering queue chip. Truthful badge: engine drains decrement it,
-            // turn-end flush zeroes it. Only ever visible while streaming.
-            if chatState.pendingSteerCount > 0 {
-                HStack(spacing: 4) {
-                    Image(systemName: "bolt.badge.clock")
-                        .font(.ocoreaiText(9))
-                    Text("\(StringKey.composerSteerQueued.l) · \(chatState.pendingSteerCount)")
-                        .font(.ocoreaiText(10, weight: .medium))
-                }
-                .foregroundStyle(theme.accent)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(
-                    "\(StringKey.composerSteerQueued.l) \(chatState.pendingSteerCount)")
+            .padding(10)
+            .background(
+                theme.cardBg, in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(theme.inputBorder.opacity(0.6), lineWidth: 0.5)
             }
         }
-        .padding()
+        .padding(.horizontal, 14)
+        .padding(.top, 4)
+        .padding(.bottom, 12)
         // MARK: - Front door: what the user holds in their hand reaches the agent
         // Policy = ComposerIngest, funnel = ChatState.ingestFileURLs. The same
         // door the picker now uses, so drop / paste / pick can never disagree.
@@ -1040,10 +1079,7 @@ struct ChatView: View {
             }
             return
         }
-        let modelID =
-            currentModel.isEmpty
-            ? OcoreaiEngine.shared.activeEnginePool?.config.defaultModelId ?? ""
-            : currentModel
+        let modelID = resolvedModelId
         // A turn must not run a model with no generation head, nor begin an unconfirmed
         // download (P12): both gates run before the composer is touched, so the typed
         // text survives the refusal and the banner offers the confirmed act.

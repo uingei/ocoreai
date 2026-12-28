@@ -47,4 +47,4 @@ own lines when reporting a result.
 - [chat-turn.md](chat-turn.md) — the core loop: composer → approval → tool → answer.
 - [session-resume.md](session-resume.md) — reopen a conversation and continue it (boot restore, press-to-switch).
 - [first-run.md](first-run.md) — first screen: catalog → download → load → verify.
-- [model-picker.md](model-picker.md) — the toolbar model menu.
+- [model-picker.md](model-picker.md) — the composer model menu.

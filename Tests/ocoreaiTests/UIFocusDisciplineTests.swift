@@ -238,4 +238,24 @@ struct UIFocusDisciplineTests {
         let manager = try Self.read("Sources/ocoreai/UI/ViewModels/SessionManager.swift")
         #expect(manager.contains("Array(sessions.prefix(8))"))
     }
+
+    @Test("model and reasoning controls are owned by the composer")
+    func modelAndReasoningControlsAreOwnedByComposer() throws {
+        let chat = try Self.read("Sources/ocoreai/UI/Views/ChatView.swift")
+        let inputParts = chat.components(separatedBy: "// MARK: - Input Bar")
+        #expect(inputParts.count == 2)
+        guard inputParts.count == 2 else { return }
+        let inputBar = inputParts[1]
+        #expect(inputBar.contains("modelSelectorMenu"))
+        #expect(inputBar.contains("ReasoningEffortPicker(modelId: resolvedModelId)"))
+        #expect(!chat.contains("modelSelectorToolbar"))
+
+        let toolbarParts = chat.components(separatedBy: ".toolbar {")
+        #expect(toolbarParts.count == 2)
+        guard toolbarParts.count == 2 else { return }
+        let toolbar = toolbarParts[1].components(
+            separatedBy: "// confirmation dialog for clear conversation")[0]
+        #expect(!toolbar.contains("modelSelectorMenu"))
+        #expect(!toolbar.contains("ReasoningEffortPicker"))
+    }
 }
