@@ -22,6 +22,10 @@ struct ModelParamsView: View {
     /// from the model" (the default) from "cap you set by hand".
     @State private var windowReport: ResolvedContextWindow =
         ResolvedContextWindow(tokens: nil, source: .unknown)
+    @State private var reasoningOptions: ReasoningEffortOptions?
+    @State private var reasoningOptionsModelID = ""
+    @State private var reasoningOptionsResolved = false
+    @State private var reasoningResolution = 0
     @Environment(\.ocoreaiTheme) private var theme
 
     init(modelId: String, onCancel: @escaping () -> Void = {}) {
@@ -45,8 +49,18 @@ struct ModelParamsView: View {
         }
         .background(theme.windowBg)
         .accessibilityLabel(StringKey.modelParamsTitle.l)
-        .task {
-            windowReport = await ModelManager.shared.resolvedContextWindow(for: modelId)
+        .task(id: modelId) {
+            reasoningResolution += 1
+            let request = reasoningResolution
+            reasoningOptionsResolved = false
+            reasoningOptionsModelID = ""
+            let window = await ModelManager.shared.resolvedContextWindow(for: modelId)
+            let options = await ModelManager.shared.reasoningEffortOptions(for: modelId)
+            guard !Task.isCancelled, request == reasoningResolution else { return }
+            windowReport = window
+            reasoningOptions = options
+            reasoningOptionsModelID = modelId
+            reasoningOptionsResolved = true
         }
     }
 
@@ -393,15 +407,15 @@ struct ModelParamsView: View {
         )
     }
 
-    /// Reasoning-effort is a model chat-template kwarg, not a sampling numeric,
-    /// its own card above the numeric group. Wire-not-brain: option list mirrors
-    /// the codex `ReasoningEffort` word table; the model self-rejects words it
-    /// does not support (Qwen3.8 raise_exception). "Model default" = nil.
+    /// Reasoning-effort is a model chat-template kwarg, not a sampling numeric.
+    /// Both pickers consume the same measured options; nil inherits the model default.
     private var reasoningEffortCard: some View {
         ReasoningEffortCard(
             label: StringKey.modelParamReasoningEffort.l,
             hint: StringKey.modelParamReasoningEffortHint.l,
             value: $config.reasoningEffort,
+            options: reasoningOptionsModelID == modelId ? reasoningOptions : nil,
+            isResolving: !reasoningOptionsResolved || reasoningOptionsModelID != modelId,
             autoSave: { autoSave() },
         )
     }
@@ -445,12 +459,25 @@ private struct ReasoningEffortCard: View {
     let label: String
     let hint: String
     @Binding var value: String?
+    let options: ReasoningEffortOptions?
+    let isResolving: Bool
     let autoSave: () -> Void
 
-    /// codex `ReasoningEffort` word table (low/medium/high/xhigh/max/ultra).
-    /// Display order ascending by depth; the model is the single source of
-    /// truth for which subset it accepts.
-    private static let options = ["low", "medium", "high", "xhigh", "max", "ultra"]
+    private var defaultLabel: String {
+        if let defaultValue = options?.defaultValue {
+            return String(
+                format: StringKey.modelParamModelDefaultWithValue.l, defaultValue)
+        }
+        return StringKey.modelParamModelDefault.l
+    }
+
+    private var currentValueLabel: String {
+        if let value { return value }
+        if !isResolving, options == nil {
+            return StringKey.modelParamReasoningUnavailable.l
+        }
+        return defaultLabel
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -459,7 +486,7 @@ private struct ReasoningEffortCard: View {
                     .font(.ocoreaiText(14, weight: .semibold))
                     .foregroundStyle(theme.text)
                 Spacer()
-                Text(value ?? StringKey.modelParamDefaults.l)
+                Text(currentValueLabel)
                     .font(.ocoreaiText(14, weight: .medium))
                     .foregroundStyle(theme.accent)
             }
@@ -473,17 +500,26 @@ private struct ReasoningEffortCard: View {
                     .font(.ocoreaiText(13))
                     .foregroundStyle(theme.accent)
                     .accessibilityHidden(true)
-                // Optional selection: nil = model default; tag type String? must
-                // match the selection type exactly (SwiftUI Picker contract).
-                Picker(StringKey.reasoningEffortLabel.l, selection: $value) {
-                    Text(StringKey.modelParamDefaults.l).tag(String?.none)
-                    ForEach(Self.options, id: \.self) { opt in
-                        Text(opt).tag(String?.some(opt))
+                if isResolving {
+                    ProgressView()
+                        .accessibilityLabel(label)
+                } else if let options, !options.values.isEmpty {
+                    // Optional selection: nil = model default; tag type String? must
+                    // match the selection type exactly (SwiftUI Picker contract).
+                    Picker(StringKey.reasoningEffortLabel.l, selection: $value) {
+                        Text(defaultLabel).tag(String?.none)
+                        ForEach(options.values, id: \.self) { opt in
+                            Text(opt).tag(String?.some(opt))
+                        }
                     }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .tint(theme.accent)
+                } else {
+                    Text(StringKey.modelParamReasoningUnavailable.l)
+                        .font(.ocoreaiText(12))
+                        .foregroundStyle(theme.textTertiary)
                 }
-                .pickerStyle(.menu)
-                .labelsHidden()
-                .tint(theme.accent)
                 Spacer()
             }
             .onChange(of: value) { _, _ in autoSave() }

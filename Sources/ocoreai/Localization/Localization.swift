@@ -579,6 +579,9 @@ public enum StringKey: String, CaseIterable, Sendable {
     case modelParamSave = "Models.ParamSave"
     case modelParamReset = "Models.ParamReset"
     case modelParamDefaults = "Models.ParamDefaults"
+    case modelParamModelDefault = "Models.ParamModelDefault"
+    case modelParamModelDefaultWithValue = "Models.ParamModelDefaultWithValue"
+    case modelParamReasoningUnavailable = "Models.ParamReasoningUnavailable"
     case modelViewTapToEdit = "Models.TapToEdit"
 
     // Chat i18n gaps (UX-03 fix),
@@ -1113,7 +1116,7 @@ enum L10nTables {
         .modelParamPresencePenalty: "Presence Penalty",
         .modelParamReasoningEffort: "Reasoning Effort",
         .modelParamReasoningEffortHint:
-            "Model chat-template effort. Leave on default unless the model documents a word (Qwen3.8: xhigh / medium / low).",
+            "Only effort levels measured from this model's chat template are offered. Model default inherits its native setting.",
         .modelParamMinP: "Min P",
         .modelParamMinPHint: "Min-p threshold (0.0–1.0)",
         .modelParamSeed: "Seed",
@@ -1134,10 +1137,13 @@ enum L10nTables {
         .modelParamSave: "Save",
         .modelParamReset: "Reset to Defaults",
         .modelParamDefaults: "Defaults",
+        .modelParamModelDefault: "Model default",
+        .modelParamModelDefaultWithValue: "Model default (%@)",
+        .modelParamReasoningUnavailable: "Not available for this model",
         .modelViewTapToEdit: "Tap to edit parameters",
 
         // Models
-        .defaultModel: "default",
+        .defaultModel: "Configured default model",
         .noModelSelected: "No Model",
         .clear: "Clear",
 
@@ -1685,7 +1691,7 @@ enum L10nTables {
         .chartGB: "GB",
 
         // Models
-        .defaultModel: "默认",
+        .defaultModel: "配置的默认模型",
         .noModelSelected: "未选择模型",
         .clear: "清空",
         .tryAgain: "重试",
@@ -1767,7 +1773,7 @@ enum L10nTables {
         .modelParamPresencePenalty: "存在惩罚",
         .modelParamReasoningEffort: "推理强度",
         .modelParamReasoningEffortHint:
-            "模型 chat-template 档位。留空用模型默认值（Qwen3.8 支持：xhigh / medium / low）。",
+            "仅显示由此模型 chat-template 实测的推理强度；模型默认继承其原生设置。",
         .modelParamMinP: "最小 P",
         .modelParamMinPHint: "最小概率阈值 (0.0–1.0)",
         .modelParamSeed: "种子",
@@ -1788,6 +1794,9 @@ enum L10nTables {
         .modelParamSave: "保存",
         .modelParamReset: "恢复默认",
         .modelParamDefaults: "默认值",
+        .modelParamModelDefault: "模型默认",
+        .modelParamModelDefaultWithValue: "模型默认（%@）",
+        .modelParamReasoningUnavailable: "此模型暂不可用",
         .modelViewTapToEdit: "点击编辑参数",
 
         // Model Search

@@ -300,6 +300,22 @@ actor EnginePool {
         reasoningEfforts.mode(modelId: modelId)
     }
 
+    /// Measured intensity choices for the GUI. A loaded model uses its cached
+    /// load-time measurement. An unloaded ready model may use only its local
+    /// tokenizer; this never loads weights or publishes a new wire claim.
+    func reasoningEffortOptions(modelId: String) async -> ReasoningEffortOptions? {
+        switch reasoningEfforts.mode(modelId: modelId) {
+        case .honored, .templateIgnores:
+            return reasoningEfforts.options(modelId: modelId)
+        case .notObserved:
+            break
+        }
+        let tokenizerPath = MLXModelLoader.readyWeightsDir(for: modelId)?.path
+        let measurement = await tokenizerManager.reasoningEffortMeasurement(
+            for: modelId, tokenizerPath: tokenizerPath)
+        return measurement.options
+    }
+
     /// The wire edge records one completed tool-declaring turn here. Kept on the pool
     /// (not a global) so an unload drops the claim together with the weights.
     func recordToolCallDelivery(
@@ -1344,15 +1360,14 @@ actor EnginePool {
             )
             logger.info("\(proseMode.logLine(modelId: modelId))")
         }
-        // Same evidence shape for the other caller-enableable knob this server forwards
-        // verbatim: does this checkpoint's template even read `reasoning_effort`? Measured
-        // here because the answer is a property of these weights, and because a request
-        // cannot afford two template renders to find out.
+        // The same template probe supplies the wire honesty mode and the GUI's
+        // per-checkpoint intensity choices. The result is cached with these weights.
         do {
+            let measurement =
+                await mlxHandleToSet
+                .chatTemplateReasoningEffortMeasurement()
             let effortMode = reasoningEfforts.record(
-                modelId: modelId,
-                templateReadsKwarg: await mlxHandleToSet.chatTemplateReadsReasoningEffort()
-            )
+                modelId: modelId, measurement: measurement)
             logger.info("\(ReasoningEffortWire.logLine(modelId: modelId, mode: effortMode))")
         }
         // Persist MLXLanguageModel so executor.respond() can route through

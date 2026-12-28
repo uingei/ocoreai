@@ -457,6 +457,11 @@ actor TokenizerManager {
     func registerTokenizer(for _: String, tokenizerPath _: String) async throws {}
     func registerTokenizerFromHub(for _: String, hubId _: String) async throws {}
     func getTokenizer(for _: String) -> (any TokenizerProvider)? { nil }
+    func reasoningEffortMeasurement(
+        for _: String, tokenizerPath _: String?
+    ) async -> ReasoningEffortMeasurement {
+        .unknown
+    }
     @discardableResult
     func removeTokenizer(for _: String) -> Bool { false }
     func shutdown() {}

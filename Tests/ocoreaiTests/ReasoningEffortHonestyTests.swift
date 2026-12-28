@@ -25,6 +25,24 @@ struct ReasoningEffortHonestyTests {
 
     private let model = "mlx-community/gemma-4-e2b-it-4bit"
 
+    private enum Rejected: Error {
+        case rejected
+    }
+
+    private func probe(
+        baseline: [Int], sentinel: [Int]?, renders: [String: [Int]]
+    ) -> ReasoningEffortMeasurement {
+        ReasoningEffortTemplateProbe.measure { value in
+            guard let value else { return baseline }
+            if value == ReasoningEffortWire.probeValue {
+                guard let sentinel else { throw Rejected.rejected }
+                return sentinel
+            }
+            guard let tokens = renders[value] else { throw Rejected.rejected }
+            return tokens
+        }
+    }
+
     /// The message a refused caller actually reads, or nil when nothing was refused.
     private func refusalText(_ error: AppError?) -> String? {
         guard case .some(.invalidRequest(let message)) = error else { return nil }
@@ -108,6 +126,67 @@ struct ReasoningEffortHonestyTests {
         #expect(
             ReasoningEffortWire.refusal(modelId: model, requestedValue: nil, mode: .templateIgnores)
                 == nil)
+    }
+
+    // MARK: - measured picker capabilities
+
+    @Test("Qwen3.8-shaped template exposes low medium xhigh and native xhigh")
+    func qwen38ShapedOptions() {
+        let measurement = probe(
+            baseline: [0, 1], sentinel: nil,
+            renders: ["low": [0, 2], "medium": [0, 3], "xhigh": [0, 1]])
+        #expect(measurement.templateReadsKwarg == true)
+        #expect(measurement.options?.values == ["low", "medium", "xhigh"])
+        #expect(measurement.options?.defaultValue == "xhigh")
+    }
+
+    @Test("Qwen4-shaped template exposes low high xhigh and native high without off")
+    func qwen4ShapedOptions() {
+        let measurement = probe(
+            baseline: [0, 1], sentinel: nil,
+            renders: ["low": [0, 2], "high": [0, 1], "xhigh": [0, 3]])
+        #expect(measurement.options?.values == ["low", "high", "xhigh"])
+        #expect(measurement.options?.defaultValue == "high")
+        #expect(!(measurement.options?.values.contains("off") ?? true))
+    }
+
+    @Test("an ignored kwarg and an unreadable baseline never produce options")
+    func ignoredAndUnknownProduceNoOptions() {
+        let ignored = probe(
+            baseline: [0, 1], sentinel: [0, 1],
+            renders: Dictionary(
+                uniqueKeysWithValues: ReasoningEffortTemplateProbe.candidateValues.map {
+                    ($0, [0, 1])
+                }))
+        #expect(ignored.templateReadsKwarg == false)
+        #expect(ignored.options == nil)
+
+        let unknown = ReasoningEffortTemplateProbe.measure { _ in
+            throw Rejected.rejected
+        }
+        #expect(unknown == .unknown)
+        #expect(unknown.options == nil)
+    }
+
+    @Test("indistinguishable candidates are omitted and an ambiguous default is not guessed")
+    func ambiguousDefaultIsNotGuessed() {
+        let measurement = probe(
+            baseline: [0, 1], sentinel: nil,
+            renders: ["low": [0, 1], "high": [0, 1], "xhigh": [0, 2]])
+        #expect(measurement.options?.values == ["xhigh"])
+        #expect(measurement.options?.defaultValue == nil)
+    }
+
+    @Test("the ledger retains options only for a measured honored checkpoint")
+    func ledgerRetainsMeasuredOptions() {
+        let measurement = probe(
+            baseline: [0, 1], sentinel: nil,
+            renders: ["low": [0, 2], "xhigh": [0, 1]])
+        var ledger = ReasoningEffortLedger()
+        #expect(ledger.record(modelId: model, measurement: measurement) == .honored)
+        #expect(ledger.options(modelId: model) == measurement.options)
+        ledger.forget(modelId: model)
+        #expect(ledger.options(modelId: model) == nil)
     }
 
     // MARK: - the record, keyed by weights that are here

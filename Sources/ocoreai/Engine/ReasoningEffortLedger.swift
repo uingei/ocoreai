@@ -6,8 +6,9 @@
 //! ### Why this exists (AGENTS.md invariant 2)
 //! A caller can ask for thinking control on the wire (`reasoning_effort: "high"`), and this
 //! server forwards the word verbatim into the template context, `ReasoningEffortWire` holds
-//! no enum and no word table on purpose, so the checkpoint is the only thing that can say
-//! whether the word means anything. For the two checkpoints on this host the honest answer is
+//! no enum or local mapping/default on purpose. A fixed candidate set is probe input only,
+//! never an advertised vocabulary; the checkpoint is the only thing that can say whether a
+//! word means anything. For the two checkpoints on this host the honest answer is
 //! that it does not: neither `chat_template.jinja` names the variable, so the injected kwarg
 //! cannot reach the model, and the turn still answers 200 as if thinking control had been
 //! applied. Qwen3.8 sits on the other side of the same fact and raises inside jinja for a word
@@ -92,6 +93,110 @@ enum ReasoningEffortRule {
     }
 }
 
+/// The intensity words a picker may offer after measuring one checkpoint.
+/// `off`/`on` are thinking switches, not intensity stops; they never enter this list.
+/// Candidates with indistinguishable renders are omitted instead of presented as
+/// separate controls.
+struct ReasoningEffortOptions: Equatable, Sendable {
+    let values: [String]
+    /// The single unambiguous candidate whose render matches the no-kwarg render.
+    /// Multiple matches do not identify a native default.
+    let defaultValue: String?
+}
+
+/// The complete result of rendering one checkpoint's own chat template.
+struct ReasoningEffortMeasurement: Equatable, Sendable {
+    let templateReadsKwarg: Bool?
+    let options: ReasoningEffortOptions?
+
+    static let unknown = ReasoningEffortMeasurement(
+        templateReadsKwarg: nil, options: nil)
+}
+
+/// Renders the checkpoint's template, never inspects its source text. The closure
+/// receives nil for the baseline and a string for one `reasoning_effort` value.
+enum ReasoningEffortTemplateProbe {
+    /// The picker vocabulary is a candidate set, not a claim about any model.
+    /// Each candidate is accepted only when this checkpoint renders it successfully.
+    static let candidateValues = ["low", "medium", "high", "xhigh", "max", "ultra"]
+
+    private enum Outcome {
+        case rendered([Int])
+        case failed
+    }
+
+    static func measure(
+        render: (String?) throws -> [Int]
+    ) -> ReasoningEffortMeasurement {
+        let baseline: [Int]
+        do {
+            baseline = try render(nil)
+        } catch {
+            return .unknown
+        }
+
+        let sentinel = outcome { try render(ReasoningEffortWire.probeValue) }
+        let readsKwarg: Bool
+        switch sentinel {
+        case .rendered(let tokens):
+            readsKwarg = tokens != baseline
+        case .failed:
+            // A validation rejection is evidence that the template read the kwarg.
+            readsKwarg = true
+        }
+
+        var candidates: [String: Outcome] = [:]
+        for value in candidateValues {
+            candidates[value] = outcome { try render(value) }
+        }
+        return resolve(
+            baseline: baseline, templateReadsKwarg: readsKwarg, candidates: candidates)
+    }
+
+    private static func outcome(
+        render: () throws -> [Int]
+    ) -> Outcome {
+        do {
+            return .rendered(try render())
+        } catch {
+            return .failed
+        }
+    }
+
+    private static func resolve(
+        baseline: [Int],
+        templateReadsKwarg: Bool,
+        candidates: [String: Outcome]
+    ) -> ReasoningEffortMeasurement {
+        guard templateReadsKwarg else {
+            return ReasoningEffortMeasurement(templateReadsKwarg: false, options: nil)
+        }
+
+        var accepted: [(value: String, tokens: [Int])] = []
+        for value in candidateValues {
+            guard let candidate = candidates[value] else { continue }
+            if case .rendered(let tokens) = candidate {
+                accepted.append((value, tokens))
+            }
+        }
+        let groups = Dictionary(grouping: accepted, by: { $0.tokens })
+        let distinct = accepted.filter { groups[$0.tokens]?.count == 1 }
+        // A successful render alone does not prove a useful control: aliases and
+        // ignored values must not become separate choices, and one baseline-only
+        // choice is not a control at all.
+        guard distinct.contains(where: { $0.tokens != baseline }) else {
+            return ReasoningEffortMeasurement(templateReadsKwarg: true, options: nil)
+        }
+
+        let defaultMatches = distinct.filter { $0.tokens == baseline }.map { $0.value }
+        let defaultValue = defaultMatches.count == 1 ? defaultMatches[0] : nil
+        return ReasoningEffortMeasurement(
+            templateReadsKwarg: true,
+            options: ReasoningEffortOptions(
+                values: distinct.map { $0.value }, defaultValue: defaultValue))
+    }
+}
+
 /// Per-model record of that measurement, keyed by model id.
 ///
 /// Held as a plain value inside `EnginePool` (an actor), not a `shared` global: the fact is a
@@ -100,18 +205,31 @@ enum ReasoningEffortRule {
 /// `/v1/models` can publish `not_observed` honestly instead of a stale `template_ignores`.
 struct ReasoningEffortLedger {
     private(set) var modes: [String: ReasoningEffortMode] = [:]
+    private var optionsByModel: [String: ReasoningEffortOptions] = [:]
 
     /// Records what the checkpoint did when handed the kwarg; re-measuring replaces the
     /// answer (a reload may be different weights under the same id).
     @discardableResult
     mutating func record(modelId: String, templateReadsKwarg: Bool?) -> ReasoningEffortMode {
+        record(
+            modelId: modelId,
+            measurement: ReasoningEffortMeasurement(
+                templateReadsKwarg: templateReadsKwarg, options: nil))
+    }
+
+    /// Records both the wire honesty mode and the measured picker capabilities.
+    @discardableResult
+    mutating func record(
+        modelId: String, measurement: ReasoningEffortMeasurement
+    ) -> ReasoningEffortMode {
         let mode: ReasoningEffortMode
-        switch templateReadsKwarg {
+        switch measurement.templateReadsKwarg {
         case .some(true): mode = .honored
         case .some(false): mode = .templateIgnores
         case .none: mode = .notObserved
         }
         modes[modelId] = mode
+        optionsByModel[modelId] = mode == .honored ? measurement.options : nil
         return mode
     }
 
@@ -120,7 +238,13 @@ struct ReasoningEffortLedger {
         modes[modelId] ?? .notObserved
     }
 
+    /// Measured picker options, or nil for unknown/ignored/ambiguous measurements.
+    func options(modelId: String) -> ReasoningEffortOptions? {
+        optionsByModel[modelId]
+    }
+
     mutating func forget(modelId: String) {
         modes[modelId] = nil
+        optionsByModel[modelId] = nil
     }
 }

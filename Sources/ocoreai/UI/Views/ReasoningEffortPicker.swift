@@ -14,66 +14,97 @@ import SwiftUI
 struct ReasoningEffortPicker: View {
     let modelId: String
     @State private var selection: String? = nil
+    @State private var reasoningOptions: ReasoningEffortOptions?
+    @State private var optionsModelID = ""
+    @State private var selectionModelID = ""
+    @State private var isResolving = true
+    @State private var resolution = 0
 
-    /// codex `ReasoningEffort` word table; the model is the source of truth for
-    /// which subset it accepts. nil = model default.
-    private static let options = ["low", "medium", "high", "xhigh", "max", "ultra"]
+    private var defaultLabel: String {
+        if let defaultValue = reasoningOptions?.defaultValue {
+            return String(
+                format: StringKey.modelParamModelDefaultWithValue.l, defaultValue)
+        }
+        return StringKey.modelParamModelDefault.l
+    }
 
     private var currentLabel: String {
-        selection ?? StringKey.modelParamDefaults.l
+        selection ?? defaultLabel
     }
 
     var body: some View {
-        if modelId.isEmpty {
-            EmptyView()
-        } else {
-            Menu {
-                Button {
-                    selection = nil
-                } label: {
-                    HStack {
-                        Text(StringKey.modelParamDefaults.l)
-                        Spacer()
-                        if selection == nil {
-                            Image(systemName: "checkmark")
-                                .accessibilityHidden(true)
-                        }
-                    }
-                }
-                ForEach(Self.options, id: \.self) { opt in
+        Group {
+            if modelId.isEmpty || isResolving {
+                EmptyView()
+            } else if optionsModelID == modelId, let reasoningOptions,
+                !reasoningOptions.values.isEmpty
+            {
+                Menu {
                     Button {
-                        selection = opt
+                        selection = nil
                     } label: {
                         HStack {
-                            Text(opt)
+                            Text(defaultLabel)
                             Spacer()
-                            if selection == opt {
+                            if selection == nil {
                                 Image(systemName: "checkmark")
                                     .accessibilityHidden(true)
                             }
                         }
                     }
+                    ForEach(reasoningOptions.values, id: \.self) { opt in
+                        Button {
+                            selection = opt
+                        } label: {
+                            HStack {
+                                Text(opt)
+                                Spacer()
+                                if selection == opt {
+                                    Image(systemName: "checkmark")
+                                        .accessibilityHidden(true)
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    Label(currentLabel, systemImage: "slider.horizontal.3")
+                        .font(.ocoreaiText(11))
+                        .lineLimit(1)
+                        .frame(maxWidth: 180, alignment: .leading)
                 }
-            } label: {
-                Label(currentLabel, systemImage: "slider.horizontal.3")
-                    .font(.ocoreaiText(11))
-                    .lineLimit(1)
-                    .frame(maxWidth: 120, alignment: .leading)
+                .fixedSize()
+                .accessibilityLabel(StringKey.reasoningEffortLabel.l)
+                .accessibilityValue(currentLabel)
+            } else {
+                EmptyView()
             }
-            .fixedSize()
-            .task(id: modelId) {
-                selection = SettingsStore.shared.loadSamplingConfig(for: modelId).reasoningEffort
+        }
+        .task(id: modelId) {
+            resolution += 1
+            let request = resolution
+            isResolving = true
+            reasoningOptions = nil
+            optionsModelID = ""
+            selectionModelID = modelId
+            guard !modelId.isEmpty else {
+                isResolving = false
+                return
             }
-            .onChange(of: selection) { _, newValue in
-                Task {
-                    var cfg = SettingsStore.shared.loadSamplingConfig(for: modelId)
-                    guard cfg.reasoningEffort != newValue else { return }
-                    cfg.reasoningEffort = newValue
-                    await SettingsStore.shared.saveSamplingConfig(cfg, for: modelId)
-                }
+            selection = SettingsStore.shared.loadSamplingConfig(for: modelId).reasoningEffort
+            let loaded = await ModelManager.shared.reasoningEffortOptions(for: modelId)
+            guard !Task.isCancelled, request == resolution else { return }
+            reasoningOptions = loaded
+            optionsModelID = modelId
+            isResolving = false
+        }
+        .onChange(of: selection) { _, newValue in
+            guard !isResolving, selectionModelID == modelId else { return }
+            Task {
+                var cfg = SettingsStore.shared.loadSamplingConfig(for: modelId)
+                guard cfg.reasoningEffort != newValue else { return }
+                cfg.reasoningEffort = newValue
+                await SettingsStore.shared.saveSamplingConfig(cfg, for: modelId)
             }
-            .accessibilityLabel(StringKey.reasoningEffortLabel.l)
-            .accessibilityValue(currentLabel)
         }
     }
 }

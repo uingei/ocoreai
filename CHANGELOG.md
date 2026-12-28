@@ -13,10 +13,16 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-29 feat(gui): 按模型实测推理强度选项**
+- 改进了:composer 与 Models 参数页共享 `ReasoningEffortTemplateProbe`，通过渲染 checkpoint 自己的 chat template，仅显示可区分且成功渲染的档位，并从无 kwarg 渲染推断唯一原生默认值；unknown、ignored、alias 与歧义默认不展示错误选项。模型菜单的“默认”改为“配置的默认模型”，nil 仍表示跟随模型默认。
+- 证明:`make test FILTER='ReasoningEffort|PerModelSettings|SettingsStore|ModelManager|ChatStateModelSwitchTests|ChatStateSessionTests|UIFocusDisciplineTests|Locale'` → 126 tests / 25 suites passed；`make test-clt` → 3743 tests / 664 suites passed；`swift build`、`make format-check`、`make app` passed。隔离 bundle preload 成功，Gemma 实测 `templateIgnores`；模型切换代码的受控 A→B→A（间隔 2 秒）为 `PICK_OK`，最终 AX 显示 A。
+- 限制:立即连续重选时驱动器菜单尚未就绪（`PICK_ABSENT`），不判定为产品回退；完整 picker/AX 复验和首次设置态因中断未完成。Qwen3.8-Flash-Next/Qwen4-35B-A3B 权重未安装，两个例子是纯探针 fixture，不是 live checkpoint 验证。
+- 红门:`ReasoningEffortHonestyTests` 覆盖两个用户例子、unknown/ignored、alias 过滤、默认歧义与 ledger 清理；现有 model-switch/session/UI/locale suites 锁定接线与持久化回归。
+
 **12-28 fix(gui): 修复模型切换回退与上下文无障碍标签**
 - 改进了:`ChatState` 统一 picker 选择入口，pending 切换时重选原模型可取消；会话列表刷新不再恢复转录，模型/会话绑定在版本校验后同步提交，避免旧异步刷新覆盖新会话。上下文用量改用独立无障碍名称，token 明细仍使用格式化 value。
 - 证明:`make test-clt` → 3738 tests / 664 suites passed；定向回归 `ChatStateModelSwitchTests|ChatStateSessionTests|UIFocusDisciplineTests|LocaleTableCompletenessTests|LocaleResolutionTests` → 43 tests / 7 suites passed；较宽回归 `ChatState|Session|Transcript|EmptyTurn|Composer|FirstRun|ChatEmbedderGate|ModelSwitch|UIFocusDiscipline|Locale` → 334 tests / 68 suites passed；`make format-check` zero reformat；`make app` exit 0，delivery artifact check passed（coreai=no、minos=14.0）。
-- 限制:本轮仍未进行隔离 GUI/AX 视觉复测，不把构建或源码扫描当作视觉验证。
+- 限制:部分隔离 GUI/AX 已验证（正常聊天、上下文 popover、受控 A→B→A）；立即连续重选的驱动器时序与首次设置态尚未闭环，不把构建或源码扫描当作视觉验证。
 - 红门:`ChatStateModelSwitchTests.reselectingActiveModelCancelsPendingSwitch` 覆盖 A→B→A；`UIFocusDisciplineTests.contextMeterAccessibilityLabelIsPlain` 锁定纯无障碍 label。
 
 **12-28 fix(gui): composer 合并为同一操作表面并修复会话切换**

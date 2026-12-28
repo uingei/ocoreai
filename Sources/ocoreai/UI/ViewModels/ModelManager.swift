@@ -591,6 +591,13 @@ final class ModelManager {
         return await pool.effectiveContextWindow(modelId: modelId)
     }
 
+    /// The same measured template capabilities used by the engine, or nil when
+    /// unknown/ignored. The picker must not invent a word table for a model.
+    func reasoningEffortOptions(for modelId: String) async -> ReasoningEffortOptions? {
+        guard let pool = _enginePool, !modelId.isEmpty else { return nil }
+        return await pool.reasoningEffortOptions(modelId: modelId)
+    }
+
     /// Get model IDs as plain strings, for ChatView toolbar picker. The picker's claim is
     /// "this model can take a turn", so non-generating artifacts stay off it
     /// (``chatSelectableIds(_:)'`); the Models page reads `localModels` directly and keeps

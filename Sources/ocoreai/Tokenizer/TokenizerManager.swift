@@ -162,6 +162,31 @@ actor TokenizerManager {
         tokenizers[modelId]
     }
 
+    /// Measures a checkpoint without loading its weights. An already registered
+    /// tokenizer is reused; otherwise only a complete local tokenizer.json is read.
+    /// Failure is unknown, never a capability claim.
+    func reasoningEffortMeasurement(
+        for modelId: String, tokenizerPath: String?
+    ) async -> ReasoningEffortMeasurement {
+        if let provider = tokenizers[modelId] {
+            return provider.reasoningEffortMeasurement()
+        }
+        guard let tokenizerPath,
+            FileManager.default.fileExists(
+                atPath: URL(fileURLWithPath: tokenizerPath)
+                    .appendingPathComponent("tokenizer.json").path)
+        else {
+            return .unknown
+        }
+        do {
+            try await registerTokenizer(for: modelId, tokenizerPath: tokenizerPath)
+            guard let provider = tokenizers[modelId] else { return .unknown }
+            return provider.reasoningEffortMeasurement()
+        } catch {
+            return .unknown
+        }
+    }
+
     /// Remove a single tokenizer from the registry (hot-switch support).
     /// - Parameter modelId: The model whose tokenizer should be removed
     /// - Returns: `true` if a tokenizer existed and was removed
@@ -191,6 +216,18 @@ final class DirectTokenizer: Sendable {
         // default name instead of precondition (tokenizer must not release-crash)
         name = modelId.isEmpty ? "tokenizer" : modelId
         _tokenizer = tokenizer
+    }
+
+    func reasoningEffortMeasurement() -> ReasoningEffortMeasurement {
+        let feed: [[String: any Sendable]] = [["role": "user", "content": "x"]]
+        return ReasoningEffortTemplateProbe.measure { value in
+            var context: [String: any Sendable]?
+            if let value {
+                context = [ReasoningEffortWire.key: value]
+            }
+            return try _tokenizer.applyChatTemplate(
+                messages: feed, tools: nil, additionalContext: context)
+        }
     }
 
     /// Render the feed through the model's own chat template and count it.
