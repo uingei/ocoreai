@@ -248,6 +248,7 @@ struct UIFocusDisciplineTests {
         let inputBar = inputParts[1]
         #expect(inputBar.contains("modelSelectorMenu"))
         #expect(inputBar.contains("ReasoningEffortPicker(modelId: resolvedModelId)"))
+        #expect(inputBar.contains("contextWatermark"))
         #expect(!chat.contains("modelSelectorToolbar"))
 
         let toolbarParts = chat.components(separatedBy: ".toolbar {")
@@ -257,5 +258,6 @@ struct UIFocusDisciplineTests {
             separatedBy: "// confirmation dialog for clear conversation")[0]
         #expect(!toolbar.contains("modelSelectorMenu"))
         #expect(!toolbar.contains("ReasoningEffortPicker"))
+        #expect(!toolbar.contains("contextWatermark"))
     }
 }

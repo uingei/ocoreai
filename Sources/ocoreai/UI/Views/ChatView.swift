@@ -119,6 +119,10 @@ struct ChatView: View {
     // Multimodal controls panel. Collapsed by default
     @State private var showMultimodal = false
 
+    /// Context details are deliberately opt-in: the composer keeps a small
+    /// percentage, while the popover carries the exact token accounting.
+    @State private var showsContextDetails = false
+
     // confirmation dialog for destructive operations (HIG requirement)
     @State private var showClearConfirmation = false
 
@@ -244,11 +248,6 @@ struct ChatView: View {
                     .padding(.top, 4)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            // Session context watermark (Bionic introspection gap). One
-            // session-level bar between transcript and input. Shown only when
-            // the model has a configured window (limit unknown → hidden, codex
-            // `unknown` path: never fabricate a budget in UI).
-            contextWatermark
             inputBar
         }
         .background(theme.windowBg)
@@ -724,8 +723,9 @@ struct ChatView: View {
     // MARK: - Session Context Watermark
 
     /// Session-level context window watermark (used / window).
-    /// `nil` window (model has no configured cap) → hidden entirely,
-    /// codex `unknown` path: we report no number rather than a fabricated one.
+    /// The compact control stays in the composer; exact tokens and provenance
+    /// open in a popover. A `nil` window (model has no configured cap) hides
+    /// the control entirely — codex `unknown` path: no fabricated budget.
     /// Resolved through the codex-aligned `ContextRemaining` pure function so
     /// UI and the `get_context_remaining` tool stay on one definition.
     @ViewBuilder private var contextWatermark: some View {
@@ -740,44 +740,49 @@ struct ChatView: View {
             let meterColor: Color =
                 fraction >= 0.95
                 ? theme.tintRed : fraction >= 0.8 ? theme.tintOrange : theme.accent
-            HStack(spacing: 8) {
-                Image(systemName: "circle.circle")
-                    .font(.ocoreaiText(11))
-                    .foregroundStyle(theme.textTertiary)
-                    .accessibilityHidden(true)
-                ProgressView(value: fraction)
-                    .progressViewStyle(.linear)
-                    .tint(meterColor)
-                    .frame(width: 120)
-                    .accessibilityLabel(StringKey.contextMeter.l)
-                    .accessibilityValue(
-                        String(format: StringKey.contextMeter.l, used, limit, remaining))
-                Text(
-                    String(format: StringKey.contextMeter.l, used, limit, remaining)
-                )
-                .font(.system(.caption2, design: .monospaced))
-                .foregroundStyle(theme.textTertiary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                // Where this limit came from. Labelled only when the number the pool
-                // reports is the number being metered: a caption that describes a
-                // different window than the bar is measuring would be a worse lie
-                // than no caption at all.
-                if windowReport.tokens == limit,
-                    let provenance = ContextWindowPolicy.provenanceLabel(for: windowReport)
-                {
-                    Text(provenance)
-                        .font(.system(.caption2, design: .monospaced))
-                        .foregroundStyle(theme.textTertiary)
-                        .fixedSize()
+            Button {
+                showsContextDetails.toggle()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "circle.circle")
+                        .font(.ocoreaiText(10))
+                    Text("\(Int(fraction * 100))%")
+                        .font(.ocoreaiText(11, weight: .medium))
+                        .monospacedDigit()
                 }
+                .foregroundStyle(meterColor)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 4)
+                .background(theme.inputBg, in: Capsule())
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 5)
-            .background(theme.cardBg, in: RoundedRectangle(cornerRadius: 8))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 14)
-            .padding(.bottom, 2)
+            .buttonStyle(.plain)
+            .popover(isPresented: $showsContextDetails, arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 10) {
+                    ProgressView(value: fraction)
+                        .progressViewStyle(.linear)
+                        .tint(meterColor)
+                    Text(
+                        String(format: StringKey.contextMeter.l, used, limit, remaining)
+                    )
+                    .font(.system(.body, design: .monospaced))
+                    // Where this limit came from. Labelled only when the number the pool
+                    // reports is the number being metered: a caption that describes a
+                    // different window than the bar is measuring would be a worse lie
+                    // than no caption at all.
+                    if windowReport.tokens == limit,
+                        let provenance = ContextWindowPolicy.provenanceLabel(for: windowReport)
+                    {
+                        Text(provenance)
+                            .font(.system(.caption, design: .monospaced))
+                            .foregroundStyle(theme.textTertiary)
+                    }
+                }
+                .padding(14)
+                .frame(width: 250, alignment: .leading)
+            }
+            .accessibilityLabel(StringKey.contextMeter.l)
+            .accessibilityValue(
+                String(format: StringKey.contextMeter.l, used, limit, remaining))
         }
     }
 
@@ -863,6 +868,7 @@ struct ChatView: View {
 
                     modelSelectorMenu
                     ReasoningEffortPicker(modelId: resolvedModelId)
+                    contextWatermark
                     Spacer(minLength: 4)
 
                     Button {

@@ -19,18 +19,39 @@ struct ReasoningEffortPicker: View {
     /// which subset it accepts. nil = model default.
     private static let options = ["low", "medium", "high", "xhigh", "max", "ultra"]
 
+    private var currentLabel: String {
+        selection ?? StringKey.modelParamDefaults.l
+    }
+
     var body: some View {
         if modelId.isEmpty {
             EmptyView()
         } else {
-            Picker(StringKey.reasoningEffortLabel.l, selection: $selection) {
-                Text(StringKey.modelParamDefaults.l).tag(String?.none)
-                ForEach(Self.options, id: \.self) { opt in
-                    Text(opt).tag(String?.some(opt))
+            Menu {
+                Button(StringKey.modelParamDefaults.l) {
+                    selection = nil
                 }
+                ForEach(Self.options, id: \.self) { opt in
+                    Button {
+                        selection = opt
+                    } label: {
+                        HStack {
+                            Text(opt)
+                            Spacer()
+                            if selection == opt {
+                                Image(systemName: "checkmark")
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                    }
+                }
+            } label: {
+                Label(currentLabel, systemImage: "slider.horizontal.3")
+                    .font(.ocoreaiText(11))
+                    .lineLimit(1)
+                    .frame(maxWidth: 120, alignment: .leading)
             }
-            .pickerStyle(.menu)
-            .labelsHidden()
+            .fixedSize()
             .task(id: modelId) {
                 selection = SettingsStore.shared.loadSamplingConfig(for: modelId).reasoningEffort
             }
@@ -43,6 +64,7 @@ struct ReasoningEffortPicker: View {
                 }
             }
             .accessibilityLabel(StringKey.reasoningEffortLabel.l)
+            .accessibilityValue(currentLabel)
         }
     }
 }
