@@ -14,7 +14,7 @@ or symbol), and heading dates are when the work landed (measured from git).
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
 **12-28 fix(gui): composer 合并为同一操作表面并修复会话切换**
-- 改进了:`ChatView` 将模型、推理强度、上下文用量、附件与发送/停止控件收进同一个圆角 composer；模型与推理菜单显示当前值和勾选态，上下文以紧凑百分比入口打开精确 token popover；`ChatState` 在显式会话加载时递增 binding revision，并序列化模型切换任务，防止旧异步任务覆盖新会话。模型选择器文档同步更新。
+- 改进了:`ChatView` 将模型、推理强度、上下文用量、附件与发送/停止控件收进同一个圆角 composer；模型与推理菜单显示当前值和勾选态，上下文以紧凑百分比入口打开精确 token popover，并为进度条与用量补 accessibility label/value；`ChatState` 在显式会话加载时递增 binding revision，并序列化模型切换任务，防止旧异步任务覆盖新会话。模型选择器文档同步更新。
 - 证明:过滤回归 `ChatState|Session|Transcript|EmptyTurn|Composer|FirstRun|ChatEmbedderGate|ModelSwitch|UIFocusDiscipline` → 317 tests / 63 suites passed；定向回归 `ChatStateModelSwitchTests|ChatStateSessionTests|SessionResumeLedgerTests|UIFocusDisciplineTests|ComposerDraftPlacementTests` → 30 tests / 5 suites passed；`make test` → 3912 tests / 694 suites 中 3911 passed；`make format-check` zero reformat；`make app` exit 0，delivery artifact check passed（coreai=no、minos=14.0）。
 - 限制:全量套件仅 `InspectUIClientLiveTests` 因宿主前台为 `loginwindow` 失败，与 composer 改动无关，不记作绿色证据；本轮尚未进行隔离 GUI/AX 视觉复测，不把构建或源码扫描当作视觉验证。
 - 红门:`ChatStateModelSwitchTests` 覆盖重复选择、reload 使旧切换失效和新选择胜过旧激活；`UIFocusDisciplineTests.modelAndReasoningControlsAreOwnedByComposer` 会在控件退回工具栏时变红；`ChatStateSessionTests.sessionBindingAdvancesRevisionForSameModel` 锁定同一模型会话切换的 revision。

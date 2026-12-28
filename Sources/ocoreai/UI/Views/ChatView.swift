@@ -761,6 +761,9 @@ struct ChatView: View {
                     ProgressView(value: fraction)
                         .progressViewStyle(.linear)
                         .tint(meterColor)
+                        .accessibilityLabel(StringKey.contextMeter.l)
+                        .accessibilityValue(
+                            String(format: StringKey.contextMeter.l, used, limit, remaining))
                     Text(
                         String(format: StringKey.contextMeter.l, used, limit, remaining)
                     )

@@ -28,8 +28,17 @@ struct ReasoningEffortPicker: View {
             EmptyView()
         } else {
             Menu {
-                Button(StringKey.modelParamDefaults.l) {
+                Button {
                     selection = nil
+                } label: {
+                    HStack {
+                        Text(StringKey.modelParamDefaults.l)
+                        Spacer()
+                        if selection == nil {
+                            Image(systemName: "checkmark")
+                                .accessibilityHidden(true)
+                        }
+                    }
                 }
                 ForEach(Self.options, id: \.self) { opt in
                     Button {
