@@ -439,6 +439,27 @@ struct ExecShellApprovalTests {
 @Suite("bootstrapBuiltInTools — exec session surface registered")
 struct ExecSessionsBootstrapTests {
 
+    @Test("write_stdin accepts codex and legacy argument names")
+    func writeStdinAcceptsCanonicalAndLegacyNames() async {
+        let registry = ToolRegistry(hooks: [], approvalBroker: nil)
+        await bootstrapBuiltInTools(registry: registry, skillRegistry: nil)
+        for (id, arguments) in [
+            (999_999, #"{"session_id":999999,"chars":"x","yield_time_ms":250}"#),
+            (999_998, #"{"sessionId":999998,"data":"x","yieldMs":250}"#),
+        ] {
+            do {
+                _ = try await registry.call("write_stdin", arguments: arguments)
+                #expect(Bool(false), "expected an unknown-session refusal for \(id)")
+            } catch let error as ToolError {
+                #expect(
+                    error.localizedDescription.contains("unknown exec session \(id)"),
+                    "arguments did not reach the session handler: \(error)")
+            } catch {
+                #expect(Bool(false), "unexpected error for \(id): \(error)")
+            }
+        }
+    }
+
     @Test("all three session tools are registered in the shell toolset")
     func registered() async throws {
         let registry = ToolRegistry(hooks: [], approvalBroker: nil)

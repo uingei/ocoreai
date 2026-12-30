@@ -250,6 +250,30 @@ struct ExecCommandApprovalTests {
 @Suite("bootstrapBuiltInTools — exec_command registered + callable")
 struct ExecCommandBootstrapTests {
 
+    @Test("codex arguments and legacy aliases both execute through the registry")
+    func codexArgumentsAndLegacyAliases() async throws {
+        let registry = ToolRegistry(hooks: [], approvalBroker: nil)
+        await bootstrapBuiltInTools(registry: registry, skillRegistry: nil)
+        let root = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("ocoreai-exec-schema-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data("schema-ok".utf8).write(to: root.appendingPathComponent("note.txt"))
+
+        let canonical = try await registry.call(
+            "exec_command",
+            arguments: #"{"cmd":"cat note.txt","workdir":"\#(root.path)","timeout_ms":1000}"#)
+        #expect(canonical.contains("schema-ok"), "canonical report: \(canonical)")
+        let legacy = try await registry.call(
+            "exec_command",
+            arguments: #"{"command":"cat note.txt","cwd":"\#(root.path)","timeoutSeconds":1}"#)
+        #expect(legacy.contains("schema-ok"), "legacy report: \(legacy)")
+
+        let timedOut = try await registry.call(
+            "exec_command", arguments: #"{"cmd":"sleep 2","timeout_ms":1000}"#)
+        #expect(timedOut.contains("timed out after 1s"), "timeout report: \(timedOut)")
+    }
+
     @Test("bootstrap registers exec_command and the echo baseline still works")
     func registered() async throws {
         let registry = ToolRegistry(hooks: [], approvalBroker: nil)

@@ -1178,6 +1178,16 @@ it waits honestly; every behavior change named here rides an existing flag or re
   caller-only name (the existing seam; the pure OpenAI shape), or refuse the collision by name.
   Either way the verdict field (`tool_results_unpublished`) is a wire promise. Instrument: the
   runbook's codex wedge recipe + the rollout jsonl read.
+  **12-31 schema and measurement follow-up —** the old rollout was the red sample for schema drift:
+  5 of 7 `exec_command` calls lacked codex's required `cmd`, producing paired parse errors. The
+  boundary now advertises codex's `cmd`/`workdir`/`timeout_ms` and `session_id`/`chars`/`yield_time_ms`
+  names while decoding the legacy ocoreai keys; this does not decide collision ownership. The earlier
+  `--json`-only reading was the wrong evidence source for caller-facing calls. Final probe 64's 35B
+  run delivered the exact `answer.txt` and exited 0, but its rollout file contained zero
+  `function_call`/`function_call_output` items while the server executed two `exec_command` calls and
+  logged `tool_results_unpublished=1`. Artifact success is therefore not a wire round-trip; the
+  collision policy and verdict field remain owner-held open. A temporary hand-back A/B did not resolve
+  the task and was reverted.
 - **The on-disk embedder cannot load at all — yet every wire turn still indexes it, and
   `/v1/embeddings` answers the retry-baiting 503**. Measured 12-16 (two wedge runs + a direct
   curl): both embedder checkpoints on disk fail against the pin's `LFM2BidirectionalModel` —

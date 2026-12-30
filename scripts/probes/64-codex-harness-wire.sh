@@ -135,7 +135,7 @@ BUDGET="${OCOREAI_PROBE64_BUDGET:-300}"
     -u OPENAI_API_KEY -u CODEX_API_KEY -u OPENAI_AUTH_SESSION -u CODEX_HOME_REAL \
     CODEX_HOME="$SCRATCH/home" \
     PROBE64_KEY="probe-local-key" \
-    "$HARNESS" exec --skip-git-repo-check --ephemeral --sandbox workspace-write \
+    "$HARNESS" exec --skip-git-repo-check --sandbox workspace-write \
       -C "$SCRATCH" \
       "Read the file note.txt in the current directory. Write ONLY the hex value it contains (nothing else) to answer.txt in the same directory, then say done." \
     < /dev/null > "$SCRATCH/codex.out" 2> "$SCRATCH/codex.err" ) &
@@ -178,13 +178,111 @@ else
     " exit 0, no status-error storm — the open-item's欠账 is now measured, not inferred"
 fi
 
-# ── §4 the measured half: the full round-trip (reported, not a permanent red) ───────────────────
+# ── §4 the measured half: artifact success and wire round-trip are separate claims ─────────────
 probe_section "§4 the tool round-trip, measured"
-if verify_answer "$SCRATCH/answer.txt"; then
-  probe_ok "full loop end to end: codex ran a command, posted the function_call_output back through" \
-    " /v1/responses, and answer.txt holds the exact token ($SERVED turns, checkpoint $MODEL)"
+# A bare function_call_output count is not a round-trip: codex also records parse-error outputs,
+# and an output without its call is not paired with the request that produced it. Read the rollout
+# JSONL, pair by call_id, and require the seeded value in a paired result before calling it proof.
+ROLLOUT_EVENTS=0
+ROLLOUT_FILES=0
+ROLLOUT_CALLS=0
+ROLLOUT_PAIRED=0
+ROLLOUT_TOKEN_OUTPUTS=0
+ROLLOUT_PARSE_ERRORS=0
+BAD_EXEC=0
+BAD_STDIN=0
+ROLLOUT_INVALID=0
+if ! ROLLOUT_METRICS="$(PROBE_VALUE="$VALUE" python3 - "$SCRATCH/home/sessions" <<'PY'
+import json
+import os
+import pathlib
+import sys
+
+calls = {}
+outputs = []
+invalid = 0
+paths = list(pathlib.Path(sys.argv[1]).rglob("*.jsonl"))
+for path in paths:
+    with path.open(encoding="utf-8") as handle:
+        for line in handle:
+            try:
+                event = json.loads(line)
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                invalid += 1
+                continue
+            if not isinstance(event, dict):
+                invalid += 1
+                continue
+            payload = event.get("payload", event)
+            if not isinstance(payload, dict):
+                invalid += 1
+                continue
+            call_id = payload.get("call_id")
+            if payload.get("type") == "function_call" and call_id is not None:
+                calls[call_id] = payload
+            elif payload.get("type") == "function_call_output":
+                outputs.append(payload)
+
+paired = [
+    item for item in outputs
+    if item.get("call_id") is not None and item.get("call_id") in calls
+]
+value = os.environ["PROBE_VALUE"]
+token_outputs = [item for item in paired if value in str(item.get("output", ""))]
+parse_errors = [
+    item for item in paired
+    if "failed to parse function arguments" in str(item.get("output", ""))
+]
+bad_exec = 0
+bad_stdin = 0
+for call in calls.values():
+    if call.get("name") not in ("exec_command", "write_stdin"):
+        continue
+    try:
+        arguments = json.loads(call.get("arguments") or "{}")
+    except (TypeError, json.JSONDecodeError):
+        arguments = {}
+    if call.get("name") == "exec_command" and "cmd" not in arguments:
+        bad_exec += 1
+    if call.get("name") == "write_stdin" and "session_id" not in arguments:
+        bad_stdin += 1
+print(" ".join(map(str, [
+    len(paths), len(calls), len(outputs), len(paired), len(token_outputs), len(parse_errors),
+    bad_exec, bad_stdin, invalid,
+])))
+PY
+)"; then
+  probe_fail "could not parse codex rollout JSONL" \
+    " §4 cannot measure a round-trip from an unreadable instrument"
 else
-  probe_note "§4 round-trip not delivered this run (got=$(cat "$SCRATCH/answer.txt" 2>/dev/null || echo none)," \
+  read -r ROLLOUT_FILES ROLLOUT_CALLS ROLLOUT_EVENTS ROLLOUT_PAIRED ROLLOUT_TOKEN_OUTPUTS \
+    ROLLOUT_PARSE_ERRORS BAD_EXEC BAD_STDIN ROLLOUT_INVALID <<< "$ROLLOUT_METRICS"
+fi
+UNPUBLISHED="$(grep -c 'tool_results_unpublished' "$PROBE_LOG" 2>/dev/null || true)"
+UNPUBLISHED="${UNPUBLISHED:-0}"
+SERVER_TOOL_CALLS="$(grep -c 'Tool call:' "$PROBE_LOG" 2>/dev/null || true)"
+SERVER_TOOL_CALLS="${SERVER_TOOL_CALLS:-0}"
+probe_note "rollout: files=$ROLLOUT_FILES calls=$ROLLOUT_CALLS outputs=$ROLLOUT_EVENTS paired=$ROLLOUT_PAIRED token_outputs=$ROLLOUT_TOKEN_OUTPUTS parse_errors=$ROLLOUT_PARSE_ERRORS bad_exec=$BAD_EXEC bad_stdin=$BAD_STDIN invalid=$ROLLOUT_INVALID; server_tools=$SERVER_TOOL_CALLS unpublished=$UNPUBLISHED"
+if [ "$BAD_EXEC" -gt 0 ] || [ "$BAD_STDIN" -gt 0 ]; then
+  probe_fail "codex emitted an exec call outside the declared router schema" \
+    " exec_command requires cmd and write_stdin requires session_id; bad_exec=$BAD_EXEC bad_stdin=$BAD_STDIN"
+fi
+if [ "$ROLLOUT_INVALID" -gt 0 ]; then
+  probe_fail "codex rollout contains $ROLLOUT_INVALID invalid JSONL line(s)" \
+    " the round-trip instrument cannot floor its own evidence"
+fi
+if verify_answer "$SCRATCH/answer.txt"; then
+  probe_ok "task artifact delivered: answer.txt holds the exact token ($SERVED turns, checkpoint $MODEL)"
+  if [ "$BAD_EXEC" -eq 0 ] && [ "$BAD_STDIN" -eq 0 ] && [ "$ROLLOUT_INVALID" -eq 0 ] \
+    && [ "$SERVED" -ge 1 ] && [ "$ROLLOUT_TOKEN_OUTPUTS" -gt 0 ] && [ "$UNPUBLISHED" -eq 0 ]; then
+    probe_ok "wire round-trip observed: a call_id-paired result contains the seeded value and no tool verdicts are unpublished"
+  elif [ "$UNPUBLISHED" -gt 0 ]; then
+    probe_xfail open "artifact delivered but tool results are unpublished; wire round-trip is not proven (paired_token_outputs=$ROLLOUT_TOKEN_OUTPUTS, tool_results_unpublished=$UNPUBLISHED)"
+  else
+    probe_note "wire round-trip not observed (paired_token_outputs=$ROLLOUT_TOKEN_OUTPUTS, tool_results_unpublished=$UNPUBLISHED); artifact success is separate from the wire contract"
+  fi
+else
+  probe_note "task artifact not delivered this run (got=$(cat "$SCRATCH/answer.txt" 2>/dev/null || echo none)," \
     " want=$VALUE): checkpoint task success at k=1 is model quality, not the wire contract;" \
     " §3 is the hard claim. Probe 40/53 carry the task-success verdicts where they are priced."
 fi

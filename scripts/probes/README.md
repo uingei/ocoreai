@@ -650,9 +650,15 @@ Fails when: a numeric JSON-RPC id is refused or echoed as a string, `tools/list`
     re-run with house wiring; §3 reproduces the exact 11-28 shape as a tripwire, red with codex's
     own words quoted. Until this file runs green, "codex can reach us" stays contract inference,
     not a measured fact (the open-items Codex row's only remaining debt).
+    §4 separately reports artifact delivery and the wire round-trip: it reads codex's rollout
+    JSONL, pairs calls and outputs by `call_id`, and requires a paired result containing the seeded
+    value. It reports rollout file/call counts and schema-incompatible exec arguments separately
+    from server-side tool execution and `tool_results_unpublished`; the latter remains known-open
+    rather than being inferred away from the answer file alone.
     Fails when: the installed `codex-cli` cannot complete a turn against the live face — a refused
     handshake, a status storm, or a turn that never reaches a completion — quoted verbatim from
-    codex's output.
+    codex's output. It also fails on invalid rollout JSONL or exec calls missing the router-required
+    `cmd`/`session_id` fields.
 - `66-model-unsupported.sh` — does a checkpoint this engine can NEVER load say so, once, in a shape
     that stops retries? Measured 12-09 with openclaw on this host: an MTP drafter-only checkpoint
     listed `ready` (weights on disk), the first turn refused at the upstream factory

@@ -13,6 +13,17 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-31 fix(tools): codex-colliding exec schemas use router argument names**
+- 改进了:`exec_command` 对外声明 `cmd`/`workdir`/`timeout_ms`，`write_stdin` 对外声明 `session_id`/`chars`/`yield_time_ms`；解码边界同时接受旧 `command`/`cwd`/`timeoutSeconds` 和 `sessionId`/`data`/`yieldMs`，不改变 collision ownership。
+- 证明:旧 rollout 红样有 7 个 call/7 个 output，5 个 `exec_command` 缺 `cmd`、5 个配对 parse-error，仅 1 个配对输出含种子值；修后 `ExecCommand|ExecSessions|ToolSpecFullRegistry` → 53 tests / 11 suites passed。
+- 红门:schema assertions 锁定 router 字段名和 required 子集，canonical/legacy 执行测试与 `timeout_ms` 换算测试会在任一字段退回或 aliases 被删除时变红。
+
+**12-31 fix(probes): codex harness probe separates artifact delivery from wire round-trip**
+- 改进了:`scripts/probes/64-codex-harness-wire.sh` 读取 rollout JSONL，按 `call_id` 配对 `function_call`/`function_call_output`，要求配对结果包含种子值；同时报告 rollout 文件/调用数、schema incompatible calls、server-side tool 数和 `tool_results_unpublished`，artifact 成功不再被误报为完整 wire round-trip。
+- 证明:最终 35B live run 的 `answer.txt` 精确对上、codex exit 0、1 次 `[responses]` assembly；rollout 文件 1 但 `calls=0 outputs=0`，服务器记录 2 次 server-side `exec_command` 和 `tool_results_unpublished=1`。Probe → 9 passed, 0 failed, 6 measured, 1 known-open。
+- 红门:旧 rollout 的 5 个缺 `cmd` 调用是红样；probe 会拒绝 schema incompatible call、invalid JSONL 或未配对/无种子值的输出才能声称 round-trip。`bash -n` 和最终 live probe 均已运行。
+- 限制:final rollout 没有 caller-facing call，不能把 `bad_exec=0` 当作 live schema 证明；owner 的 collision policy 和 verdict 字段仍开放。临时 hand-back A/B 未证明修复，已完整撤销。
+
 **12-29 feat(gui): 按模型实测推理强度选项**
 - 改进了:composer 与 Models 参数页共享 `ReasoningEffortTemplateProbe`，通过渲染 checkpoint 自己的 chat template，仅显示可区分且成功渲染的档位，并从无 kwarg 渲染推断唯一原生默认值；unknown、ignored、alias 与歧义默认不展示错误选项。模型菜单的“默认”改为“配置的默认模型”，nil 仍表示跟随模型默认。
 - 证明:`make test FILTER='ReasoningEffort|PerModelSettings|SettingsStore|ModelManager|ChatStateModelSwitchTests|ChatStateSessionTests|UIFocusDisciplineTests|Locale'` → 126 tests / 25 suites passed；`make test-clt` → 3743 tests / 664 suites passed；`swift build`、`make format-check`、`make app` passed。隔离 bundle preload 成功，Gemma 实测 `templateIgnores`；模型切换代码的受控 A→B→A（间隔 2 秒）为 `PICK_OK`，最终 AX 显示 A。

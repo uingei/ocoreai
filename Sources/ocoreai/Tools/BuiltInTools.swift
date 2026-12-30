@@ -433,9 +433,54 @@ func bootstrapBuiltInTools(
     // (`core/src/unified_exec/process_manager.rs:1308`), zsh (`core/src/shell.rs`),
     // `ExecApprovalRequest` gating before execution (approval = user-side).
     struct ExecCommandArgs: Codable {
-        let command: String
-        let cwd: String?
-        let timeoutSeconds: Int?
+        let cmd: String
+        let workdir: String?
+        let timeoutMs: Int?
+
+        private enum CodingKeys: String, CodingKey {
+            case cmd, command, workdir, cwd
+            case timeoutMs = "timeout_ms"
+            case timeoutSeconds
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            let canonicalCommand = try container.decodeIfPresent(String.self, forKey: .cmd)
+            let legacyCommand = try container.decodeIfPresent(String.self, forKey: .command)
+            guard let command = canonicalCommand ?? legacyCommand else {
+                throw DecodingError.keyNotFound(
+                    CodingKeys.cmd,
+                    .init(
+                        codingPath: decoder.codingPath,
+                        debugDescription: "expected cmd or legacy command"))
+            }
+            cmd = command
+            let canonicalWorkdir = try container.decodeIfPresent(String.self, forKey: .workdir)
+            let legacyCwd = try container.decodeIfPresent(String.self, forKey: .cwd)
+            workdir = canonicalWorkdir ?? legacyCwd
+            if let timeoutMs = try container.decodeIfPresent(Int.self, forKey: .timeoutMs) {
+                self.timeoutMs = timeoutMs
+            } else {
+                let legacySeconds = try container.decodeIfPresent(Int.self, forKey: .timeoutSeconds)
+                // Clamp before changing units so an untrusted legacy integer cannot overflow.
+                self.timeoutMs = legacySeconds.map {
+                    min(max($0, ExecTools.minTimeoutSeconds), ExecTools.maxTimeoutSeconds) * 1000
+                }
+            }
+        }
+
+        var timeoutSeconds: Int? {
+            guard let timeoutMs = timeoutMs else { return nil }
+            guard timeoutMs > 0 else { return timeoutMs }
+            return timeoutMs / 1000 + (timeoutMs % 1000 == 0 ? 0 : 1)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(cmd, forKey: .cmd)
+            try container.encodeIfPresent(workdir, forKey: .workdir)
+            try container.encodeIfPresent(timeoutMs, forKey: .timeoutMs)
+        }
     }
 
     try? await registry.register(
@@ -447,21 +492,23 @@ func bootstrapBuiltInTools(
                 "Run a shell command via /bin/zsh -c and return stdout, stderr, and exit code",
             schema: ToolSchema(
                 parameters: [
-                    "command": ToolParameter(
+                    "cmd": ToolParameter(
                         type: .string, description: "Shell command line to execute under zsh"),
-                    "cwd": ToolParameter(
+                    "workdir": ToolParameter(
                         type: .string,
                         description:
                             "Optional working directory (absolute, `~`-expanded, or relative)"),
-                    "timeoutSeconds": ToolParameter(
+                    "timeout_ms": ToolParameter(
                         type: .integer,
-                        description: "Optional timeout in seconds (clamped to 1–300, default 60)"),
-                ], required: ["command"]),
+                        description:
+                            "Optional timeout in milliseconds (clamped to 1–300 seconds, default 60)"
+                    ),
+                ], required: ["cmd"]),
             isDestructive: true
         ) { args in
             try await ExecTools.run(
-                command: args.command,
-                cwd: args.cwd,
+                command: args.cmd,
+                cwd: args.workdir,
                 timeoutSeconds: args.timeoutSeconds ?? ExecTools.defaultTimeoutSeconds
             )
         }
@@ -530,8 +577,43 @@ func bootstrapBuiltInTools(
 
     struct WriteStdinArgs: Codable {
         let sessionId: Int
-        let data: String?
-        let yieldMs: Int?
+        let chars: String
+        let yieldTimeMs: Int?
+
+        private enum CodingKeys: String, CodingKey {
+            case sessionId = "session_id"
+            case legacySessionId = "sessionId"
+            case chars, data
+            case yieldTimeMs = "yield_time_ms"
+            case yieldMs
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            let canonicalSession = try container.decodeIfPresent(Int.self, forKey: .sessionId)
+            let legacySession = try container.decodeIfPresent(Int.self, forKey: .legacySessionId)
+            guard let session = canonicalSession ?? legacySession else {
+                throw DecodingError.keyNotFound(
+                    CodingKeys.sessionId,
+                    .init(
+                        codingPath: decoder.codingPath,
+                        debugDescription: "expected session_id or legacy sessionId"))
+            }
+            sessionId = session
+            let canonicalChars = try container.decodeIfPresent(String.self, forKey: .chars)
+            let legacyData = try container.decodeIfPresent(String.self, forKey: .data)
+            chars = canonicalChars ?? legacyData ?? ""
+            let canonicalYield = try container.decodeIfPresent(Int.self, forKey: .yieldTimeMs)
+            let legacyYield = try container.decodeIfPresent(Int.self, forKey: .yieldMs)
+            yieldTimeMs = canonicalYield ?? legacyYield
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(sessionId, forKey: .sessionId)
+            try container.encode(chars, forKey: .chars)
+            try container.encodeIfPresent(yieldTimeMs, forKey: .yieldTimeMs)
+        }
     }
 
     try? await registry.register(
@@ -541,27 +623,27 @@ func bootstrapBuiltInTools(
             argsType: WriteStdinArgs.self,
             description:
                 "Write text to a shell session's stdin (no implicit newline), then "
-                + "yield up to `yieldMs` and return the new output. With empty "
-                + "`data` this is a pure poll (the stdin pipe is never touched).",
+                + "yield up to `yield_time_ms` and return the new output. With empty "
+                + "`chars` this is a pure poll (the stdin pipe is never touched).",
             schema: ToolSchema(
                 parameters: [
-                    "sessionId": ToolParameter(
+                    "session_id": ToolParameter(
                         type: .integer, description: "Session id returned by `exec_shell`"),
-                    "data": ToolParameter(
+                    "chars": ToolParameter(
                         type: .string,
                         description: "Text to write to the child's stdin "
                             + "(default empty = poll only)"),
-                    "yieldMs": ToolParameter(
+                    "yield_time_ms": ToolParameter(
                         type: .integer,
                         description: "How long to wait for output after the write "
                             + "(ms; non-empty write clamped 250–30000, default 250)"),
-                ], required: ["sessionId"]),
+                ], required: ["session_id"]),
             isDestructive: true
         ) { args in
             let res = try await ExecSessionManager.shared.writeStdin(
                 sessionId: args.sessionId,
-                data: args.data ?? "",
-                yieldMs: args.yieldMs
+                data: args.chars,
+                yieldMs: args.yieldTimeMs
             )
             let status =
                 res.completed

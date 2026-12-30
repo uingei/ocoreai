@@ -124,6 +124,8 @@ struct ToolSpecFullRegistryTests {
         #expect(Set(requiredOf("read_file") ?? []) == Set(["path"]))
         #expect(Set(requiredOf("search_files") ?? []) == Set(["path", "pattern"]))
         #expect(Set(requiredOf("exec_shell") ?? []) == Set(["command"]))
+        #expect(Set(requiredOf("exec_command") ?? []) == Set(["cmd"]))
+        #expect(Set(requiredOf("write_stdin") ?? []) == Set(["session_id"]))
         #expect(Set(requiredOf("write_file") ?? []) == Set(["path", "content"]))
         // 0.1.9 实锤: 13/39 工具把全部声明键强制必填(7 处 description 明写 Optional),
         // grammar 小模型被迫填所有旋钮 → 系统性选最短合法值。required = Args 解码真值。
@@ -154,6 +156,21 @@ struct ToolSpecFullRegistryTests {
                 )
             }
         }
+    }
+
+    @Test("codex-colliding exec schemas publish the router's argument names")
+    func codexCollidingExecSchemas() async {
+        let registry = await Self.fullRegistry()
+        let exec = await registry.lookup("exec_command")
+        #expect(exec?.schema.parameters["cmd"] != nil)
+        #expect(exec?.schema.parameters["command"] == nil)
+        #expect(exec?.schema.parameters["workdir"] != nil)
+        #expect(exec?.schema.parameters["timeout_ms"] != nil)
+        let stdin = await registry.lookup("write_stdin")
+        #expect(stdin?.schema.parameters["session_id"] != nil)
+        #expect(stdin?.schema.parameters["sessionId"] == nil)
+        #expect(stdin?.schema.parameters["chars"] != nil)
+        #expect(stdin?.schema.parameters["yield_time_ms"] != nil)
     }
 
     @Test("update_plan.plan: wire 带 items→object{properties[step/status], required}（非裸 array）")
