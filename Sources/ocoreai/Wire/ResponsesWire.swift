@@ -131,6 +131,15 @@ enum ResponsesWire {
 
     // MARK: - Request → chat face
 
+    /// Validate message roles against the original Responses input indices. Other item
+    /// kinds do not carry a caller role; a missing role on a message means `user`.
+    static func validateMessageRoles(_ request: ResponsesRequest) throws {
+        guard case .items(let items) = request.input else { return }
+        for (index, item) in items.enumerated() where item.kind == "message" {
+            _ = try Message.validatedRole(item.role ?? "user", param: "input[\(index)].role")
+        }
+    }
+
     /// The conversation the chat face should assemble, in the order the caller sent it.
     ///
     /// `instructions` enters as a `system` message and is hoisted by the chat face's own
@@ -188,7 +197,7 @@ enum ResponsesWire {
     private static func message(for item: ResponsesInputItem) -> Message? {
         switch item.kind {
         case "message":
-            let role = item.role ?? "user"
+            let role = Message.normalizedRole(item.role ?? "user")
             guard let content = item.content else {
                 return Message(role: role, content: .text(""), name: nil)
             }

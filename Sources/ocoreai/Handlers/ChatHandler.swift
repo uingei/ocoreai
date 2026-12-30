@@ -174,6 +174,11 @@ func chatCompletionsHandler(
     /// non-stream half convicted 12-13). `.none` = a caller with no socket to watch.
     cancellation: InferenceCancellation = .none,
 ) async throws -> Response {
+    // Validate before model resolution or scheduler admission. Normalize here so
+    // every caller of this handler reaches the engine with the same role spelling.
+    var request = request
+    request.messages = try request.validatedMessages()
+
     /// Numeric domain gate. First line, before model resolution, before the safety guards,
     /// before the scheduler reserves anything.
     ///
@@ -332,7 +337,6 @@ func chatCompletionsHandler(
     /// Positioned here deliberately: before the safety guards, so a transcript is scanned
     /// like any other user input, and before the scheduler/engine handle, so a request this
     /// box cannot hear never reserves resources it will not use.
-    var request = request
     let audioInput: ChatAudioInput?
     switch await ChatAudio.ingest(in: request.messages) {
     case .success(let ingested):

@@ -123,6 +123,13 @@ line-cite-anchor gate that blocked on this shape was retired 11-16.
   was never a role — and it makes the cost of closing it concrete: every client sending an unusual-but-
   harmless role starts failing instead of getting its instruction honoured. Owner call — this is a wire-contract
   change, not a defect fix, and the freeze holds unrequested surface growth.
+  **Closed 12-31 —** `ChatCompletionRequest.validatedMessages()` and `ResponsesWire.validateMessageRoles()`
+  now enforce `Message.supportedRoles` through the shared `Message.validatedRole` / `normalizedRole` seam,
+  before model resolution or scheduler admission. The pre-fix scripted reproduction returned 200 for `oracle`
+  and the empty role on chat and Responses; the fixed explicit chat, auto `/v1`, and Responses routes return
+  400 with `messages[N].role` or the original `input[N].role` and value, while `developer` and valid case
+  variants still return 200. `ChatMessageRoleTests` and probe 37 carry the regression; the final full suite
+  is 3925 tests / 695 suites passed.
 - **The U+FFFD hold-back in the two constrained strategies is upstream's, not ours to fork.** All three
   derived strategies hold a decode that ends in U+FFFD; upstream's own two carry the identical whole-delta
   `contains` check (`PipelinedConstrainedDecodingStrategy.swift:265`,

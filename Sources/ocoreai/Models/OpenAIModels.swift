@@ -421,6 +421,16 @@ struct ChatCompletionRequest: Decodable {
             param: violation.param, message: violation.message, value: violation.value)
     }
 
+    /// Validate the chat role set and return the messages in the lower-case form
+    /// the engine's role switches expect. Unknown roles must not fall through to
+    /// a backend's default role; case variants retain the same meaning as lowercase.
+    func validatedMessages() throws -> [Message] {
+        try messages.enumerated().map { index, message in
+            let role = try Message.validatedRole(message.role, param: "messages[\(index)].role")
+            return message.withNormalizedRole(role)
+        }
+    }
+
     /// Decodes the `tool_choice` wire union (bare keyword | named-tool object) into the
     /// internal vocabulary. The rules, which keywords exist, which object shapes carry a
     /// name, what a rejection says. Live in ``ToolCallWire``; this is container plumbing.
@@ -738,7 +748,28 @@ extension ToolCallAccumulator {
 /// ``ContentPolymorphic`` allows either plain text or multi-part content
 /// (text + image_url + audio) inside a single message.
 struct Message: Codable {
-    /// Message role: "system" | "user" | "assistant" | "tool"
+    /// The chat wire accepts these roles case-insensitively. `developer` is an
+    /// instruction role; the engine receives its lower-case form.
+    static let supportedRoles: Set<String> = ["system", "developer", "user", "assistant", "tool"]
+
+    /// The single lower-case conversion used by every wire boundary.
+    static func normalizedRole(_ role: String) -> String { role.lowercased() }
+
+    /// Validate one role at a wire boundary and return its engine spelling.
+    static func validatedRole(_ role: String, param: String) throws -> String {
+        let normalized = normalizedRole(role)
+        guard supportedRoles.contains(normalized) else {
+            throw AppError.invalidParameter(
+                param: param,
+                message: "unsupported message role '\(role)'; expected one of: "
+                    + supportedRoles.sorted().joined(separator: ", "),
+                value: role
+            )
+        }
+        return normalized
+    }
+
+    /// Message role: "system" | "developer" | "user" | "assistant" | "tool"
     let role: String
 
     /// Message content (text or multi-part)
@@ -778,6 +809,14 @@ struct Message: Codable {
         self.name = name
         self.toolCalls = toolCalls
         self.toolCallID = toolCallID
+    }
+
+    /// Return the same message with its validated role for the engine.
+    func withNormalizedRole(_ role: String) -> Message {
+        guard role != self.role else { return self }
+        return Message(
+            role: role, content: content, name: name, toolCalls: toolCalls,
+            toolCallID: toolCallID)
     }
 }
 

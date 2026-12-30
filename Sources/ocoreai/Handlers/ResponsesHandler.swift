@@ -66,6 +66,7 @@ func responsesHandler(
         throw error
     }
 
+    try ResponsesWire.validateMessageRoles(request)
     let chatRequest = ResponsesWire.chatRequest(from: request)
 
     // The same numeric gate the chat face runs, after the mapping: it covers knobs the

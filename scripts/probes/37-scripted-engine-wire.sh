@@ -556,6 +556,31 @@ refused /v1/chat/completions '{"model":"scripted-model","messages":[{"role":"use
   400 'modalities'
 refused /v1/chat/completions '{"model":"scripted-model","messages":[{"role":"user","content":"hi"}],"verbosity":"low"}' \
   400 'verbosity'
+# Unknown and empty roles are refused before the scripted engine runs. The auto
+# route shares the same handler boundary as the explicit chat route.
+refused /v1/chat/completions '{"model":"scripted-model","messages":[{"role":"oracle","content":"hi"}]}' \
+  400 'unsupported message role'
+refused /v1/chat/completions '{"model":"scripted-model","messages":[{"role":"","content":"hi"}]}' \
+  400 'unsupported message role'
+refused /v1 '{"model":"scripted-model","messages":[{"role":"oracle","content":"hi"}]}' \
+  400 'unsupported message role'
+refused /v1/responses '{"model":"scripted-model","input":[{"type":"message","role":"oracle","content":"hi"}]}' \
+  400 'unsupported message role'
+refused /v1/responses '{"model":"scripted-model","input":[{"type":"message","role":"","content":"hi"}]}' \
+  400 'unsupported message role'
+# Valid instruction and conversation roles remain accepted, including case variants.
+probe_api POST /v1/chat/completions '{"model":"scripted-model","messages":[{"role":"DEVELOPER","content":"Be terse."},{"role":"USER","content":"hi"}]}'
+if [ "${PROBE_STATUS:-0}" = "200" ]; then
+  probe_ok "chat roles: developer and case-normalized user still answer 200"
+else
+  probe_fail "chat role control -> ${PROBE_STATUS:-0}: $(printf %.200s "$PROBE_BODY")"
+fi
+probe_api POST /v1/responses '{"model":"scripted-model","input":[{"type":"message","role":"DEVELOPER","content":"Be terse."},{"type":"message","role":"USER","content":"hi"}]}'
+if [ "${PROBE_STATUS:-0}" = "200" ]; then
+  probe_ok "responses roles: developer and case-normalized user still answer 200"
+else
+  probe_fail "responses role control -> ${PROBE_STATUS:-0}: $(printf %.200s "$PROBE_BODY")"
+fi
 # Control: `modalities:["text"]` asks for exactly what this face emits and must NOT be refused.
 probe_api POST /v1/chat/completions '{"model":"scripted-model","messages":[{"role":"user","content":"hi"}],"modalities":["text"]}'
 if [ "${PROBE_STATUS:-0}" = "200" ]; then

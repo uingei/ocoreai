@@ -24,6 +24,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 - 红门:旧 rollout 的 5 个缺 `cmd` 调用是红样；probe 会拒绝 schema incompatible call、invalid JSONL 或未配对/无种子值的输出才能声称 round-trip。`bash -n` 和最终 live probe 均已运行。
 - 限制:final rollout 没有 caller-facing call，不能把 `bad_exec=0` 当作 live schema 证明；owner 的 collision policy 和 verdict 字段仍开放。临时 hand-back A/B 未证明修复，已完整撤销。
 
+**12-31 fix(wire): chat 与 Responses 的未知 role 都在边界拒绝，合法 developer 与大小写角色保持可用**
+- 改进了:`ChatCompletionRequest.validatedMessages()` 和 `ResponsesWire.validateMessageRoles()` 在各自的 handler 边界校验 role，共享 `Message.validatedRole` / `normalizedRole`；只接受 `system/developer/user/assistant/tool`（不区分大小写并归一化）。chat 返回精确的 `messages[N].role`，Responses 保留原始 `input[N].role` 和原值；`developer` 仍走 instruction channel，不引入新的后端默认角色。
+- 证明:修前 scripted live 复现 chat 和 Responses 的 `oracle`、空 role 均为 200；修后显式 `/v1/chat/completions`、自动 `/v1` 和 `/v1/responses` 均为 400，`developer` 与大写合法 role 控制为 200。`ChatMessageRoleTests` → 3 tests / 1 suite passed；相关 regression → 85 tests / 17 suites passed；`scripts/probes/37-scripted-engine-wire.sh` → 55 passed, 0 failed；`swift build -c release`、`make format-check` 和完整 `make test` → 3925 tests / 695 suites passed。
+- 限制:未运行真实 checkpoint、GUI/AX 或 macOS 27 CoreAI 路径；之前一次 `PerRequestMetricsTests` 时序 flake 在最终完整复跑中未复现。
+- 红门:`ChatMessageRoleTests` 锁定角色集合、大小写归一化、payload 保留、chat/Responses 精确错误索引和原值；probe 37 会在任一面的未知 role 再次返回 200 或合法 role 被拒时变红。
+
 **12-29 feat(gui): 按模型实测推理强度选项**
 - 改进了:composer 与 Models 参数页共享 `ReasoningEffortTemplateProbe`，通过渲染 checkpoint 自己的 chat template，仅显示可区分且成功渲染的档位，并从无 kwarg 渲染推断唯一原生默认值；unknown、ignored、alias 与歧义默认不展示错误选项。模型菜单的“默认”改为“配置的默认模型”，nil 仍表示跟随模型默认。
 - 证明:`make test FILTER='ReasoningEffort|PerModelSettings|SettingsStore|ModelManager|ChatStateModelSwitchTests|ChatStateSessionTests|UIFocusDisciplineTests|Locale'` → 126 tests / 25 suites passed；`make test-clt` → 3743 tests / 664 suites passed；`swift build`、`make format-check`、`make app` passed。隔离 bundle preload 成功，Gemma 实测 `templateIgnores`；模型切换代码的受控 A→B→A（间隔 2 秒）为 `PICK_OK`，最终 AX 显示 A。
