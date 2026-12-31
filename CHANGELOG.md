@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2026-12-31
 
+**12-31 fix(wire): external tool collisions hand back to the caller**
+- 改进了:`InferenceOptions.callerOwnsDeclaredTools` 只在 Chat、Responses、Anthropic 外部 wire 及其 count 路由开启；原生 `DirectInferenceClient` 保持 registry-owned 默认。冲突名称现在使用 caller 的 schema 并 hand-back，不会在服务器 registry 中绕过 caller 的 sandbox 执行。
+- 证明:固定 seed 的 35B A/B 中，execute-on-collision 为 `calls=0 outputs=0 server_tools=2 unpublished=1`，hand-back 为 `calls=2 outputs=2 paired=2 token_outputs=1 server_tools=0 unpublished=0`，artifact 均正确。scoped 实现的正式 probe 64 同样为 `10 passed, 0 failed, 6 measured, 0 known-open`；相关测试 57 tests / 7 suites，完整测试 3929 tests / 695 suites，`make format-check` 通过。
+- 红门:新增 collision schema/ownership、count 路由和 native 默认测试；probe 64 要求按 `call_id` 配对且结果包含 seed，并把未发布 tool verdict 视为 wire round-trip 不通过，而不是用 artifact 成功掩盖。
+- 限制:Chat 和 Anthropic 的冲突接线与 Responses 共用同一选项，但目前只有 Responses 做了独立 live codex collision 验证。
+
 **12-31 fix(tools): codex-colliding exec schemas use router argument names**
 - 改进了:`exec_command` 对外声明 `cmd`/`workdir`/`timeout_ms`，`write_stdin` 对外声明 `session_id`/`chars`/`yield_time_ms`；解码边界同时接受旧 `command`/`cwd`/`timeoutSeconds` 和 `sessionId`/`data`/`yieldMs`，不改变 collision ownership。
 - 证明:旧 rollout 红样有 7 个 call/7 个 output，5 个 `exec_command` 缺 `cmd`、5 个配对 parse-error，仅 1 个配对输出含种子值；修后 `ExecCommand|ExecSessions|ToolSpecFullRegistry` → 53 tests / 11 suites passed。
@@ -22,7 +28,7 @@ or symbol), and heading dates are when the work landed (measured from git).
 - 改进了:`scripts/probes/64-codex-harness-wire.sh` 读取 rollout JSONL，按 `call_id` 配对 `function_call`/`function_call_output`，要求配对结果包含种子值；同时报告 rollout 文件/调用数、schema incompatible calls、server-side tool 数和 `tool_results_unpublished`，artifact 成功不再被误报为完整 wire round-trip。
 - 证明:最终 35B live run 的 `answer.txt` 精确对上、codex exit 0、1 次 `[responses]` assembly；rollout 文件 1 但 `calls=0 outputs=0`，服务器记录 2 次 server-side `exec_command` 和 `tool_results_unpublished=1`。Probe → 9 passed, 0 failed, 6 measured, 1 known-open。
 - 红门:旧 rollout 的 5 个缺 `cmd` 调用是红样；probe 会拒绝 schema incompatible call、invalid JSONL 或未配对/无种子值的输出才能声称 round-trip。`bash -n` 和最终 live probe 均已运行。
-- 限制:final rollout 没有 caller-facing call，不能把 `bad_exec=0` 当作 live schema 证明；owner 的 collision policy 和 verdict 字段仍开放。临时 hand-back A/B 未证明修复，已完整撤销。
+- 限制:该轮 final rollout 没有 caller-facing call，不能把 `bad_exec=0` 当作 live schema 证明；当时 owner 的 collision policy 和 verdict 字段仍开放，临时 hand-back A/B 未证明修复，已完整撤销。后续 scoped fix 见上一条。
 
 **12-31 fix(wire): chat 与 Responses 的未知 role 都在边界拒绝，合法 developer 与大小写角色保持可用**
 - 改进了:`ChatCompletionRequest.validatedMessages()` 和 `ResponsesWire.validateMessageRoles()` 在各自的 handler 边界校验 role，共享 `Message.validatedRole` / `normalizedRole`；只接受 `system/developer/user/assistant/tool`（不区分大小写并归一化）。chat 返回精确的 `messages[N].role`，Responses 保留原始 `input[N].role` 和原值；`developer` 仍走 instruction channel，不引入新的后端默认角色。

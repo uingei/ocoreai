@@ -656,7 +656,8 @@ func buildRouter(
         let countSurface = await toolSurfaceForCount(
             registry: enginePool.toolRegistry,
             declaredNames: countDeclaredNames,
-            declaredTools: countToolDefs)
+            declaredTools: countToolDefs,
+            callerOwnsDeclaredTools: true)
         let counted = try await countPromptTokens(
             messages,
             modelId: countRequest.model,

@@ -2256,7 +2256,8 @@ extension EnginePool {
             let (surface, localToolNames, route) = resolveToolSurface(
                 specs: registrySpecs,
                 declaredNames: options.declaredToolNames,
-                declaredSpecsJSON: options.declaredToolSpecsJSON)
+                declaredSpecsJSON: options.declaredToolSpecsJSON,
+                callerOwnsDeclaredTools: options.callerOwnsDeclaredTools)
             log.info(
                 "Tool surface [\(route)]: \(surface.count)/\(registrySpecs.count) injected")
             if !surface.isEmpty,

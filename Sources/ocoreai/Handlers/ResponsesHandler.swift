@@ -248,10 +248,12 @@ func responsesHandler(
         if toolChoice == "none" { return [] }
         return declaredTools?.map { $0.function.name }
     }()
+    let callerOwnsDeclaredTools = true
     let templateTools: [[String: any Sendable]] = await toolSurfaceForCount(
         registry: enginePool.toolRegistry,
         declaredNames: declaredToolNames,
-        declaredTools: declaredTools)
+        declaredTools: declaredTools,
+        callerOwnsDeclaredTools: callerOwnsDeclaredTools)
 
     var inputTokenCount: Int
     do {
@@ -307,6 +309,7 @@ func responsesHandler(
         enableReasoning: chatRequest.reasoning,
         declaredToolNames: declaredToolNames,
         declaredToolSpecsJSON: openAIToolSpecsJSON(from: declaredTools),
+        callerOwnsDeclaredTools: callerOwnsDeclaredTools,
         // An HTTP consumer cannot answer an `.ask` verdict, so gate verdicts fail closed
         // rather than park on the broker (the same routing as the other two faces).
         headless: true

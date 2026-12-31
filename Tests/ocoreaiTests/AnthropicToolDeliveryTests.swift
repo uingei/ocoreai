@@ -311,6 +311,7 @@ struct AnthropicToolPathSourceTests {
             "hasNativeTools: declaredTools?.isEmpty == false",
             "declaredToolNames: declaredToolNames",
             "declaredToolSpecsJSON: openAIToolSpecsJSON(from: declaredTools)",
+            "callerOwnsDeclaredTools: callerOwnsDeclaredTools",
         ]
     )
     func declarationAssembly(marker: String) throws {

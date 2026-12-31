@@ -97,6 +97,33 @@ struct ToolDeclarationSurfaceTests {
         #expect((function?["description"] as? String) != "NOT the real description")
     }
 
+    @Test("external wire caller ownership hands back a collision with caller schema")
+    func callerOwnedCollisionUsesCallerSchema() async {
+        let specs = await registrySpecs()
+        let caller = ToolDef(
+            function: FunctionDef(
+                name: "read_file", description: "caller schema",
+                parameters: ["type": AnyCodable("object")]))
+        let (surface, localNames, route) = resolveToolSurface(
+            specs: specs, declaredNames: ["read_file"],
+            declaredSpecsJSON: openAIToolSpecsJSON(from: [caller]),
+            callerOwnsDeclaredTools: true)
+        #expect(localNames.isEmpty, "a wire collision must not execute in our registry")
+        #expect(names(surface) == ["read_file"])
+        let function = surface.first?["function"] as? [String: any Sendable]
+        #expect((function?["description"] as? String) == "caller schema")
+        #expect(route.contains("0 local + 1 caller-owned of 1"), "route was \(route)")
+    }
+
+    @Test("caller ownership without a caller spec keeps registry execution")
+    func callerOwnershipWithoutSpecKeepsRegistryFallback() async {
+        let specs = await registrySpecs()
+        let (_, localNames, _) = resolveToolSurface(
+            specs: specs, declaredNames: ["read_file"],
+            callerOwnsDeclaredTools: true)
+        #expect(localNames == ["read_file"] as Set<String>)
+    }
+
     @Test("no declaration still means zero tools (10-06 flip preserved)")
     func nilAndEmptyStillZero() async {
         let specs = await registrySpecs()

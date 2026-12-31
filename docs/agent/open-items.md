@@ -1149,9 +1149,9 @@ it waits honestly; every behavior change named here rides an existing flag or re
   resolved host:port, the on/off lever, and honest copy for the busy-port case — the boundary stays as measured
   (loopback bind, `interactive` approval default, CORS/browser write off, rate limits on). New surfaces are
   frozen while the adoption line is flat, so this is a named debt, not a free pass.
-- **`/v1/responses` decides tool ownership by name collision: a registry-colliding declared name
-  runs in OUR registry (the caller's own sandbox bypassed), a caller-only name hands back per the
-  OpenAI contract**. Measured 12-16 round 1 (serve lane, `OCOREAI_APPROVAL_POLICY=auto`, codex-cli
+- **`/v1/responses` collision ownership was the remaining wire defect — resolved 12-31.** Before
+  the fix, a registry-colliding declared name ran in OUR registry (the caller's own sandbox bypassed),
+  while a caller-only name hands back per the OpenAI contract. Measured 12-16 round 1 (serve lane, `OCOREAI_APPROVAL_POLICY=auto`, codex-cli
   0.162.1, 35B arm): the seeded fix completed (`git diff` carried the one-line fix,
   `python3 test_discount.py` printed `OK` at exit 0), but the engine executed it server-side
   (`Tool 'exec_command' auto-approved (policy: auto)` ×7; the face's own
@@ -1185,16 +1185,13 @@ it waits honestly; every behavior change named here rides an existing flag or re
   caller-only name (the existing seam; the pure OpenAI shape), or refuse the collision by name.
   Either way the verdict field (`tool_results_unpublished`) is a wire promise. Instrument: the
   runbook's codex wedge recipe + the rollout jsonl read.
-  **12-31 schema and measurement follow-up —** the old rollout was the red sample for schema drift:
-  5 of 7 `exec_command` calls lacked codex's required `cmd`, producing paired parse errors. The
-  boundary now advertises codex's `cmd`/`workdir`/`timeout_ms` and `session_id`/`chars`/`yield_time_ms`
-  names while decoding the legacy ocoreai keys; this does not decide collision ownership. The earlier
-  `--json`-only reading was the wrong evidence source for caller-facing calls. Final probe 64's 35B
-  run delivered the exact `answer.txt` and exited 0, but its rollout file contained zero
-  `function_call`/`function_call_output` items while the server executed two `exec_command` calls and
-  logged `tool_results_unpublished=1`. Artifact success is therefore not a wire round-trip; the
-  collision policy and verdict field remain owner-held open. A temporary hand-back A/B did not resolve
-  the task and was reverted.
+  **Resolved 12-31:** external wire declarations use `callerOwnsDeclaredTools`; native
+  `DirectInferenceClient` keeps the registry-owned default. The fixed-seed 35B A/B convicted the old
+  arm (`calls=0 outputs=0 server_tools=2 unpublished=1`) and proved hand-back (`calls=2 outputs=2
+  paired=2 token_outputs=1 server_tools=0 unpublished=0`). The scoped implementation then passed
+  formal probe 64 with the same round-trip shape and `10 passed, 0 failed, 6 measured, 0 known-open`.
+  Artifact success alone is still not accepted as wire proof. Chat and Anthropic share the wiring,
+  but their collision arms have not had a separate live codex run.
 - **The on-disk embedder cannot load at all — yet every wire turn still indexes it, and
   `/v1/embeddings` answers the retry-baiting 503**. Measured 12-16 (two wedge runs + a direct
   curl): both embedder checkpoints on disk fail against the pin's `LFM2BidirectionalModel` —

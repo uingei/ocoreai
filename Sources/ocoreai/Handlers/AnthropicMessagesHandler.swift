@@ -279,13 +279,14 @@ func anthropicMessagesHandler(
         if toolChoice == "none" { return [] }
         return declaredTools?.map { $0.function.name }
     }()
-    /// The surface the engine will render, from the same choke the engine reaches it
-    /// through: registry spec wins per name, a declared name this server does not
-    /// register renders the caller's own schema.
+    let callerOwnsDeclaredTools = true
+    /// The surface the engine will render, from the same choke and ownership policy
+    /// the engine receives below.
     let templateTools: [[String: any Sendable]] = await toolSurfaceForCount(
         registry: enginePool.toolRegistry,
         declaredNames: declaredToolNames,
-        declaredTools: declaredTools)
+        declaredTools: declaredTools,
+        callerOwnsDeclaredTools: callerOwnsDeclaredTools)
 
     /// Input token count (metrics). Tokenize or CJK-heuristic (chat Phase 3).
     /// On the MLX axis the tokenizer registry is empty (real tokenizer lives in
@@ -382,6 +383,7 @@ func anthropicMessagesHandler(
         // The caller's own parameter schemas, so a tool this server does not register is
         // still declarable (and its call still deliverable to the caller).
         declaredToolSpecsJSON: openAIToolSpecsJSON(from: declaredTools),
+        callerOwnsDeclaredTools: callerOwnsDeclaredTools,
         // Wire HTTP consumer, `.interactive` cannot be asked of an external
         // process: gate `.ask` verdicts fail-closed instead of parking on the
         // broker (codex `codex-rs/exec/src/lib.rs:566` headless → Never).

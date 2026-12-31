@@ -115,4 +115,17 @@ struct ToolWhitelistSurfaceTests {
         // Both are registry names here: nothing on this surface is caller-owned.
         #expect(localNames == ["exec_command", "write_file"] as Set<String>)
     }
+
+    @Test("counting surface follows caller ownership for a collision")
+    func countingSurfaceFollowsCallerOwnership() async {
+        let registry = await makeRegistry()
+        let caller = ToolDef(
+            function: FunctionDef(
+                name: "read_file", description: "caller count schema", parameters: nil))
+        let surface = await toolSurfaceForCount(
+            registry: registry, declaredNames: ["read_file"], declaredTools: [caller],
+            callerOwnsDeclaredTools: true)
+        let function = surface.first?["function"] as? [String: any Sendable]
+        #expect((function?["description"] as? String) == "caller count schema")
+    }
 }

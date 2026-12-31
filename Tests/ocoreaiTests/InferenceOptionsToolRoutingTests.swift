@@ -18,6 +18,12 @@ import Testing
 @Suite("InferenceOptions.toolRouting — native/HTTP contract parity")
 struct InferenceOptionsToolRoutingTests {
 
+    @Test("native options default to registry ownership")
+    func nativeOptionsDefaultToRegistryOwnership() {
+        #expect(InferenceOptions().callerOwnsDeclaredTools == false)
+        #expect(InferenceOptions(callerOwnsDeclaredTools: true).callerOwnsDeclaredTools)
+    }
+
     @Test("nil tools → no native routing, nil whitelist (behavior-identical passthrough)")
     func nilTools() {
         let r = InferenceOptions.toolRouting(from: nil)

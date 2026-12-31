@@ -648,13 +648,13 @@ Fails when: a numeric JSON-RPC id is refused or echoed as a string, `tools/list`
     `/v1/responses` face? The 11-28 measurement (codex-cli 0.162.1: no turn at all, five
     `Reconnecting...` lines, `ERROR: unexpected status 404 ... POST /v1/responses does not exist`)
     re-run with house wiring; §3 reproduces the exact 11-28 shape as a tripwire, red with codex's
-    own words quoted. Until this file runs green, "codex can reach us" stays contract inference,
-    not a measured fact (the open-items Codex row's only remaining debt).
+    own words quoted. The current scoped ownership fix makes the live round-trip green as well:
+    the 35B run completes three served turns and records two caller-facing calls with paired outputs.
     §4 separately reports artifact delivery and the wire round-trip: it reads codex's rollout
     JSONL, pairs calls and outputs by `call_id`, and requires a paired result containing the seeded
     value. It reports rollout file/call counts and schema-incompatible exec arguments separately
-    from server-side tool execution and `tool_results_unpublished`; the latter remains known-open
-    rather than being inferred away from the answer file alone.
+    from server-side tool execution and `tool_results_unpublished`; artifact success alone remains
+    only a task-success note, never a substitute for the paired wire result.
     Fails when: the installed `codex-cli` cannot complete a turn against the live face — a refused
     handshake, a status storm, or a turn that never reaches a completion — quoted verbatim from
     codex's output. It also fails on invalid rollout JSONL or exec calls missing the router-required

@@ -476,11 +476,13 @@ func chatCompletionsHandler(
         /// by the whole schema block, and this is the number Phase 3.5's context-window
         /// wall and `get_context_remaining` budget on (measured 11-27 on a real 12-tool
         /// request: 5 410 counted against 12 577 prefilled).
+        let callerOwnsDeclaredTools = true
         let countSurface = await toolSurfaceForCount(
             registry: enginePool.toolRegistry,
             declaredNames:
                 request.toolChoice == "none" ? [] : request.tools?.map { $0.function.name },
-            declaredTools: effectiveTools(from: request))
+            declaredTools: effectiveTools(from: request),
+            callerOwnsDeclaredTools: callerOwnsDeclaredTools)
 
         /// Phase 3: Tokenize messages for prompt token count.
         /// (Token count needed for metrics; actual inference passes messages directly on MLX path.)
@@ -765,13 +767,14 @@ func chatCompletionsHandler(
         /// Names in this turn's declaration that the local registry can execute.
         /// Everything else is still declared to the model. The caller executes it.
         let locallyExecutableToolNames: Set<String> = await {
-            guard let tools = effectiveTools, !tools.isEmpty else { return [] }
             guard let registry = enginePool.toolRegistry else { return [] }
-            let registryNames = Set(await registry.listTools())
-            return Set(
-                tools.compactMap { def in
-                    registryNames.contains(def.function.name) ? def.function.name : nil
-                })
+            let registrySpecs = await registry.toToolSpecs()
+            return resolveToolSurface(
+                specs: registrySpecs,
+                declaredNames: declaredToolNames,
+                declaredSpecsJSON: openAIToolSpecsJSON(from: effectiveTools),
+                callerOwnsDeclaredTools: callerOwnsDeclaredTools
+            ).localNames
         }()
         // One rule for both faces of the product; forcing belongs to `tool_choice`,
         // never to the presence of `tools[]` (see `shouldConstrainOutput`).
@@ -834,9 +837,10 @@ func chatCompletionsHandler(
             // choke (`resolveToolSurface`). Never the implicit full surface.
             // `tool_choice: "none"` → [] → same zero surface.
             declaredToolNames: declaredToolNames,
-            // The caller's own schemas, so a name this server does not register
-            // is still declared to the model instead of vanishing (10-18).
+            // The caller's own schemas preserve foreign declarations and, on this
+            // wire, win collisions so the caller retains execution ownership.
             declaredToolSpecsJSON: openAIToolSpecsJSON(from: effectiveTools),
+            callerOwnsDeclaredTools: callerOwnsDeclaredTools,
             // Wire HTTP consumer (external process), not the in-app GUI:
             // `.interactive` approval cannot be asked of a wire consumer →
             // fail-closed deny at the gate instead of parking on the broker

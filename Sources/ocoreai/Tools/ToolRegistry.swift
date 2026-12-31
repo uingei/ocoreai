@@ -109,16 +109,19 @@ func declaredToolSpecs(fromJSON json: String?) -> [[String: any Sendable]] {
 /// Declaration, grammar and validation keep to one truth set; execution
 /// ownership is a separate axis, not a reason to hide the declaration.
 ///
-/// A registered name keeps the registry's schema (it is the schema this server
-/// actually enforces at dispatch); a caller-only name carries the caller's.
+/// By default a registered name keeps the registry's schema (it is the schema this
+/// server actually enforces at dispatch); a caller-only name carries the caller's.
+/// External wire callers can instead opt into caller ownership, in which case their
+/// spec wins a collision and the name is not locally executable.
 ///
 /// `route` mirrors the engine log tags (`full route` / `whitelist route` /
 /// `no-tools route`) so the log line is a testable assertion, not prose, and
-/// reports the local/caller-only split rather than a count that hides it.
+/// reports the local/caller-owned split rather than a count that hides it.
 func resolveToolSurface(
     specs: [[String: any Sendable]],
     declaredNames: [String]?,
-    declaredSpecsJSON: String? = nil
+    declaredSpecsJSON: String? = nil,
+    callerOwnsDeclaredTools: Bool = false
 ) -> (surface: [[String: any Sendable]], localNames: Set<String>, route: String) {
     let declaredSpecs = declaredToolSpecs(fromJSON: declaredSpecsJSON)
     guard let declared = declaredNames else {
@@ -152,21 +155,25 @@ func resolveToolSurface(
     var seen: Set<String> = []
     var surface: [[String: any Sendable]] = []
     var localNames: Set<String> = []
-    var callerOnly = 0
+    var callerOwned = 0
     for name in declared {
         guard seen.insert(name).inserted else { continue }
-        if let spec = registryByName[name] {
+        if callerOwnsDeclaredTools, let spec = callerByName[name] {
+            surface.append(spec)
+            callerOwned += 1
+        } else if let spec = registryByName[name] {
             surface.append(spec)
             localNames.insert(name)
         } else if let spec = callerByName[name] {
             surface.append(spec)
-            callerOnly += 1
+            callerOwned += 1
         }
     }
+    let callerLabel = callerOwnsDeclaredTools ? "caller-owned" : "caller-only"
     return (
         surface,
         localNames,
-        "whitelist route (\(localNames.count) local + \(callerOnly) caller-only of \(declared.count))"
+        "whitelist route (\(localNames.count) local + \(callerOwned) \(callerLabel) of \(declared.count))"
     )
 }
 
@@ -178,7 +185,8 @@ func resolveToolSurface(
 func toolSurfaceForCount(
     registry: ToolRegistry?,
     declaredNames: [String]?,
-    declaredTools: [ToolDef]?
+    declaredTools: [ToolDef]?,
+    callerOwnsDeclaredTools: Bool = false
 ) async -> [[String: any Sendable]] {
     guard let declaredNames, !declaredNames.isEmpty else { return [] }
     let registrySpecs: [[String: any Sendable]] =
@@ -186,7 +194,8 @@ func toolSurfaceForCount(
     return resolveToolSurface(
         specs: registrySpecs,
         declaredNames: declaredNames,
-        declaredSpecsJSON: openAIToolSpecsJSON(from: declaredTools)
+        declaredSpecsJSON: openAIToolSpecsJSON(from: declaredTools),
+        callerOwnsDeclaredTools: callerOwnsDeclaredTools
     ).surface
 }
 
