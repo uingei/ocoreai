@@ -936,6 +936,7 @@ final class ACPAgent {
             messages: transcript,
             tools: tools,
             sessionId: sessionId,
+            workspaceDirectory: sessions[sessionId]?.cwd,
             cancellation: cancellation)
 
         var payload: Data

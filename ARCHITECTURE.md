@@ -34,6 +34,10 @@
   cache (`approvalCacheKey`) and hooks. Reasoning tokens are bounded by upstream alone
   (`GenerationComponents.applyingThinkingBudget`, `Engine/EngineInferenceSupport.swift`); this repo
   adds no prompt-side reasoning heuristic.
+- **Per-turn workspace**, `InferenceRequest` and `InferenceOptions` carry an optional explicit cwd
+  into `ToolRegistry.call`; `SessionWorkspace` installs it as a task-local override so concurrent
+  ACP sessions never inherit each other's global directory. Nil preserves the existing GUI/wire
+  fallback.
 - **UI**, `UI/` (SwiftUI, `@MainActor`), sessions in SQLite + FTS5; `Multimodal/` for capture,
   hearing (`StreamingConfig` window geometry) and speech.
 

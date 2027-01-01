@@ -377,6 +377,8 @@ struct InferenceOptions: Codable {
     /// Engine toolDispatch closure reads this and forwards it to
     /// `ToolRegistry.call(..., headless:)`.
     var headless: Bool = false
+    /// Explicit per-turn workspace used by tools and workspace-aware handlers.
+    var workspaceDirectory: String? = nil
 
     init(
         maxTokens: Int? = nil, includeLogits: Bool = false, useGuidedGeneration: Bool = false,
@@ -387,7 +389,8 @@ struct InferenceOptions: Codable {
         declaredToolSpecsJSON: String? = nil,
         callerOwnsDeclaredTools: Bool = false,
         forcedContinuation: [Int32]? = nil,
-        headless: Bool = false, midTurnSteer: Bool = false
+        headless: Bool = false, midTurnSteer: Bool = false,
+        workspaceDirectory: String? = nil
     ) {
         self.maxTokens = maxTokens
         self.includeLogits = includeLogits
@@ -404,6 +407,7 @@ struct InferenceOptions: Codable {
         self.forcedContinuation = forcedContinuation
         self.headless = headless
         self.midTurnSteer = midTurnSteer
+        self.workspaceDirectory = workspaceDirectory
     }
 
     init() {}

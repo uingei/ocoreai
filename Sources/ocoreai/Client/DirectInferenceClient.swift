@@ -28,6 +28,8 @@ struct InferenceRequest {
     let systemPrompt: String?
     let tools: [ToolDef]?
     let sessionId: String?
+    /// Explicit per-turn workspace. Nil preserves the active session/global fallback.
+    let workspaceDirectory: String?
 
     /// Sampling parameters (Double to match EnginePool / SamplingConfiguration)
     let temperature: Double?
@@ -66,6 +68,7 @@ struct InferenceRequest {
         maxTokens: Int? = nil,
         stopSequences: [String]? = nil,
         sessionId: String? = nil,
+        workspaceDirectory: String? = nil,
         cancellation: InferenceCancellation? = nil,
         reasoning: Bool? = nil,
         reasoningLevel: String? = nil,
@@ -82,6 +85,7 @@ struct InferenceRequest {
         self.maxTokens = maxTokens
         self.stopSequences = stopSequences
         self.sessionId = sessionId
+        self.workspaceDirectory = workspaceDirectory
         self.cancellation = cancellation
         self.reasoning = reasoning
         self.reasoningLevel = reasoningLevel
@@ -303,6 +307,7 @@ extension DirectInferenceClient {
             // workspace chain the wire lanes no longer do: the person at the box chose the
             // directory, and relative paths anchor there (`WorkspaceContext` 10-22 measurement).
             workspaceContextEnabled: true,
+            workspaceDirectory: request.workspaceDirectory,
         )
         let fullMessages = try await messageBuilder.buildMessages(context: context)
 
@@ -418,6 +423,7 @@ extension DirectInferenceClient {
             declaredToolNames: toolRouting.declaredToolNames,
             declaredToolSpecsJSON: toolRouting.declaredToolSpecsJSON,
             midTurnSteer: request.midTurnSteer,
+            workspaceDirectory: request.workspaceDirectory,
         )
 
         // Phase 5: Dispatch inference
@@ -625,6 +631,7 @@ extension DirectInferenceClient {
             // workspace chain the wire lanes no longer do: the person at the box chose the
             // directory, and relative paths anchor there (`WorkspaceContext` 10-22 measurement).
             workspaceContextEnabled: true,
+            workspaceDirectory: request.workspaceDirectory,
         )
         let fullMessages = try await messageBuilder.buildMessages(context: context)
 
@@ -733,6 +740,7 @@ extension DirectInferenceClient {
             declaredToolNames: toolRouting.declaredToolNames,
             declaredToolSpecsJSON: toolRouting.declaredToolSpecsJSON,
             midTurnSteer: request.midTurnSteer,
+            workspaceDirectory: request.workspaceDirectory,
         )
 
         // Phase 5: Dispatch inference. Direct stream via generateFromMessages

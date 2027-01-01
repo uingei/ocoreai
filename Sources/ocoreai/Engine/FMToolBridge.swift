@@ -79,7 +79,8 @@ struct FMToolProxy: FoundationModels.Tool {
         toolSpecs: [[String: any Sendable]],
         log logger: Logging.Logger,
         headless: Bool = false,
-        turnToken: String? = nil
+        turnToken: String? = nil,
+        workspaceDirectory: String? = nil
     ) -> [any FoundationModels.Tool] {
         var result: [any FoundationModels.Tool] = []
         for spec in toolSpecs {
@@ -103,7 +104,7 @@ struct FMToolProxy: FoundationModels.Tool {
                     do {
                         return try await registry.call(
                             toolName, arguments: args, headless: headless,
-                            turnToken: turnToken)
+                            turnToken: turnToken, workspaceDirectory: workspaceDirectory)
                     } catch {
                         // Tool-failure recovery (codex semantics, mirrors the
                         // MLX path EngineInference L2683-2690): a handler-level

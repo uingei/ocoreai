@@ -57,6 +57,27 @@ private func makeFixtureNoRegistry() async throws -> MessageBuilder {
 
 @Suite("MessageBuilder — Phase 1-4: system prompt injection")
 struct SystemPromptInjectionTests {
+    @Test("an explicit workspace overrides the ambient session directory")
+    func explicitWorkspaceOverridesAmbientDirectory() async throws {
+        let lease = await ProcessGlobalLease()
+        defer { lease.release() }
+        SessionWorkspace.setDirectory("/tmp/global-b")
+        let builder = try await makeFixture()
+        let messages = try await builder.buildMessages(
+            context: MessageBuilderContext(
+                modelId: "test",
+                rawMessages: [Message(role: "user", content: "hello")],
+                userSystemPrompt: nil,
+                tools: nil,
+                sessionId: "session-a",
+                workspaceContextEnabled: true,
+                workspaceDirectory: "/tmp/session-a"))
+        let text = messages.first(where: { $0.role == "system" })?.textContent() ?? ""
+
+        #expect(text.contains("working_directory: /tmp/session-a"))
+        #expect(!text.contains("working_directory: /tmp/global-b"))
+    }
+
     @Test("buildMessages prepends system message")
     func prependsSystem() async throws {
         let builder = try await makeFixture()

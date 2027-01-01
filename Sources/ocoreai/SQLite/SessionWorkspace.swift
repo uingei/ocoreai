@@ -29,6 +29,10 @@
 import Foundation
 
 enum SessionWorkspace {
+    /// Per-turn override installed by `ToolRegistry.call` at the dispatch chokepoint.
+    /// Nil preserves the process's active-session/global fallback.
+    @TaskLocal static var workspaceDirectory: String?
+
     // MARK: - Active session directory (atomic, lock-guarded singleton)
 
     /// `@unchecked Sendable`: every mutable touch (`_directory`) is
@@ -53,7 +57,8 @@ enum SessionWorkspace {
 
     /// The active session's working directory, or nil (→ global fallback).
     static func currentDirectory() -> String? {
-        ActiveDirectory.shared.get()
+        if let directory = workspaceDirectory { return directory }
+        return ActiveDirectory.shared.get()
     }
 
     /// Set (or clear with nil) the active session's working directory.

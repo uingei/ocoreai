@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2027-01-01
 
+**01-02 fix(harness): keep each ACP turn on its own workspace**
+- 改进了:`InferenceRequest`/`InferenceOptions` 将可选 `workspaceDirectory` 传过 DirectInferenceClient、MessageBuilder 和 EngineInference，ACP 的 `runTurn` 提供当前 session 的 cwd；`ToolRegistry.call` 在整个调用（含安全钩子）内安装 task-local 覆盖，并发 session 不再继承全局 cwd，nil 仍保留原有 GUI/wire 回退。
+- 证明:修前显式 `/tmp/session-a` 被全局 `/tmp/global-b` 覆盖；修后 `ToolWorkspaceIsolationTests` → 2 tests / 1 suite passed，相关工具/ACP/message 套件 → 111 tests / 28 suites passed，完整 `make test` → 3947 tests / 700 suites passed;`make format-check` 和 `swift build` 通过。
+- 红门:显式 workspace 必须覆盖变化后的全局值；并发调用必须各自保留自己的 cwd；默认调用必须仍读全局回退；删除传播或 task-local 包装会让对应测试变红。
+- 限制:这是确定性 seam 测试，未进行真实 ACP subprocess、多 session live 工具调用或真实模型验证；ACP session/new/load 对其他 lane 的全局 anchor 行为未改变。
+
 **01-02 fix(acp): accept baseline resource_link prompt blocks**
 - 改进了:`ACPPromptBlock` 解码 `resource_link` 的 `uri`/`name`/`title`，`renderPromptBlocks` 将其转换为明确的 `[title/name](uri)` 文本引用，不再拒绝 ACP v1 baseline 内容；缺少必填标识时按名称拒绝，embedded text 行为不变。
 - 证明:修前用例复现为 `resource_link` 被拒绝；修后 `make test FILTER=ACPPromptContentTests` → 4 tests / 1 suite passed，`make test FILTER=ACP` → 40 tests / 12 suites passed，完整 `make test` → 3944 tests / 699 suites passed;`make format-check` 通过。

@@ -59,6 +59,8 @@ struct MessageBuilderContext {
     /// GUI/ACP direct lane states true (it IS this server's agent), the wire lanes pass
     /// ``WorkspaceContext/wireInstructionsEnabled(environment:)``, and a summarizer gets none by construction.
     var workspaceContextEnabled: Bool = false
+    /// Explicit per-turn cwd. Nil uses the active session/global fallback.
+    var workspaceDirectory: String? = nil
 }
 
 // MARK: - Instruction-role extraction
@@ -244,7 +246,8 @@ actor MessageBuilder {
         // working directory (worktree session) or the configured working directory
         // (AGENTS.md discovery); empty when neither is set.
         let workspaceCwd =
-            SessionWorkspace.currentDirectory()
+            context.workspaceDirectory
+            ?? SessionWorkspace.currentDirectory()
             ?? WorkspaceContext.configuredDirectory()
             ?? ""
         let workspaceSection =

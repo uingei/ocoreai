@@ -2354,7 +2354,8 @@ extension EnginePool {
                     if !surface.isEmpty {
                         let fmToolsArray = FMToolProxy.tools(
                             from: registry, toolSpecs: surface, log: log,
-                            headless: options.headless, turnToken: turnToken)
+                            headless: options.headless, turnToken: turnToken,
+                            workspaceDirectory: options.workspaceDirectory)
                         fmTools = fmToolsArray
                         log.info(
                             "Injected \(fmToolsArray.count) tools into FM session [\(route)]")
@@ -2791,6 +2792,7 @@ extension EnginePool {
                             headless: headless,
                             conversationKey: convKey,
                             turnToken: turnToken,
+                            workspaceDirectory: options.workspaceDirectory,
                             onExecutionStart: { execStart.instant = $0 }
                         )
                     } catch let error as ToolError {
@@ -3981,6 +3983,7 @@ extension EnginePool {
                                         try await toolRegistry?.call(
                                             toolCall.function.name, arguments: argsString,
                                             conversationKey: convKey, turnToken: turnToken,
+                                            workspaceDirectory: options.workspaceDirectory,
                                             onExecutionStart: { mtpExecStart.instant = $0 })
                                         ?? "[\(toolCall.function.name): tool registry not available]"
                                 }

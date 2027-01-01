@@ -614,6 +614,8 @@ actor ToolRegistry {
     ///     waiting tool can tell whose input may end its wait. `nil` (an inbound MCP
     ///     `tools/call`, a proactive GUI read, a unit harness) means no conversation owns it,
     ///     and the tool must not claim session-scoped behaviour.
+    ///   - workspaceDirectory: Explicit per-turn cwd. Nil preserves the active session/global
+    ///     fallback; a non-nil value covers the whole call, including security hooks.
     ///   - onExecutionStart: Called once with the clock instant the **execution window** opens,
     ///     after the approval decision, so a human's thinking time is never billed to the tool
     ///     (codex #57207 attributes the approval wait apart; the transcript chip is named for the
@@ -621,6 +623,26 @@ actor ToolRegistry {
     /// - Returns: Tool result string
     /// - Throws: ``ToolError`` on validation or execution failure
     func call(
+        _ name: String, arguments: String, caller: String = "unknown", headless: Bool = false,
+        conversationKey: String? = nil, turnToken: String? = nil,
+        workspaceDirectory: String? = nil,
+        onExecutionStart: (@Sendable (ContinuousClock.Instant) -> Void)? = nil
+    ) async throws -> String {
+        guard let workspaceDirectory else {
+            return try await callImpl(
+                name, arguments: arguments, caller: caller, headless: headless,
+                conversationKey: conversationKey, turnToken: turnToken,
+                onExecutionStart: onExecutionStart)
+        }
+        return try await SessionWorkspace.$workspaceDirectory.withValue(workspaceDirectory) {
+            try await callImpl(
+                name, arguments: arguments, caller: caller, headless: headless,
+                conversationKey: conversationKey, turnToken: turnToken,
+                onExecutionStart: onExecutionStart)
+        }
+    }
+
+    private func callImpl(
         _ name: String, arguments: String, caller: String = "unknown", headless: Bool = false,
         conversationKey: String? = nil, turnToken: String? = nil,
         onExecutionStart: (@Sendable (ContinuousClock.Instant) -> Void)? = nil
