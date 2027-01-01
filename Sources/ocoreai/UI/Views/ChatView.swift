@@ -97,6 +97,7 @@ struct ChatView: View {
     // Note: model selection stays view-local (selection state, not user content)
     @State private var currentModel = ""
     @State private var activeTask: Task<Void, Never>? = nil
+    @State private var steerTask: Task<Void, Never>? = nil
     // NB: composer draft (chatState.inputText / pendingAttachments) lives in `ChatState.shared`,
     // lifted out of view-local @State so it survives TabDetailView recreation
     // (codex #46750 "preserve startup drafts"). Do NOT reintroduce @State copies.
@@ -1079,9 +1080,20 @@ struct ChatView: View {
         // failure mode; Hermes-style steering is the fix). Attachments/voice
         // do not steer (queue-only modalities need a fresh turn) → fall back.
         if isStreaming {
-            guard hasText, chatState.pendingAttachments.isEmpty else { return }
-            if chatState.submitSteer(text) {
-                chatState.inputText = ""
+            guard hasText, chatState.pendingAttachments.isEmpty, steerTask == nil else { return }
+            let originalInput = chatState.inputText
+            steerTask = Task { @MainActor in
+                let accepted = await chatState.submitSteer(text)
+                if accepted {
+                    // Do not erase text typed while the durable write was in flight.
+                    if chatState.inputText == originalInput {
+                        chatState.inputText = ""
+                    } else if chatState.inputText.hasPrefix(originalInput) {
+                        chatState.inputText = String(
+                            chatState.inputText.dropFirst(originalInput.count))
+                    }
+                }
+                steerTask = nil
             }
             return
         }
@@ -1646,14 +1658,16 @@ struct InferenceErrorOverlay: View {
                 }
                 Spacer()
                 // Retry button. Re-attempt inference with the last user input
-                Button {
-                    chatState.retryLastMessage()
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .foregroundStyle(theme.textSecondary)
+                if !chatState.steerPersistenceFailed {
+                    Button {
+                        chatState.retryLastMessage()
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .foregroundStyle(theme.textSecondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(StringKey.retryAction.l)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(StringKey.retryAction.l)
                 Button {
                     chatState.errorMessage = nil
                     chatState.refusedDownloadModelId = nil

@@ -135,7 +135,13 @@ final class ChatState {
     static let shared = ChatState()
     // internal (was private) so the test target can construct an isolated
     // instance via `@testable import ocoreai`. Same pattern as ContextStatusStore.
-    internal init() {}
+    internal init(sessionId: Int64? = nil, inferenceSessionId: String? = nil) {
+        self.sessionId = sessionId
+        self.inferenceSessionId = inferenceSessionId
+    }
+
+    /// Durable-write seam for steer admission tests. Production uses SessionCompressor.
+    internal var persistSteerHook: (@MainActor (Int64, String, String) async throws -> Void)?
 
     /// Composer draft (typed text + staged attachments). Lifted out of
     /// `ChatView`'s `@State` so it survives the `TabDetailView` switch that
@@ -163,13 +169,12 @@ final class ChatState {
     // MARK: - Mid-turn steering (Hermes-style)
     //
     // While a stream is active, the composer stays LIVE: sending routes here
-    // instead of being disabled. Each steer is (a) persisted as a user message
-    // immediately. Transcript truth, survives everything, and (b) enqueued to
-    // SteerQueue keyed by inferenceSessionId, the same convKey the engine
-    // drains at tool-loop boundaries. If the engine drains it this turn, the
-    // model course-corrects mid-flight; if not, it reaches the model via the
-    // persisted history on the next request. Either way: never lost, never
-    // silently swallowed.
+    // instead of being disabled. Each steer is persisted as a user message
+    // before it is enqueued to SteerQueue keyed by inferenceSessionId, the same
+    // convKey the engine drains at tool-loop boundaries. If the engine drains it
+    // this turn, the model course-corrects mid-flight; if not, it reaches the
+    // model via persisted history on the next request. A failed durable write is
+    // not admitted: the composer keeps the text and shows the failure.
 
     /// Composer text staged as steering while streaming (echoes the send,
     /// cleared by ChatView after enqueue). Rendered as a user bubble at enqueue
@@ -191,19 +196,66 @@ final class ChatState {
         inferenceSessionId
     }
 
-    /// Submit a mid-turn steer: persist to transcript + enqueue for this turn.
-    /// Returns false when there is no session key yet (composer stays the
-    /// fallback: caller re-fills inputText).
-    func submitSteer(_ text: String) -> Bool {
+    private var steerSubmissionInFlight = false
+
+    /// Submit a mid-turn steer only after its durable transcript row exists.
+    /// The session identity is captured before the first suspension so a later
+    /// session switch cannot redirect this write or admit a stale queue item.
+    func submitSteer(_ text: String) async -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let key = steerSessionKey else { return false }
-        let msg = ChatMessage(role: "user", content: "\(Self.steerBubbleMarker) \(trimmed)")
-        messages.append(msg)
-        Task { await persistMessage(role: "user", content: msg.content) }
-        SteerQueue.shared.enqueue(sessionKey: key, text: trimmed)
+        guard !trimmed.isEmpty, !steerSubmissionInFlight else { return false }
+        steerSubmissionInFlight = true
+        defer { steerSubmissionInFlight = false }
+        guard let key = steerSessionKey, let boundSessionID = sessionId else {
+            presentSteerPersistenceFailure()
+            return false
+        }
+        if steerPersistenceFailed {
+            errorMessage = nil
+        }
+        let content = "\(Self.steerBubbleMarker) \(trimmed)"
+        do {
+            if let persistSteerHook {
+                try await persistSteerHook(boundSessionID, "user", content)
+            } else {
+                guard let compressor else {
+                    Self.logger.warning("Steer persistence unavailable: no session compressor")
+                    presentSteerPersistenceFailure()
+                    return false
+                }
+                try await writeMessage(
+                    compressor: compressor,
+                    sessionId: boundSessionID,
+                    role: "user",
+                    content: content
+                )
+            }
+        } catch {
+            Self.logger.warning("Failed to persist steer: \(error.localizedDescription)")
+            presentSteerPersistenceFailure()
+            return false
+        }
+        guard sessionId == boundSessionID, steerSessionKey == key else {
+            Self.logger.info("Steer binding changed during durable write; not admitted")
+            return false
+        }
+        messages.append(ChatMessage(role: "user", content: content))
+        let enqueued = SteerQueue.shared.enqueue(sessionKey: key, text: trimmed)
         pendingSteerCount = SteerQueue.shared.pendingCount(sessionKey: key)
-        Self.logger.info("Steer queued (session \(key)): \(trimmed.prefix(60))")
+        if enqueued {
+            Self.logger.info("Steer queued (session \(key)): \(trimmed.prefix(60))")
+        } else {
+            // The durable row remains the next-request delivery path.
+            Self.logger.warning("Steer queue rejected; durable transcript will deliver it")
+        }
         return true
+    }
+
+    private func presentSteerPersistenceFailure() {
+        errorMessage = StringKey.steerPersistenceFailed.l
+        steerPersistenceFailed = true
+        modelNotReady = false
+        refusedDownloadModelId = nil
     }
 
     /// Engine drained steers mid-loop (called from DirectInferenceClient's
@@ -389,7 +441,13 @@ final class ChatState {
     /// Updated incrementally when </thinking> blocks close mid-stream,
     /// so the UI can render reasoning progressively instead of after completion.
     var currentReasoningText: String = ""
-    var errorMessage: String?
+    var errorMessage: String? {
+        didSet {
+            steerPersistenceFailed = false
+        }
+    }
+    /// Composer-admission failures retry through the composer, not retryLastMessage.
+    var steerPersistenceFailed = false
     /// True when the way out of the last failure is the Models page: a missing model
     /// (AppError.modelNotFound. Route to download) or one still loading (AppError.modelLoading,
     /// route to the bar that already reads `OcoreaiDownloadProgress`). The banner then gains the
@@ -1027,6 +1085,28 @@ final class ChatState {
         }
     }
 
+    private func writeMessage(
+        compressor: SessionCompressor,
+        sessionId: Int64,
+        role: String,
+        content: String,
+        toolCalls: [ToolCallRecord]? = nil,
+        reasoning: String? = nil,
+        truncated: Bool = false,
+        interrupted: Bool = false
+    ) async throws {
+        _ = try await compressor.addMessage(
+            sessionId: sessionId,
+            role: role,
+            content: content,
+            tokenCount: TokenEstimate.promptTokens(content),
+            toolCalls: toolCalls,
+            reasoning: reasoning,
+            truncated: truncated,
+            interrupted: interrupted
+        )
+    }
+
     /// Persist a single message to SQLite.
     /// - Parameter parts: Optional structured parts. Reasoning text and tool call records
     ///   are stored alongside the flat content for faithful round-trip persistence.
@@ -1040,11 +1120,11 @@ final class ChatState {
     ) async {
         guard let compressor, let sid = sessionId else { return }
         do {
-            _ = try await compressor.addMessage(
+            try await writeMessage(
+                compressor: compressor,
                 sessionId: sid,
                 role: role,
                 content: content,
-                tokenCount: TokenEstimate.promptTokens(content),
                 toolCalls: toolCalls,
                 reasoning: reasoning,
                 truncated: truncated,

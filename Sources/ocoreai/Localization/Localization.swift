@@ -373,6 +373,7 @@ public enum StringKey: String, CaseIterable, Sendable {
     case composerSteerLabel = "Composer.SteerLabel"
     case composerSteerHint = "Composer.SteerHint"
     case composerSteerQueued = "Composer.SteerQueued"
+    case steerPersistenceFailed = "Composer.SteerPersistenceFailed"
     case youLabel = "A11y.YouLabel"
     case ocoreaiLabel = "A11y.OcoreaiLabel"
     case suggestionHint = "A11y.SuggestionHint"
@@ -1015,6 +1016,8 @@ enum L10nTables {
         .composerSteerLabel: "Steer this turn",
         .composerSteerHint: "Send a course-correction to the running turn without stopping it",
         .composerSteerQueued: "Steering queued",
+        .steerPersistenceFailed:
+            "Couldn't save this steering message. Your text is still in the composer; try again.",
         .sendMessageLabel: "Send Message",
         .sendMessageHint: "Tap to send your message",
         .youLabel: "You",
@@ -1605,6 +1608,7 @@ enum L10nTables {
         .composerSteerLabel: "引导本轮",
         .composerSteerHint: "不打断当前回复，向进行中的一轮发送方向修正",
         .composerSteerQueued: "待引导",
+        .steerPersistenceFailed: "无法保存这次方向修正。文本仍在输入框中，请重试。",
         .sendMessageLabel: "发送消息",
         .sendMessageHint: "点击发送你的消息",
         .youLabel: "你",

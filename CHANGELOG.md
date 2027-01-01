@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2027-01-01
 
+**01-02 fix(ui): steer durable admission precedes execution**
+- 改进了:`ChatState.submitSteer` 捕获会话身份并等待 SQLite 写入成功后，才追加 transcript 并进入 `SteerQueue`；失败保留 composer 并显示本地化错误，写入期间的会话切换和并发提交不会写入其他会话或重复入队。
+- 证明:修前故障注入用例复现为 `accepted=true`、1 条气泡、1 条队列；修后 `make test FILTER=ChatStateSteerDurabilityTests` → 4 tests / 1 suite passed，完整 `make test` → 3940 tests / 698 suites passed;`swift build` 和 `make format-check` 通过。
+- 红门:失败写入必须是零气泡/零队列；成功写入必须先于 enqueue；binding change 和 in-flight second submission 分别覆盖；删除 await 或会话身份捕获会使对应测试变红。
+- 限制:这是确定性 seam 测试，未进行真实 GUI/AX 或真实模型 live 验证；普通 chat 的既有持久化行为未在本轮扩展。
+
 **01-02 fix(headless): make the shutdown ceiling safe for a detached thread**
 - 改进了:`HeadlessRuntime.shutdownCeilingSeconds` 标为 `nonisolated static let`，detached watchdog 不再捕获 MainActor-isolated static property，35 秒上限行为不变。
 - 证明:`make test FILTER='HeadlessServeModeTests'` → 7 tests / 1 suite passed，包含 `@Sendable` closure 的编译期隔离检查；release 构建通过且该 actor 警告消失；scripted headless wire probe → 55 passed, 0 failed，正常 SIGTERM 关闭完成。
