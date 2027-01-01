@@ -670,6 +670,13 @@ Fails when: a numeric JSON-RPC id is refused or echoed as a string, `tools/list`
     second turn pays zero extra load attempts (the pool's memo). Fails when: the refusal wears a
     retry code again, loses the factory's sentence, leaves the row advertising `ready`, or the
     memo lets a second load through.
+- `67-wire-collision-handoff.sh` — do Chat and Anthropic hand a registry-colliding declared tool
+    back to the caller instead of executing it in our registry? Uses a real ready checkpoint and
+    the caller's `exec_command`/`cmd` schema. It checks caller-facing `tool_calls`/`tool_use`,
+    `finish_reason`/`stop_reason`, the `0 local + 1 caller-owned` route, and server-side execution
+    or `tool_results_unpublished`. The current 35B run: 7 passed, 0 failed, 7 measured. A checkpoint
+    that does not produce the forced call is a model-quality NOTE by default;
+    `OCOREAI_REQUIRE_COLLISION_HANDOFF=1` makes that premise a hard gate.
 - `_lib.sh` — shared harness
 Fails when: —
 
@@ -711,6 +718,7 @@ Every file here keeps the contract `_lib.sh` documents:
 | `OCOREAI_PROBE_SLEEP_MS` | base duration for `21` (default 9000 — the three legs step down 1000 ms each so no two `(tool, args)` pairs are identical and the loop net cannot confound the timing legs) |
 | `OCOREAI_PROBE_STEER_DELAY` | seconds `21` waits before injecting its steer (default 1.5 — after the request started, so the head-of-handler drain has already run and a fast steered turn can only come from the wake path) |
 | `OCOREAI_REQUIRE_PREFIX_REUSE` | `1` turns the P1 measurement into a hard assertion |
+| `OCOREAI_REQUIRE_COLLISION_HANDOFF` | `1` makes probe 67 fail when either face does not produce a valid forced call; default records the model-quality measurement |
 | `OCOREAI_SESSION_POOL` | `0`/`false`/`off`/`no` starts the engine with no session pool — `17` uses it to reach the degraded lane on demand (memory pressure cannot be scheduled); the boot log must name it |
 | `OCOREAI_ENGINE_BUSY_WAIT` | seconds a second request waits for the inference lock before it is refused with 429 + `Retry-After` (default 20, clamp 0–120; `0` restores fail-fast) — `29` sets 3 so a 512-token turn overruns the window and an 8-token turn fits inside it |
 | `OCOREAI_PROBE_KEEP_LOGS` | `1` keeps the server log and prints its path |

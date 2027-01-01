@@ -11,13 +11,18 @@ release note and `README.md`, not this file. The live window holds the three mos
 under `[Unreleased]`; older rounds move verbatim to `CHANGELOG-archive.md` (greppable by date `**MM-DD`
 or symbol), and heading dates are when the work landed (measured from git).
 
-## [Unreleased], 2026-12-13 → 2026-12-31
+## [Unreleased], 2026-12-13 → 2027-01-01
+
+**01-01 test(probes): cover collision hand-back on Chat and Anthropic**
+- 改进了:新增 `scripts/probes/67-wire-collision-handoff.sh`，用真实 ready checkpoint 分别验证 Chat 和 Anthropic 的冲突工具 hand-back、caller schema、结构化调用和 finish/stop reason，并检查服务器执行及 unpublished verdict。
+- 证明:35B 实测两面均返回 caller-facing `exec_command` 调用，`routes=2 server_tools=0 unpublished=0`；probe → 7 passed, 0 failed, 7 measured, 0 known-open。
+- 红门:probe 会在任一面回到本地 registry、丢失 `cmd`、错误 finish/stop reason 或产生 unpublished verdict 时变红；模型未产出 forced call 默认记为 model-quality NOTE，`OCOREAI_REQUIRE_COLLISION_HANDOFF=1` 可把它变成硬门。
 
 **12-31 fix(wire): external tool collisions hand back to the caller**
 - 改进了:`InferenceOptions.callerOwnsDeclaredTools` 只在 Chat、Responses、Anthropic 外部 wire 及其 count 路由开启；原生 `DirectInferenceClient` 保持 registry-owned 默认。冲突名称现在使用 caller 的 schema 并 hand-back，不会在服务器 registry 中绕过 caller 的 sandbox 执行。
 - 证明:固定 seed 的 35B A/B 中，execute-on-collision 为 `calls=0 outputs=0 server_tools=2 unpublished=1`，hand-back 为 `calls=2 outputs=2 paired=2 token_outputs=1 server_tools=0 unpublished=0`，artifact 均正确。scoped 实现的正式 probe 64 同样为 `10 passed, 0 failed, 6 measured, 0 known-open`；相关测试 57 tests / 7 suites，完整测试 3929 tests / 695 suites，`make format-check` 通过。
 - 红门:新增 collision schema/ownership、count 路由和 native 默认测试；probe 64 要求按 `call_id` 配对且结果包含 seed，并把未发布 tool verdict 视为 wire round-trip 不通过，而不是用 artifact 成功掩盖。
-- 限制:Chat 和 Anthropic 的冲突接线与 Responses 共用同一选项，但目前只有 Responses 做了独立 live codex collision 验证。
+- 限制:该轮只有 Responses 做了独立 live codex collision 验证；后续 probe 67 已补齐 Chat 和 Anthropic 的实测覆盖。
 
 **12-31 fix(tools): codex-colliding exec schemas use router argument names**
 - 改进了:`exec_command` 对外声明 `cmd`/`workdir`/`timeout_ms`，`write_stdin` 对外声明 `session_id`/`chars`/`yield_time_ms`；解码边界同时接受旧 `command`/`cwd`/`timeoutSeconds` 和 `sessionId`/`data`/`yieldMs`，不改变 collision ownership。

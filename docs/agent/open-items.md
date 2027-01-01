@@ -1190,8 +1190,9 @@ it waits honestly; every behavior change named here rides an existing flag or re
   arm (`calls=0 outputs=0 server_tools=2 unpublished=1`) and proved hand-back (`calls=2 outputs=2
   paired=2 token_outputs=1 server_tools=0 unpublished=0`). The scoped implementation then passed
   formal probe 64 with the same round-trip shape and `10 passed, 0 failed, 6 measured, 0 known-open`.
-  Artifact success alone is still not accepted as wire proof. Chat and Anthropic share the wiring,
-  but their collision arms have not had a separate live codex run.
+  Artifact success alone is still not accepted as wire proof. Chat and Anthropic share the wiring
+  and are now covered by probe 67: its real-checkpoint run produced caller-facing calls on both
+  faces, with `routes=2 server_tools=0 unpublished=0` and `7 passed, 0 failed`.
 - **The on-disk embedder cannot load at all — yet every wire turn still indexes it, and
   `/v1/embeddings` answers the retry-baiting 503**. Measured 12-16 (two wedge runs + a direct
   curl): both embedder checkpoints on disk fail against the pin's `LFM2BidirectionalModel` —
