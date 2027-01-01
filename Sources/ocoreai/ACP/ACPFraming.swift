@@ -194,11 +194,15 @@ struct ACPPromptParams: Decodable, Equatable {
 }
 
 /// A prompt block, read as far as this build consumes one. `image`/`audio` decode but are refused
-/// by name at the turn, because `initialize` answers `image: false, audio: false`.
+/// by name at the turn, because `initialize` answers `image: false, audio: false`. Baseline
+/// `resource_link` blocks carry their top-level `uri`, `name`, and optional `title` for conversion.
 struct ACPPromptBlock: Decodable, Equatable {
     let type: String?
     let text: String?
     let resource: ACPResource?
+    let uri: String?
+    let name: String?
+    let title: String?
 }
 
 struct ACPResource: Decodable, Equatable {

@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2027-01-01
 
+**01-02 fix(acp): accept baseline resource_link prompt blocks**
+- 改进了:`ACPPromptBlock` 解码 `resource_link` 的 `uri`/`name`/`title`，`renderPromptBlocks` 将其转换为明确的 `[title/name](uri)` 文本引用，不再拒绝 ACP v1 baseline 内容；缺少必填标识时按名称拒绝，embedded text 行为不变。
+- 证明:修前用例复现为 `resource_link` 被拒绝；修后 `make test FILTER=ACPPromptContentTests` → 4 tests / 1 suite passed，`make test FILTER=ACP` → 40 tests / 12 suites passed，完整 `make test` → 3944 tests / 699 suites passed;`make format-check` 通过。
+- 红门:合法 link 必须保留名称和 URI；missing uri/name 必须被拒绝；embedded text 必须保持原格式；删除转换分支会让对应测试变红。
+- 限制:link 是文本引用，不自动读取本地文件或发起网络请求；binary embedded resource 的既有拒绝行为未本轮扩展，也没有进行真实 ACP subprocess live 验证。
+
 **01-02 fix(ui): steer durable admission precedes execution**
 - 改进了:`ChatState.submitSteer` 捕获会话身份并等待 SQLite 写入成功后，才追加 transcript 并进入 `SteerQueue`；失败保留 composer 并显示本地化错误，写入期间的会话切换和并发提交不会写入其他会话或重复入队。
 - 证明:修前故障注入用例复现为 `accepted=true`、1 条气泡、1 条队列；修后 `make test FILTER=ChatStateSteerDurabilityTests` → 4 tests / 1 suite passed，完整 `make test` → 3940 tests / 698 suites passed;`swift build` 和 `make format-check` 通过。

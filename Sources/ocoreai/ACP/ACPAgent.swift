@@ -831,11 +831,21 @@ final class ACPAgent {
     /// "invalid params".
     private var promptRefusal: String?
 
-    /// Text and embedded-context blocks become the turn's words; any other block type is refused by
-    /// name. `initialize` answers `image: false, audio: false`, so a client that sends one is out of
-    /// contract already, and a silently dropped image is the surface claiming more than it delivered.
+    /// Text, embedded-context, and baseline resource-link blocks become the turn's words; any other
+    /// block type is refused by name. `initialize` answers `image: false, audio: false`, so a client
+    /// that sends one is out of contract already, and a silently dropped image is the surface claiming
+    /// more than it delivered.
     private func renderPrompt(_ blocks: [ACPPromptBlock]) -> String? {
-        promptRefusal = nil
+        let result = Self.renderPromptBlocks(blocks)
+        promptRefusal = result.refusal
+        return result.text
+    }
+
+    /// Convert ACP content blocks without doing I/O. Resource links are baseline ACP input; the
+    /// text-only Fast Path carries their name and URI as an explicit reference.
+    internal nonisolated static func renderPromptBlocks(
+        _ blocks: [ACPPromptBlock]
+    ) -> (text: String?, refusal: String?) {
         var pieces: [String] = []
         for block in blocks {
             switch block.type {
@@ -845,28 +855,40 @@ final class ACPAgent {
                 if let embedded = block.resource?.text, !embedded.isEmpty {
                     pieces.append("«\(block.resource?.uri ?? "resource")»\n\(embedded)")
                 } else if let uri = block.resource?.uri {
-                    promptRefusal =
+                    return (
+                        nil,
                         "prompt carries a resource with no embedded text (\(uri)) and "
-                        + "this agent fetches no URIs of its own"
-                    return nil
+                            + "this agent fetches no URIs of its own"
+                    )
                 }
             case "resource_link":
-                promptRefusal =
-                    "prompt carries a resource_link; this agent declares "
-                    + "embeddedContext only — send the content as a \"resource\" block"
-                return nil
+                guard
+                    let uri = block.uri?.trimmingCharacters(in: .whitespacesAndNewlines),
+                    !uri.isEmpty,
+                    let name = block.name?.trimmingCharacters(in: .whitespacesAndNewlines),
+                    !name.isEmpty
+                else {
+                    return (nil, "prompt carries a resource_link without non-empty uri and name")
+                }
+                var label = name
+                if let title = block.title?.trimmingCharacters(in: .whitespacesAndNewlines),
+                    !title.isEmpty
+                {
+                    label = title
+                }
+                pieces.append("[\(label)](\(uri))")
             default:
-                promptRefusal =
+                return (
+                    nil,
                     "prompt block type \"\(block.type ?? "missing")\" is not accepted "
-                    + "(initialize answers image: false, audio: false)"
-                return nil
+                        + "(initialize answers image: false, audio: false)"
+                )
             }
         }
         guard !pieces.isEmpty else {
-            promptRefusal = "session/prompt: no text content to act on"
-            return nil
+            return (nil, "session/prompt: no text content to act on")
         }
-        return pieces.joined(separator: "\n\n")
+        return (pieces.joined(separator: "\n\n"), nil)
     }
 
     private func runTurn(
