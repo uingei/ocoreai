@@ -13,6 +13,11 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2027-01-01
 
+**01-02 fix(ui): keep toast bookkeeping out of observable state**
+- 改进了:`AppState` 的 toast dismissal delay、task 和 generation 标为 `@ObservationIgnored`，只有真正的 toast presentation 状态触发观察者，task 调度/取消不再产生内部状态无效化。
+- 证明:相关 UI、session isolation 和 toast 套件 → 67 tests / 6 suites passed;`swift build -c release` 通过;`make format-check` 通过。
+- 红门:现有 toast 竞态测试继续覆盖旧定时器和回调等待行为；本次不声称未测量的 UI 或推理提速。
+
 **01-02 docs(bench): compare real LFM3 parent and toast-fix builds**
 - 改进了:补充 `docs/agent/refactor/real-ab-b43ad935.json`，以相同 LFM3 checkpoint、固定提示词和共享 metallib 交替运行父提交与 toast 修复构建两轮。
 - 证明:两-arm 均为 `engineBackend=mlx`、`tokenizerBackend=real`，全部请求 HTTP 200且流式内容一致；两轮中位数非流式 222.514→242.229 ms（+8.86%）、流式 TTFT 148.945→149.661 ms（+0.48%）、流式总延迟 325.031→326.564 ms（+0.47%）。

@@ -26,8 +26,12 @@ final class AppState {
     /// P1: Transient toast for channel shift events (auto-dismiss 3s)
     var channelShiftToast: ChannelShiftToast?
     /// Internal seam for deterministic dismissal tests; production keeps the 3 s default.
+    @ObservationIgnored
     var channelShiftToastDismissalDelay: Duration = .seconds(3)
+    // Task lifecycle and generation are bookkeeping, not presentation state.
+    @ObservationIgnored
     private var channelShiftToastTask: Task<Void, Never>?
+    @ObservationIgnored
     private var channelShiftToastGeneration = 0
 
     // MARK: - Thermal event bridge

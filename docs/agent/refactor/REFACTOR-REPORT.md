@@ -14,6 +14,8 @@ reduction or 200% speedup was achieved.
   An older timer cannot clear a newer toast, and the event callback no longer sleeps for three seconds.
 - `AppStateChannelShiftToastTests` covers the stale-dismissal race and callback latency. The test-only
   delay seam keeps production dismissal at three seconds.
+- Toast task/generation bookkeeping is marked `@ObservationIgnored`, so scheduling or dismissing a task
+  does not become a presentation-state observation. This is a structural cleanup, not a measured speed claim.
 - `feature-inventory.md` records the GUI, 38-route HTTP catalog, CLI/ACP/MCP, persistence and multimodal
   surfaces for regression comparison.
 - Raw benchmark and historical visual evidence is retained in this directory. Earlier exploratory
