@@ -54,6 +54,24 @@ RSS was 50,944 KiB before warmup, 1,204,704 KiB after warmup, and 1,206,992 KiB 
 This is a single-build, headless, no-tools baseline. It does not provide a paired before/after delta,
 GUI memory measurement, or a model-independent throughput claim.
 
+### Real checkpoint A/B — parent versus toast fix
+
+`real-ab-b43ad935.json` alternates the parent binary (`5985e2f3`) and the toast-fix binary
+(`b43ad935`) for two rounds, with the same checkpoint, prompt, three non-stream and two stream requests
+per round, and a shared release metallib. Both arms reported `engineBackend=mlx` and
+`tokenizerBackend=real` after warmup; all requests returned 200 and stream content was identical within
+each run.
+
+| Metric (median of the two round medians) | Parent | Toast fix | Delta |
+|---|---:|---:|---:|
+| Non-stream round trip | 222.514 ms | 242.229 ms | +8.86% |
+| Stream TTFT | 148.945 ms | 149.661 ms | +0.48% |
+| Stream round trip | 325.031 ms | 326.564 ms | +0.47% |
+
+This is a limited sample, not a statistically powered regression verdict. It shows no performance win;
+the non-stream difference must be re-measured before attributing it to the UI-only change. RSS after the
+last sample was 1,249,808/1,248,608 KiB for the parent and 1,249,392/1,267,888 KiB for the toast fix.
+
 ### Startup and RSS baseline
 
 `baseline-startup-rss-5985e2f3.json` contains three scripted headless runs, with no model download and
@@ -67,7 +85,7 @@ delta is claimed.
 |---|---|---|
 | Memory occupancy -70% | Headless model-loaded RSS baseline exists; no model-loaded GUI/current comparison | Not verified |
 | Startup/load time -90% | Baseline headless readiness only; no current or GUI comparison | Not verified |
-| Runtime speed +200% | Real LFM3 baseline exists; no paired optimized build or throughput delta | Not verified |
+| Runtime speed +200% | Real LFM3 baseline and a limited parent/current A/B exist; no optimized-build win | Not verified |
 
 No optimization is being declared successful without a same-environment measurement.
 
@@ -97,8 +115,9 @@ the same window size, theme, locale, dynamic-type setting and app build for both
 
 ## Unresolved work and next acceptance gates
 
-1. Use `real-baseline-b43ad935.json` as the reference and run paired builds after an actual optimization;
-   report TTFT, token throughput, end-to-end latency and memory separately on the same host.
+1. Use `real-baseline-b43ad935.json` and `real-ab-b43ad935.json` as references; repeat the paired runs
+   with more rounds after an actual optimization, and report TTFT, token throughput, end-to-end latency
+   and memory separately on the same host.
 2. Capture current GUI before/after screens and run the live AX/window checks in a foreground app
    session. Do not substitute the historical PNGs.
 3. Extend the model-loaded RSS measurement to GUI and leak/retention behavior before attempting a 70%

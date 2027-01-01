@@ -1,0 +1,469 @@
+{
+  "schema": 1,
+  "lane": "real-checkpoint-ab",
+  "model": "LiquidAI/LFM3-1.7B-MLX-4bit",
+  "model_path": "/Users/uingei/.ocoreai/models/LiquidAI/LFM3-1.7B-MLX-4bit",
+  "generated_at": "2027-01-02T02:55:42+0800",
+  "conditions": {
+    "rounds": 2,
+    "arm_order": [
+      "baseline-5985e2f3",
+      "current-b43ad935",
+      "baseline-5985e2f3",
+      "current-b43ad935"
+    ],
+    "repeats_per_round": {
+      "nonstream": 3,
+      "stream": 2
+    },
+    "prompt": "Reply with exactly: OK",
+    "max_tokens": 32,
+    "temperature": 0.0,
+    "tools": false,
+    "session": "unique per request",
+    "model_download": false,
+    "isolation": "fresh temporary model symlink root and data directory per server",
+    "metallib": "shared release default.metallib for both binaries",
+    "metallib_path": "/Users/uingei/ocoreai/.build/out/Products/Release/mlx-swift_Cmlx.bundle/Contents/Resources/default.metallib"
+  },
+  "host": {
+    "chip": "Apple M5 Max",
+    "arch": "arm64",
+    "macos": "26.6.2"
+  },
+  "publish_status": "internal preparation — external publication needs release authorization",
+  "runs": [
+    {
+      "arm": "baseline-5985e2f3",
+      "commit": "5985e2f30fc1773a0cea9cb5eaab95923cf8c9e4",
+      "round": 1,
+      "binary": "/tmp/ocoreai-baseline-5985e2f3",
+      "binary_sha256": "7cfd113b4b4f4a509d7cc143323e2c3ecde8dc71f1f7d5bd3c52c133dadf612f",
+      "health_status": 200,
+      "capabilities_after_warmup": {
+        "engineBackend": "mlx",
+        "tokenizerBackend": "real"
+      },
+      "rss_kib_before_warmup": 51120,
+      "rss_kib_after_warmup": 1247296,
+      "warmup": {
+        "elapsed_seconds": 1.409178083,
+        "usage": {
+          "prompt_tokens": 670,
+          "total_tokens": 688,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "completion_tokens": 18,
+          "completion_tokens_details": {
+            "reasoning_tokens": 17
+          }
+        }
+      },
+      "nonstream": [
+        {
+          "status": 200,
+          "elapsed_seconds": 0.1969510000000001,
+          "usage": {
+            "total_tokens": 688,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens": 18,
+            "completion_tokens_details": {
+              "reasoning_tokens": 17
+            },
+            "prompt_tokens": 670
+          },
+          "content": "OK",
+          "rss_kib": 1247808
+        },
+        {
+          "status": 200,
+          "elapsed_seconds": 0.2229575829999999,
+          "usage": {
+            "prompt_tokens": 670,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "total_tokens": 688,
+            "completion_tokens": 18,
+            "completion_tokens_details": {
+              "reasoning_tokens": 17
+            }
+          },
+          "content": "OK",
+          "rss_kib": 1247888
+        },
+        {
+          "status": 200,
+          "elapsed_seconds": 0.389309667,
+          "usage": {
+            "completion_tokens_details": {
+              "reasoning_tokens": 17
+            },
+            "prompt_tokens": 670,
+            "total_tokens": 688,
+            "completion_tokens": 18,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "content": "OK",
+          "rss_kib": 1248368
+        }
+      ],
+      "stream": [
+        {
+          "status": 200,
+          "elapsed_seconds": 0.3075052500000002,
+          "ttft_seconds": 0.14632233400000016,
+          "frames": 19,
+          "content": "OK",
+          "content_sha256": "565339bc4d33d72817b583024112eb7f5cdf3e5eef0252d6ec1b9c9a94e12bb3",
+          "rss_kib": 1248800
+        },
+        {
+          "status": 200,
+          "elapsed_seconds": 0.3328202079999998,
+          "ttft_seconds": 0.1596205829999997,
+          "frames": 19,
+          "content": "OK",
+          "content_sha256": "565339bc4d33d72817b583024112eb7f5cdf3e5eef0252d6ec1b9c9a94e12bb3",
+          "rss_kib": 1249520
+        }
+      ],
+      "rss_kib_after": 1249808,
+      "metrics": {
+        "nonstream_latency_ms": 222.958,
+        "stream_ttft_ms": 152.971,
+        "stream_latency_ms": 320.163
+      }
+    },
+    {
+      "arm": "current-b43ad935",
+      "commit": "b43ad9355bb22173784b27a2d7991029b4188e48",
+      "round": 1,
+      "binary": "/Users/uingei/ocoreai/.build/out/Products/Release/ocoreai",
+      "binary_sha256": "b5115f68d895909d5770f1881a029ff0ae1b5fb07f7ef523caaaa7ca6ee89b6b",
+      "health_status": 200,
+      "capabilities_after_warmup": {
+        "engineBackend": "mlx",
+        "tokenizerBackend": "real"
+      },
+      "rss_kib_before_warmup": 50896,
+      "rss_kib_after_warmup": 1246832,
+      "warmup": {
+        "elapsed_seconds": 1.0758722920000001,
+        "usage": {
+          "completion_tokens": 18,
+          "completion_tokens_details": {
+            "reasoning_tokens": 17
+          },
+          "total_tokens": 688,
+          "prompt_tokens": 670,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "nonstream": [
+        {
+          "status": 200,
+          "elapsed_seconds": 0.20127399999999973,
+          "usage": {
+            "total_tokens": 688,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 17
+            },
+            "prompt_tokens": 670,
+            "completion_tokens": 18
+          },
+          "content": "OK",
+          "rss_kib": 1247552
+        },
+        {
+          "status": 200,
+          "elapsed_seconds": 0.24555537500000035,
+          "usage": {
+            "prompt_tokens": 670,
+            "total_tokens": 688,
+            "completion_tokens_details": {
+              "reasoning_tokens": 17
+            },
+            "completion_tokens": 18,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "content": "OK",
+          "rss_kib": 1247792
+        },
+        {
+          "status": 200,
+          "elapsed_seconds": 0.42118104199999973,
+          "usage": {
+            "completion_tokens": 18,
+            "total_tokens": 688,
+            "prompt_tokens": 670,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 17
+            }
+          },
+          "content": "OK",
+          "rss_kib": 1248432
+        }
+      ],
+      "stream": [
+        {
+          "status": 200,
+          "elapsed_seconds": 0.29610225000000057,
+          "ttft_seconds": 0.13281400000000065,
+          "frames": 19,
+          "content": "OK",
+          "content_sha256": "565339bc4d33d72817b583024112eb7f5cdf3e5eef0252d6ec1b9c9a94e12bb3",
+          "rss_kib": 1248640
+        },
+        {
+          "status": 200,
+          "elapsed_seconds": 0.37260729100000045,
+          "ttft_seconds": 0.17300004099999988,
+          "frames": 19,
+          "content": "OK",
+          "content_sha256": "565339bc4d33d72817b583024112eb7f5cdf3e5eef0252d6ec1b9c9a94e12bb3",
+          "rss_kib": 1249360
+        }
+      ],
+      "rss_kib_after": 1249392,
+      "metrics": {
+        "nonstream_latency_ms": 245.555,
+        "stream_ttft_ms": 152.907,
+        "stream_latency_ms": 334.355
+      }
+    },
+    {
+      "arm": "baseline-5985e2f3",
+      "commit": "5985e2f30fc1773a0cea9cb5eaab95923cf8c9e4",
+      "round": 2,
+      "binary": "/tmp/ocoreai-baseline-5985e2f3",
+      "binary_sha256": "7cfd113b4b4f4a509d7cc143323e2c3ecde8dc71f1f7d5bd3c52c133dadf612f",
+      "health_status": 200,
+      "capabilities_after_warmup": {
+        "engineBackend": "mlx",
+        "tokenizerBackend": "real"
+      },
+      "rss_kib_before_warmup": 51024,
+      "rss_kib_after_warmup": 1246640,
+      "warmup": {
+        "elapsed_seconds": 1.078848958,
+        "usage": {
+          "completion_tokens_details": {
+            "reasoning_tokens": 17
+          },
+          "total_tokens": 688,
+          "prompt_tokens": 670,
+          "completion_tokens": 18,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        }
+      },
+      "nonstream": [
+        {
+          "status": 200,
+          "elapsed_seconds": 0.19348725000000044,
+          "usage": {
+            "prompt_tokens": 670,
+            "total_tokens": 688,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 17
+            },
+            "completion_tokens": 18
+          },
+          "content": "OK",
+          "rss_kib": 1247344
+        },
+        {
+          "status": 200,
+          "elapsed_seconds": 0.2220702499999998,
+          "usage": {
+            "total_tokens": 688,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens": 18,
+            "completion_tokens_details": {
+              "reasoning_tokens": 17
+            },
+            "prompt_tokens": 670
+          },
+          "content": "OK",
+          "rss_kib": 1247488
+        },
+        {
+          "status": 200,
+          "elapsed_seconds": 0.3867967080000003,
+          "usage": {
+            "completion_tokens_details": {
+              "reasoning_tokens": 17
+            },
+            "completion_tokens": 18,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "prompt_tokens": 670,
+            "total_tokens": 688
+          },
+          "content": "OK",
+          "rss_kib": 1247648
+        }
+      ],
+      "stream": [
+        {
+          "status": 200,
+          "elapsed_seconds": 0.3139877920000007,
+          "ttft_seconds": 0.13903045800000058,
+          "frames": 19,
+          "content": "OK",
+          "content_sha256": "565339bc4d33d72817b583024112eb7f5cdf3e5eef0252d6ec1b9c9a94e12bb3",
+          "rss_kib": 1248016
+        },
+        {
+          "status": 200,
+          "elapsed_seconds": 0.34581108400000105,
+          "ttft_seconds": 0.1508048750000004,
+          "frames": 19,
+          "content": "OK",
+          "content_sha256": "565339bc4d33d72817b583024112eb7f5cdf3e5eef0252d6ec1b9c9a94e12bb3",
+          "rss_kib": 1248608
+        }
+      ],
+      "rss_kib_after": 1248608,
+      "metrics": {
+        "nonstream_latency_ms": 222.07,
+        "stream_ttft_ms": 144.918,
+        "stream_latency_ms": 329.899
+      }
+    },
+    {
+      "arm": "current-b43ad935",
+      "commit": "b43ad9355bb22173784b27a2d7991029b4188e48",
+      "round": 2,
+      "binary": "/Users/uingei/ocoreai/.build/out/Products/Release/ocoreai",
+      "binary_sha256": "b5115f68d895909d5770f1881a029ff0ae1b5fb07f7ef523caaaa7ca6ee89b6b",
+      "health_status": 200,
+      "capabilities_after_warmup": {
+        "engineBackend": "mlx",
+        "tokenizerBackend": "real"
+      },
+      "rss_kib_before_warmup": 50816,
+      "rss_kib_after_warmup": 1265520,
+      "warmup": {
+        "elapsed_seconds": 1.016459832999999,
+        "usage": {
+          "completion_tokens_details": {
+            "reasoning_tokens": 17
+          },
+          "prompt_tokens": 670,
+          "completion_tokens": 18,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "total_tokens": 688
+        }
+      },
+      "nonstream": [
+        {
+          "status": 200,
+          "elapsed_seconds": 0.19735666599999924,
+          "usage": {
+            "total_tokens": 688,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 17
+            },
+            "completion_tokens": 18,
+            "prompt_tokens": 670
+          },
+          "content": "OK",
+          "rss_kib": 1266192
+        },
+        {
+          "status": 200,
+          "elapsed_seconds": 0.23890258300000156,
+          "usage": {
+            "total_tokens": 688,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 17
+            },
+            "completion_tokens": 18,
+            "prompt_tokens": 670
+          },
+          "content": "OK",
+          "rss_kib": 1266416
+        },
+        {
+          "status": 200,
+          "elapsed_seconds": 0.37822320799999964,
+          "usage": {
+            "total_tokens": 688,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 17
+            },
+            "completion_tokens": 18,
+            "prompt_tokens": 670
+          },
+          "content": "OK",
+          "rss_kib": 1266688
+        }
+      ],
+      "stream": [
+        {
+          "status": 200,
+          "elapsed_seconds": 0.2943914999999997,
+          "ttft_seconds": 0.13587166699999997,
+          "frames": 19,
+          "content": "OK",
+          "content_sha256": "565339bc4d33d72817b583024112eb7f5cdf3e5eef0252d6ec1b9c9a94e12bb3",
+          "rss_kib": 1267280
+        },
+        {
+          "status": 200,
+          "elapsed_seconds": 0.3431546249999986,
+          "ttft_seconds": 0.15695791699999972,
+          "frames": 19,
+          "content": "OK",
+          "content_sha256": "565339bc4d33d72817b583024112eb7f5cdf3e5eef0252d6ec1b9c9a94e12bb3",
+          "rss_kib": 1267712
+        }
+      ],
+      "rss_kib_after": 1267888,
+      "metrics": {
+        "nonstream_latency_ms": 238.903,
+        "stream_ttft_ms": 146.415,
+        "stream_latency_ms": 318.773
+      }
+    }
+  ],
+  "correctness": {
+    "all_status_200": true,
+    "all_stream_content_identical_within_run": true
+  }
+}

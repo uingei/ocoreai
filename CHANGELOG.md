@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2027-01-01
 
+**01-02 docs(bench): compare real LFM3 parent and toast-fix builds**
+- 改进了:补充 `docs/agent/refactor/real-ab-b43ad935.json`，以相同 LFM3 checkpoint、固定提示词和共享 metallib 交替运行父提交与 toast 修复构建两轮。
+- 证明:两-arm 均为 `engineBackend=mlx`、`tokenizerBackend=real`，全部请求 HTTP 200且流式内容一致；两轮中位数非流式 222.514→242.229 ms（+8.86%）、流式 TTFT 148.945→149.661 ms（+0.48%）、流式总延迟 325.031→326.564 ms（+0.47%）。
+- 红门:artifact 保留两个 binary 的 SHA-256、每轮逐次样本、usage、RSS 和 backend；非 200、warmup 后 backend 为 `unloaded` 或流式内容不一致会失败。
+- 限制:仅两轮、headless、无 tools，不能宣称 UI 改动导致回归，也不能宣称性能优化或 200% 目标达成；需更多轮次复测。
+
 **01-02 docs(bench): record a real LFM3 checkpoint baseline**
 - 改进了:补充 `docs/agent/refactor/real-baseline-b43ad935.json`，用本地 `LiquidAI/LFM3-1.7B-MLX-4bit`、固定提示词、温度 0、无 tools 和独立 session 测三次非流式与三次流式请求。
 - 证明: warmup 后 `engineBackend=mlx`、`tokenizerBackend=real`；全部 HTTP 200，内容均为 `OK`，usage 为 670/18；非流式中位数 308.534 ms、流式 TTFT 中位数 150.520 ms、流式中位数 327.121 ms，最终 RSS 1,206,992 KiB。
