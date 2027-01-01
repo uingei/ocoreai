@@ -1,11 +1,12 @@
-# ocoreai aggressive refactor — round 1 evidence report
+# ocoreai aggressive refactor — round 1 and real-baseline evidence report
 
 ## Verdict
 
 This round is **not a completed full-project rewrite and does not claim the requested performance
 targets**. The verified product change is a channel-shift toast concurrency fix with regression tests.
-The remaining work is evidence collection and bounded follow-up, not a claim that 70% memory reduction,
-90% startup reduction or 200% speedup was achieved.
+The follow-up measurement adds a real-checkpoint baseline, not an optimization result. The remaining
+work is evidence collection and bounded follow-up, not a claim that 70% memory reduction, 90% startup
+reduction or 200% speedup was achieved.
 
 ## What changed
 
@@ -36,6 +37,23 @@ Raw artifacts: `ab-baseline-scripted.json` and `ab-current-scripted.json`. Both 
 `true` in both artifacts. The artifacts' recorded dirty-path count describes the tree at the time of
 that run, not the current worktree.
 
+### Real checkpoint baseline — `b43ad935`
+
+`real-baseline-b43ad935.json` uses the local `LiquidAI/LFM3-1.7B-MLX-4bit` weights, a fixed prompt,
+`temperature=0`, no tools, unique session IDs and three repeats per lane. After warmup the server
+reported `engineBackend=mlx` and `tokenizerBackend=real`; every request returned HTTP 200, content was
+`OK`, usage was 670 prompt / 18 completion tokens, and the three streamed contents were identical.
+
+| Metric (median of 3) | Result | Samples |
+|---|---:|---|
+| Non-stream round trip | 308.534 ms | 214.959, 367.703, 308.534 ms |
+| Stream TTFT | 150.520 ms | 150.520, 164.955, 146.951 ms |
+| Stream round trip | 327.121 ms | 331.615, 327.121, 300.965 ms |
+
+RSS was 50,944 KiB before warmup, 1,204,704 KiB after warmup, and 1,206,992 KiB after the samples.
+This is a single-build, headless, no-tools baseline. It does not provide a paired before/after delta,
+GUI memory measurement, or a model-independent throughput claim.
+
 ### Startup and RSS baseline
 
 `baseline-startup-rss-5985e2f3.json` contains three scripted headless runs, with no model download and
@@ -47,9 +65,9 @@ delta is claimed.
 
 | Requested target | Evidence available now | Verdict |
 |---|---|---|
-| Memory occupancy -70% | Baseline headless RSS only; no model-loaded GUI/current comparison | Not verified |
+| Memory occupancy -70% | Headless model-loaded RSS baseline exists; no model-loaded GUI/current comparison | Not verified |
 | Startup/load time -90% | Baseline headless readiness only; no current or GUI comparison | Not verified |
-| Runtime speed +200% | Scripted HTTP/SSE lane only; no real checkpoint throughput | Not verified |
+| Runtime speed +200% | Real LFM3 baseline exists; no paired optimized build or throughput delta | Not verified |
 
 No optimization is being declared successful without a same-environment measurement.
 
@@ -79,15 +97,15 @@ the same window size, theme, locale, dynamic-type setting and app build for both
 
 ## Unresolved work and next acceptance gates
 
-1. Measure a fixed real checkpoint, with model weights resident, on both binaries and the same host;
-   report TTFT, token throughput, end-to-end latency and memory separately.
+1. Use `real-baseline-b43ad935.json` as the reference and run paired builds after an actual optimization;
+   report TTFT, token throughput, end-to-end latency and memory separately on the same host.
 2. Capture current GUI before/after screens and run the live AX/window checks in a foreground app
    session. Do not substitute the historical PNGs.
-3. Profile model-loaded RSS and leak/retention behavior before attempting a 70% reduction or deleting
-   engine components.
-4. The previously explored sampler auto-save coordination was rolled back. Its potential race remains
-   unverified and is **not** claimed fixed; a deterministic regression at the existing persistence seam
-   is required before any coordinator returns.
+3. Extend the model-loaded RSS measurement to GUI and leak/retention behavior before attempting a 70%
+   reduction or deleting engine components.
+4. Source inspection shows one uncancelled 500 ms auto-save task per `ModelParamsView.autoSave()` call.
+   The previously explored coordination was rolled back; no deterministic reproduction or fix landed in
+   this round, so the race remains open and is **not** claimed fixed.
 5. Resolve the live-AX failure by rerunning it with a real foreground app session; do not weaken the
    assertion or call the full regression report green while it remains red.
 

@@ -1,7 +1,7 @@
 # ocoreai refactor baseline — feature inventory
 
-This is a source inventory, not a claim that every surface has passed a live test. The base is
-`HEAD 5985e2f3`; the working tree also contains the channel-shift toast fix and its regression tests.
+This is a source inventory, not a claim that every surface has passed a live test. The baseline parent
+was `5985e2f3`; the channel-shift toast fix and its regression tests are in commit `b43ad935`.
 The HTTP list comes from `V1EndpointCatalog.routes`, whose set is checked against the router by
 `V1EndpointCatalogTests`.
 

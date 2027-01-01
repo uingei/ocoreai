@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2027-01-01
 
+**01-02 docs(bench): record a real LFM3 checkpoint baseline**
+- 改进了:补充 `docs/agent/refactor/real-baseline-b43ad935.json`，用本地 `LiquidAI/LFM3-1.7B-MLX-4bit`、固定提示词、温度 0、无 tools 和独立 session 测三次非流式与三次流式请求。
+- 证明: warmup 后 `engineBackend=mlx`、`tokenizerBackend=real`；全部 HTTP 200，内容均为 `OK`，usage 为 670/18；非流式中位数 308.534 ms、流式 TTFT 中位数 150.520 ms、流式中位数 327.121 ms，最终 RSS 1,206,992 KiB。
+- 红门:artifact 记录了模型路径、二进制、宿主、条件、逐次样本和 correctness；warmup 后后端仍为 `unloaded`、非 200 或流式内容不一致会使本次测量失败。
+- 限制:这是单构建、headless、无 tools 的基线，不是 A/B 优化成绩；不声称内存、启动或 200% 速度目标达成。
+
 **01-01 fix(ui): an older channel-shift timer cannot clear a newer toast**
 - 改进了:`AppState.onThermalPressureEvent` 使用可取消的 dismissal task 和 generation 校验，旧定时器不会清掉新 toast，事件回调也不再等待 3 秒休眠。
 - 证明:`make test FILTER='AppStateChannelShiftToastTests'` → 2 tests / 1 suite passed；相关 UI 套件 → 30 tests / 4 suites passed;`make format-check` 通过。

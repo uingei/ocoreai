@@ -1,0 +1,187 @@
+{
+  "schema": 1,
+  "lane": "real-checkpoint",
+  "model": "LiquidAI/LFM3-1.7B-MLX-4bit",
+  "model_path": "/Users/uingei/.ocoreai/models/LiquidAI/LFM3-1.7B-MLX-4bit",
+  "generated_at": "2027-01-02T02:46:47+0800",
+  "tree": {
+    "commit": "b43ad9355bb22173784b27a2d7991029b4188e48"
+  },
+  "binary": {
+    "path": "/Users/uingei/ocoreai/.build/out/Products/Release/ocoreai",
+    "size_bytes": 106250536
+  },
+  "host": {
+    "chip": "Apple M5 Max",
+    "arch": "arm64",
+    "macos": "26.6.2"
+  },
+  "conditions": {
+    "repeats": 3,
+    "prompt": "Reply with exactly: OK",
+    "max_tokens": 32,
+    "temperature": 0.0,
+    "tools": false,
+    "session": "unique per request",
+    "model_download": false,
+    "isolation": "temporary model symlink root and data directory; no weights downloaded"
+  },
+  "publish_status": "internal preparation — external publication needs release authorization",
+  "health_status": 200,
+  "rss_kib_before_warmup": 50944,
+  "warmup": {
+    "elapsed_seconds": 1.0752991669999998,
+    "usage": {
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 17
+      },
+      "prompt_tokens": 670,
+      "total_tokens": 688,
+      "completion_tokens": 18
+    },
+    "content": "OK"
+  },
+  "rss_kib_after_warmup": 1204704,
+  "capabilities_after_warmup": {
+    "engineBackend": "mlx",
+    "tokenizerBackend": "real",
+    "version": "macOS 26.6 (Build 25G83)"
+  },
+  "samples": {
+    "nonstream": [
+      {
+        "status": 200,
+        "elapsed_seconds": 0.21495904200000004,
+        "usage": {
+          "completion_tokens_details": {
+            "reasoning_tokens": 17
+          },
+          "total_tokens": 688,
+          "completion_tokens": 18,
+          "prompt_tokens": 670,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "finish_reason": "stop",
+        "content": "OK",
+        "rss_kib": 1205296
+      },
+      {
+        "status": 200,
+        "elapsed_seconds": 0.36770274999999986,
+        "usage": {
+          "prompt_tokens": 670,
+          "total_tokens": 688,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "completion_tokens": 18,
+          "completion_tokens_details": {
+            "reasoning_tokens": 17
+          }
+        },
+        "finish_reason": "stop",
+        "content": "OK",
+        "rss_kib": 1205568
+      },
+      {
+        "status": 200,
+        "elapsed_seconds": 0.3085338750000002,
+        "usage": {
+          "completion_tokens_details": {
+            "reasoning_tokens": 17
+          },
+          "prompt_tokens": 670,
+          "completion_tokens": 18,
+          "total_tokens": 688,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "finish_reason": "stop",
+        "content": "OK",
+        "rss_kib": 1205568
+      }
+    ],
+    "stream": [
+      {
+        "status": 200,
+        "elapsed_seconds": 0.33161495899999993,
+        "ttft_seconds": 0.15051950000000014,
+        "frames": 19,
+        "content": "OK",
+        "content_sha256": "565339bc4d33d72817b583024112eb7f5cdf3e5eef0252d6ec1b9c9a94e12bb3",
+        "rss_kib": 1206112
+      },
+      {
+        "status": 200,
+        "elapsed_seconds": 0.32712054199999985,
+        "ttft_seconds": 0.16495499999999996,
+        "frames": 19,
+        "content": "OK",
+        "content_sha256": "565339bc4d33d72817b583024112eb7f5cdf3e5eef0252d6ec1b9c9a94e12bb3",
+        "rss_kib": 1206528
+      },
+      {
+        "status": 200,
+        "elapsed_seconds": 0.3009645000000001,
+        "ttft_seconds": 0.146951375,
+        "frames": 19,
+        "content": "OK",
+        "content_sha256": "565339bc4d33d72817b583024112eb7f5cdf3e5eef0252d6ec1b9c9a94e12bb3",
+        "rss_kib": 1206992
+      }
+    ]
+  },
+  "metrics": {
+    "nonstream_latency_ms": {
+      "median": 308.534,
+      "samples": [
+        214.959,
+        367.703,
+        308.534
+      ]
+    },
+    "stream_ttft_ms": {
+      "median": 150.52,
+      "samples": [
+        150.52,
+        164.955,
+        146.951
+      ]
+    },
+    "stream_latency_ms": {
+      "median": 327.121,
+      "samples": [
+        331.615,
+        327.121,
+        300.965
+      ]
+    },
+    "rss_kib_after": 1206992
+  },
+  "correctness": {
+    "all_status_200": true,
+    "nonstream_content": [
+      "OK",
+      "OK",
+      "OK"
+    ],
+    "stream_content": [
+      "OK",
+      "OK",
+      "OK"
+    ],
+    "stream_content_identical": true,
+    "usage_prompt_tokens": [
+      670
+    ],
+    "usage_completion_tokens": [
+      18
+    ]
+  }
+}
