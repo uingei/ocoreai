@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "lane": "scripted",
+  "publish_status": "internal preparation \u2014 external publication needs release authorization",
+  "regenerate": "make bench",
+  "generated_at": "2027-01-01T16:56:08+0800",
+  "tree": {
+    "commit": "5985e2f30fc1773a0cea9cb5eaab95923cf8c9e4",
+    "dirty_paths": 0
+  },
+  "host": {
+    "chip": "Apple M5 Max",
+    "arch": "arm64",
+    "macos": "26.6.2",
+    "kernel": "25.6.0",
+    "python": "3.9.6"
+  },
+  "toolchain": "/usr/bin/swift",
+  "binary": {
+    "path": "/Users/uingei/ocoreai/.build/out/Products/Release/ocoreai",
+    "size_bytes": 106229704
+  },
+  "conditions": {
+    "repeats": 3,
+    "script": {
+      "segments": 200,
+      "prompt_tokens": 512,
+      "generated_tokens": 1664
+    },
+    "prompt_sha256": "1303361b145bca06",
+    "prompt_bytes": 719,
+    "request_params": {
+      "temperature": "omitted \u2014 server default applies; the scripted lane emits declared tokens, so sampling is not exercised on this lane",
+      "seed": "n/a \u2014 no sampling on this lane"
+    },
+    "limiter_note": "scripted lane emits pre-declared tokens: tok_s is HTTP/SSE plumbing overhead, not model throughput"
+  },
+  "metrics": {
+    "tok_s": {
+      "median": 53343.45,
+      "samples": [
+        35112.214,
+        53343.45,
+        56518.698
+      ]
+    },
+    "ttft_ms": {
+      "median": 13.802,
+      "samples": [
+        30.872,
+        13.508,
+        13.802
+      ]
+    },
+    "req_latency_ms": {
+      "median": 27.394,
+      "samples": [
+        27.394,
+        28.215,
+        27.262
+      ]
+    },
+    "prompt_tokens_server": 512
+  },
+  "server_stats_raw": {
+    "activeSessions": 0,
+    "avgInferenceSeconds": 0.016179895666666666,
+    "avgTTFBSeconds": 0.00039999999999999996,
+    "loadedModels": 0,
+    "timestamp": 1798793768,
+    "totalGeneratedTokens": 9984,
+    "totalInferenceSeconds": 0.097079374,
+    "totalPromptTokens": 3072,
+    "totalRequests": 6,
+    "ttfbSampleCount": 3
+  },
+  "correctness": {
+    "stream_bytes_match": true,
+    "usage_equals_declared": true
+  }
+}

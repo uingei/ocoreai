@@ -1,0 +1,12 @@
+📊 Reproducible benchmark artifact (scripted lane; zero weights)...
+bash scripts/bench/run.sh
+  NOTE  fixture /var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-bench-script-XXXXXX.jrgWq710Cq.json — 200 segments x 8 tok + 64 thinking, declared 512/1664
+  NOTE  boot: resolving the binary under test
+  PASS  built-from checkout clean at the pin (e1862000d)
+  NOTE  boot premise checked (scratch=/Users/uingei/ocoreai/.build) — reaping stale instances
+  NOTE  binary /Users/uingei/ocoreai/.build/out/Products/Release/ocoreai
+  NOTE  bridge http://127.0.0.1:55480 · log /var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-probe-XXXXXX.XhJnjHmRGw.log (boot attempt 1)
+  PASS  /health 200 after 1s
+OK artifact /tmp/ocoreai-baseline-scripted-rerun.json
+   tok_s median 61803.788 (overhead lane) | ttft_ms median 10.822 | req_latency_ms median 23.28 | prompt_tokens 512
+  NOTE  artifact /tmp/ocoreai-baseline-scripted-rerun.json — regenerate with: make bench

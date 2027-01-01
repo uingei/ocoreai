@@ -25,6 +25,10 @@ final class AppState {
 
     /// P1: Transient toast for channel shift events (auto-dismiss 3s)
     var channelShiftToast: ChannelShiftToast?
+    /// Internal seam for deterministic dismissal tests; production keeps the 3 s default.
+    var channelShiftToastDismissalDelay: Duration = .seconds(3)
+    private var channelShiftToastTask: Task<Void, Never>?
+    private var channelShiftToastGeneration = 0
 
     // MARK: - Thermal event bridge
 
@@ -54,11 +58,19 @@ final class AppState {
             guard actioned else { return }
             self.currentBaselineChannel = event.to
             self.channelShiftToast = .init(event: event)
-        }
-        // Auto-dismiss after 3s
-        try? await Task.sleep(nanoseconds: 3_000_000_000)
-        await MainActor.run { [self] in
-            self.channelShiftToast = nil
+            self.channelShiftToastGeneration += 1
+            let generation = self.channelShiftToastGeneration
+            let delay = self.channelShiftToastDismissalDelay
+            self.channelShiftToastTask?.cancel()
+            self.channelShiftToastTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: delay)
+                guard
+                    let self, !Task.isCancelled,
+                    self.channelShiftToastGeneration == generation
+                else { return }
+                self.channelShiftToast = nil
+                self.channelShiftToastTask = nil
+            }
         }
     }
 
@@ -230,6 +242,9 @@ final class AppState {
     func shutdown() {
         metricsTask?.cancel()
         metricsTask = nil
+        channelShiftToastTask?.cancel()
+        channelShiftToastTask = nil
+        channelShiftToastGeneration += 1
         Task.detached {
             await OcoreaiEngine.shared.stop()
         }

@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "lane": "scripted-startup-rss",
+  "commit": "5985e2f30fc1773a0cea9cb5eaab95923cf8c9e4",
+  "binary": "/Users/uingei/ocoreai/.build/out/Products/Release/ocoreai",
+  "binary_size_bytes": 106229704,
+  "host": {
+    "chip": "Apple M5 Max",
+    "macos": "26.6.2"
+  },
+  "conditions": {
+    "runs": 3,
+    "model_download": false,
+    "stdin": "/dev/null",
+    "note": "scripted engine; health readiness and process RSS only, not model throughput or GUI launch"
+  },
+  "runs": [
+    {
+      "run": 1,
+      "port": 55891,
+      "ready_seconds": 0.298058667,
+      "rss_kib_samples": [
+        50592,
+        50592,
+        50592
+      ],
+      "rss_kib": 50592,
+      "exit_code": 0,
+      "shutdown_seconds": 0.01082754099999994,
+      "error": null,
+      "log": "/tmp/ocoreai-startup-rss-1.log"
+    },
+    {
+      "run": 2,
+      "port": 55901,
+      "ready_seconds": 0.248919334,
+      "rss_kib_samples": [
+        50512,
+        50512,
+        50512
+      ],
+      "rss_kib": 50512,
+      "exit_code": 0,
+      "shutdown_seconds": 0.010814832999999968,
+      "error": null,
+      "log": "/tmp/ocoreai-startup-rss-2.log"
+    },
+    {
+      "run": 3,
+      "port": 55907,
+      "ready_seconds": 0.24608991699999994,
+      "rss_kib_samples": [
+        50528,
+        50528,
+        50528
+      ],
+      "rss_kib": 50528,
+      "exit_code": 0,
+      "shutdown_seconds": 0.009259874999999917,
+      "error": null,
+      "log": "/tmp/ocoreai-startup-rss-3.log"
+    }
+  ]
+}

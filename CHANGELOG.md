@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2027-01-01
 
+**01-01 fix(ui): an older channel-shift timer cannot clear a newer toast**
+- 改进了:`AppState.onThermalPressureEvent` 使用可取消的 dismissal task 和 generation 校验，旧定时器不会清掉新 toast，事件回调也不再等待 3 秒休眠。
+- 证明:`make test FILTER='AppStateChannelShiftToastTests'` → 2 tests / 1 suite passed；相关 UI 套件 → 30 tests / 4 suites passed;`make format-check` 通过。
+- 红门:旧实现下的旧计时器清新 toast 与回调等待休眠会被新增回归测试覆盖；删除 generation 校验或 task 取消会让测试变红。
+- 限制:本轮仅完成这次并发修复及基线盘点，未验证内存、启动或真实模型吞吐量目标，也不声称完成 UI 重构。
+
 **01-01 test(probes): cover collision hand-back on Chat and Anthropic**
 - 改进了:新增 `scripts/probes/67-wire-collision-handoff.sh`，用真实 ready checkpoint 分别验证 Chat 和 Anthropic 的冲突工具 hand-back、caller schema、结构化调用和 finish/stop reason，并检查服务器执行及 unpublished verdict。
 - 证明:35B 实测两面均返回 caller-facing `exec_command` 调用，`routes=2 server_tools=0 unpublished=0`；probe → 7 passed, 0 failed, 7 measured, 0 known-open。
