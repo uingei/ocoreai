@@ -118,7 +118,7 @@ enum HeadlessRuntime {
 
     /// Hard ceiling for the shutdown path (engine drain is 30s-bounded;
     /// +5s grace before the watchdog force-exits).
-    static let shutdownCeilingSeconds: TimeInterval = 35
+    nonisolated static let shutdownCeilingSeconds: TimeInterval = 35
 
     /// Boot engine + bridge on a windowless runloop. Blocks until the
     /// AppKit terminate path (triggered by SIGTERM / stdin EOF) returns.

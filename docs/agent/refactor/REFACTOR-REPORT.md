@@ -19,6 +19,8 @@ reduction or 200% speedup was achieved.
   does not become a presentation-state observation. This is a structural cleanup, not a measured speed claim.
 - `ModelParamsView` now cancels and chains pending auto-save tasks, snapshots each edit, drains explicit
   Reset/Save actions, and drains without cancellation when the editor disappears.
+- `HeadlessRuntime.shutdownCeilingSeconds` is `nonisolated`, so the detached shutdown watchdog no longer
+  captures a MainActor-isolated static property.
 - `feature-inventory.md` records the GUI, 38-route HTTP catalog, CLI/ACP/MCP, persistence and multimodal
   surfaces for regression comparison.
 - Raw benchmark and historical visual evidence is retained in this directory. Earlier exploratory
@@ -114,6 +116,10 @@ the same window size, theme, locale, dynamic-type setting and app build for both
 - `make test FILTER='ModelParamsAutoSaveTests'` → 4 tests / 1 suite passed, covering rapid edits,
   in-flight ordering, non-cancelling drain, and drain during a newer edit.
 - The combined UI/session/toast/auto-save filter → 71 tests / 7 suites passed.
+- `make test FILTER='HeadlessServeModeTests'` → 7 tests / 1 suite passed, including a `@Sendable` closure
+  compile-time check for the shutdown ceiling.
+- `scripts/probes/37-scripted-engine-wire.sh` → 55 passed, 0 failed; normal headless boot/wire/SIGTERM
+  shutdown completed. The 35-second force-exit watchdog itself was not waited out.
 - `make format-check` → pinned swift-format 603.0.0, zero files reformatted.
 - Final release build `/tmp/ocoreai-autosave-release.log` exited 0 (229.24 s; existing compiler warnings
   remain). The final full run `/tmp/ocoreai-refactor-full-test-console.log` reached 3931 tests / 696

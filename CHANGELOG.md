@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2027-01-01
 
+**01-02 fix(headless): make the shutdown ceiling safe for a detached thread**
+- 改进了:`HeadlessRuntime.shutdownCeilingSeconds` 标为 `nonisolated static let`，detached watchdog 不再捕获 MainActor-isolated static property，35 秒上限行为不变。
+- 证明:`make test FILTER='HeadlessServeModeTests'` → 7 tests / 1 suite passed，包含 `@Sendable` closure 的编译期隔离检查；release 构建通过且该 actor 警告消失；scripted headless wire probe → 55 passed, 0 failed，正常 SIGTERM 关闭完成。
+- 红门:若常量退回 MainActor 隔离，`@Sendable` closure 测试目标会无法编译；probe 覆盖启动、wire 和正常关闭路径。
+- 限制:没有等待 35 秒强制退出 watchdog 本身，只验证正常关闭路径，不声称覆盖所有停机故障。
+
 **01-02 fix(ui): serialize model parameter auto-save**
 - 改进了:`ModelParamsView` 取消并串行交接 pending auto-save task，保存每次编辑的快照；Reset/Save 先排空 pending 任务，编辑器消失时等待 pending 保存完成，避免旧任务覆盖新操作。
 - 证明:`make test FILTER='ModelParamsAutoSaveTests'` → 4 tests / 1 suite passed，覆盖 rapid edits、in-flight ordering、non-cancelling drain 和 drain 期间新编辑；相关 UI/session/toast 套件 → 71 tests / 7 suites passed。

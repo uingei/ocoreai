@@ -18,6 +18,14 @@ import Testing
 
 struct HeadlessServeModeTests {
 
+    #if os(macOS)
+    @Test("shutdown ceiling is readable from a Sendable closure")
+    func shutdownCeilingIsSendableIndependent() {
+        let read: @Sendable () -> Double = { HeadlessRuntime.shutdownCeilingSeconds }
+        #expect(read() == 35)
+    }
+    #endif
+
     @Test("serve alone runs headless; the binary path is never inspected")
     func serveAloneRuns() {
         #expect(HeadlessMode.serveRequest(for: ["ocoreai", "serve"]) == .run)
