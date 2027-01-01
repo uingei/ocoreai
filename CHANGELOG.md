@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2027-01-01
 
+**01-02 fix(ui): serialize model parameter auto-save**
+- 改进了:`ModelParamsView` 取消并串行交接 pending auto-save task，保存每次编辑的快照；Reset/Save 先排空 pending 任务，编辑器消失时等待 pending 保存完成，避免旧任务覆盖新操作。
+- 证明:`make test FILTER='ModelParamsAutoSaveTests'` → 4 tests / 1 suite passed，覆盖 rapid edits、in-flight ordering、non-cancelling drain 和 drain 期间新编辑；相关 UI/session/toast 套件 → 71 tests / 7 suites passed。
+- 红门:快速编辑测试要求只保留最新快照，in-flight 测试要求后保存等待先保存，drain 测试要求不取消 pending 保存且在新编辑期间保持顺序；删除取消、链式交接或 drain 会使对应测试变红。
+- 限制:这些是确定性 seam 测试，仍需 live GUI 验证；不声称所有 engine-pool 交错都已证明，也不声称性能提升。
+
 **01-02 fix(ui): keep toast bookkeeping out of observable state**
 - 改进了:`AppState` 的 toast dismissal delay、task 和 generation 标为 `@ObservationIgnored`，只有真正的 toast presentation 状态触发观察者，task 调度/取消不再产生内部状态无效化。
 - 证明:相关 UI、session isolation 和 toast 套件 → 67 tests / 6 suites passed;`swift build -c release` 通过;`make format-check` 通过。

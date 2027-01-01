@@ -3,7 +3,8 @@
 ## Verdict
 
 This round is **not a completed full-project rewrite and does not claim the requested performance
-targets**. The verified product change is a channel-shift toast concurrency fix with regression tests.
+targets**. The verified product changes are a channel-shift toast concurrency fix and serialized model
+parameter auto-save, both with regression tests.
 The follow-up measurement adds a real-checkpoint baseline, not an optimization result. The remaining
 work is evidence collection and bounded follow-up, not a claim that 70% memory reduction, 90% startup
 reduction or 200% speedup was achieved.
@@ -16,6 +17,8 @@ reduction or 200% speedup was achieved.
   delay seam keeps production dismissal at three seconds.
 - Toast task/generation bookkeeping is marked `@ObservationIgnored`, so scheduling or dismissing a task
   does not become a presentation-state observation. This is a structural cleanup, not a measured speed claim.
+- `ModelParamsView` now cancels and chains pending auto-save tasks, snapshots each edit, drains explicit
+  Reset/Save actions, and drains without cancellation when the editor disappears.
 - `feature-inventory.md` records the GUI, 38-route HTTP catalog, CLI/ACP/MCP, persistence and multimodal
   surfaces for regression comparison.
 - Raw benchmark and historical visual evidence is retained in this directory. Earlier exploratory
@@ -108,8 +111,11 @@ the same window size, theme, locale, dynamic-type setting and app build for both
   edit.
 - `make test FILTER='AppStateChannelShiftToastTests|UIFocusDisciplineTests|DashboardHealthHonestyTests|PerceptionLeverHonestyTests'`
   → 30 tests / 4 suites passed.
+- `make test FILTER='ModelParamsAutoSaveTests'` → 4 tests / 1 suite passed, covering rapid edits,
+  in-flight ordering, non-cancelling drain, and drain during a newer edit.
+- The combined UI/session/toast/auto-save filter → 71 tests / 7 suites passed.
 - `make format-check` → pinned swift-format 603.0.0, zero files reformatted.
-- Final release build `/tmp/ocoreai-refactor-release.log` exited 0 (191.57 s; existing compiler warnings
+- Final release build `/tmp/ocoreai-autosave-release.log` exited 0 (229.24 s; existing compiler warnings
   remain). The final full run `/tmp/ocoreai-refactor-full-test-console.log` reached 3931 tests / 696
   suites with one failure: `InspectUIClientLiveTests` could not read the expected live AX coordinates
   while the foreground was `loginwindow`. This is recorded as an environment/live-AX failure, not hidden
@@ -124,9 +130,8 @@ the same window size, theme, locale, dynamic-type setting and app build for both
    session. Do not substitute the historical PNGs.
 3. Extend the model-loaded RSS measurement to GUI and leak/retention behavior before attempting a 70%
    reduction or deleting engine components.
-4. Source inspection shows one uncancelled 500 ms auto-save task per `ModelParamsView.autoSave()` call.
-   The previously explored coordination was rolled back; no deterministic reproduction or fix landed in
-   this round, so the race remains open and is **not** claimed fixed.
+4. Verify the auto-save fix in a live GUI session. The deterministic seam covers task ordering and drain
+   behavior; it does not prove every engine-pool interleaving or replace a live product check.
 5. Resolve the live-AX failure by rerunning it with a real foreground app session; do not weaken the
    assertion or call the full regression report green while it remains red.
 

@@ -7,6 +7,24 @@ import SwiftUI
 
 // MARK: - Root View
 
+@MainActor
+private final class AutoSaveState {
+    var task: Task<Void, Never>?
+    var taskID: UUID?
+
+    func drain(cancel: Bool) async {
+        while let pending = task {
+            let pendingID = taskID
+            if cancel { pending.cancel() }
+            await pending.value
+            if taskID == pendingID {
+                task = nil
+                taskID = nil
+            }
+        }
+    }
+}
+
 struct ModelParamsView: View {
     let modelId: String
     let onCancel: () -> Void
@@ -26,6 +44,7 @@ struct ModelParamsView: View {
     @State private var reasoningOptionsModelID = ""
     @State private var reasoningOptionsResolved = false
     @State private var reasoningResolution = 0
+    private let autoSaveState = AutoSaveState()
     @Environment(\.ocoreaiTheme) private var theme
 
     init(modelId: String, onCancel: @escaping () -> Void = {}) {
@@ -49,6 +68,9 @@ struct ModelParamsView: View {
         }
         .background(theme.windowBg)
         .accessibilityLabel(StringKey.modelParamsTitle.l)
+        .onDisappear {
+            Task { await drainAutoSave(cancel: false) }
+        }
         .task(id: modelId) {
             reasoningResolution += 1
             let request = reasoningResolution
@@ -424,6 +446,7 @@ struct ModelParamsView: View {
         HStack(spacing: 12) {
             Button(StringKey.modelParamReset.l) {
                 Task {
+                    await drainAutoSave()
                     let store = SettingsStore.shared
                     await store.resetSamplingConfig(for: modelId)
                     config = .default
@@ -433,6 +456,7 @@ struct ModelParamsView: View {
             Spacer()
             Button(StringKey.modelParamSave.l) {
                 Task {
+                    await drainAutoSave()
                     let store = SettingsStore.shared
                     await store.saveSamplingConfig(config, for: modelId)
                     onCancel()
@@ -444,11 +468,35 @@ struct ModelParamsView: View {
 
     @MainActor
     private func autoSave() {
-        Task {
-            try? await Task.sleep(nanoseconds: 500_000_000)
-            let store = SettingsStore.shared
-            await store.saveSamplingConfig(config, for: modelId)
+        scheduleAutoSave(config: config, modelId: modelId) { config, modelId in
+            await SettingsStore.shared.saveSamplingConfig(config, for: modelId)
         }
+    }
+
+    /// Internal seam for deterministic auto-save tests; production uses the 500 ms default.
+    @MainActor
+    func scheduleAutoSave(
+        config: ModelSamplingConfig,
+        modelId: String,
+        delay: Duration = .milliseconds(500),
+        save: @escaping @MainActor (ModelSamplingConfig, String) async -> Void
+    ) {
+        let previous = autoSaveState.task
+        previous?.cancel()
+        let snapshot = config
+        let id = modelId
+        let token = UUID()
+        autoSaveState.taskID = token
+        autoSaveState.task = Task { @MainActor in
+            if let previous { await previous.value }
+            guard !Task.isCancelled else { return }
+            await save(snapshot, id)
+        }
+    }
+
+    @MainActor
+    func drainAutoSave(cancel: Bool = true) async {
+        await autoSaveState.drain(cancel: cancel)
     }
 }
 
