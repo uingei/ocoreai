@@ -1,0 +1,487 @@
+{
+  "fixture": "/tmp/ocoreai-ab-fixture.json",
+  "rounds": 5,
+  "repeats_per_arm_per_round": 5,
+  "results": [
+    {
+      "arm": "parent",
+      "round": 1,
+      "binary": "/tmp/ocoreai-parent-890720c7",
+      "tmp": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-zw965pf5",
+      "log": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-zw965pf5/server.log",
+      "artifact": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-zw965pf5/bench.json",
+      "ready": true,
+      "bench_exit": 0,
+      "bench_stdout": "OK artifact /var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-zw965pf5/bench.json\n   tok_s median 59016.336 (overhead lane) | ttft_ms median 11.929 | req_latency_ms median 24.196 | prompt_tokens 512\n",
+      "bench_stderr": "",
+      "metrics": {
+        "tok_s": {
+          "median": 59016.336,
+          "samples": [
+            60040.14,
+            54726.117,
+            60148.11,
+            59016.336,
+            58578.4
+          ]
+        },
+        "ttft_ms": {
+          "median": 11.929,
+          "samples": [
+            11.929,
+            14.285,
+            11.902,
+            11.525,
+            12.104
+          ]
+        },
+        "req_latency_ms": {
+          "median": 24.196,
+          "samples": [
+            24.686,
+            24.196,
+            24.129,
+            24.279,
+            23.784
+          ]
+        },
+        "prompt_tokens_server": 512
+      },
+      "shutdown_exit": -11,
+      "shutdown_complete": true,
+      "embedding_loaded": 1
+    },
+    {
+      "arm": "current",
+      "round": 1,
+      "binary": "/tmp/ocoreai-current-lifecycle",
+      "tmp": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-fu52scwu",
+      "log": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-fu52scwu/server.log",
+      "artifact": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-fu52scwu/bench.json",
+      "ready": true,
+      "bench_exit": 0,
+      "bench_stdout": "OK artifact /var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-fu52scwu/bench.json\n   tok_s median 60863.298 (overhead lane) | ttft_ms median 10.902 | req_latency_ms median 24.575 | prompt_tokens 512\n",
+      "bench_stderr": "",
+      "metrics": {
+        "tok_s": {
+          "median": 60863.298,
+          "samples": [
+            57387.226,
+            51412.571,
+            62780.015,
+            62157.197,
+            60863.298
+          ]
+        },
+        "ttft_ms": {
+          "median": 10.902,
+          "samples": [
+            13.164,
+            15.4,
+            10.533,
+            10.803,
+            10.902
+          ]
+        },
+        "req_latency_ms": {
+          "median": 24.575,
+          "samples": [
+            25.678,
+            24.575,
+            24.454,
+            24.234,
+            25.345
+          ]
+        },
+        "prompt_tokens_server": 512
+      },
+      "shutdown_exit": 0,
+      "shutdown_complete": true,
+      "embedding_loaded": 1
+    },
+    {
+      "arm": "parent",
+      "round": 2,
+      "binary": "/tmp/ocoreai-parent-890720c7",
+      "tmp": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-me9m97ew",
+      "log": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-me9m97ew/server.log",
+      "artifact": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-me9m97ew/bench.json",
+      "ready": true,
+      "bench_exit": 0,
+      "bench_stdout": "OK artifact /var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-me9m97ew/bench.json\n   tok_s median 60118.774 (overhead lane) | ttft_ms median 11.191 | req_latency_ms median 27.851 | prompt_tokens 512\n",
+      "bench_stderr": "",
+      "metrics": {
+        "tok_s": {
+          "median": 60118.774,
+          "samples": [
+            59053.86,
+            57898.063,
+            60432.269,
+            63421.382,
+            60118.774
+          ]
+        },
+        "ttft_ms": {
+          "median": 11.191,
+          "samples": [
+            11.999,
+            12.361,
+            10.818,
+            9.921,
+            11.191
+          ]
+        },
+        "req_latency_ms": {
+          "median": 27.851,
+          "samples": [
+            25.734,
+            27.851,
+            26.483,
+            29.322,
+            30.317
+          ]
+        },
+        "prompt_tokens_server": 512
+      },
+      "shutdown_exit": -11,
+      "shutdown_complete": true,
+      "embedding_loaded": 1
+    },
+    {
+      "arm": "current",
+      "round": 2,
+      "binary": "/tmp/ocoreai-current-lifecycle",
+      "tmp": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-0nt4zb6t",
+      "log": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-0nt4zb6t/server.log",
+      "artifact": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-0nt4zb6t/bench.json",
+      "ready": true,
+      "bench_exit": 0,
+      "bench_stdout": "OK artifact /var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-0nt4zb6t/bench.json\n   tok_s median 61017.757 (overhead lane) | ttft_ms median 11.088 | req_latency_ms median 24.948 | prompt_tokens 512\n",
+      "bench_stderr": "",
+      "metrics": {
+        "tok_s": {
+          "median": 61017.757,
+          "samples": [
+            56895.292,
+            59611.752,
+            61421.007,
+            62613.767,
+            61017.757
+          ]
+        },
+        "ttft_ms": {
+          "median": 11.088,
+          "samples": [
+            12.991,
+            11.23,
+            10.768,
+            10.547,
+            11.088
+          ]
+        },
+        "req_latency_ms": {
+          "median": 24.948,
+          "samples": [
+            26.983,
+            24.923,
+            24.938,
+            25.648,
+            24.948
+          ]
+        },
+        "prompt_tokens_server": 512
+      },
+      "shutdown_exit": 0,
+      "shutdown_complete": true,
+      "embedding_loaded": 1
+    },
+    {
+      "arm": "parent",
+      "round": 3,
+      "binary": "/tmp/ocoreai-parent-890720c7",
+      "tmp": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-7yvekkwb",
+      "log": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-7yvekkwb/server.log",
+      "artifact": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-7yvekkwb/bench.json",
+      "ready": true,
+      "bench_exit": 0,
+      "bench_stdout": "OK artifact /var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-7yvekkwb/bench.json\n   tok_s median 59879.987 (overhead lane) | ttft_ms median 11.781 | req_latency_ms median 26.568 | prompt_tokens 512\n",
+      "bench_stderr": "",
+      "metrics": {
+        "tok_s": {
+          "median": 59879.987,
+          "samples": [
+            61431.4,
+            59541.451,
+            59879.987,
+            58131.934,
+            61229.276
+          ]
+        },
+        "ttft_ms": {
+          "median": 11.781,
+          "samples": [
+            11.838,
+            11.769,
+            11.781,
+            12.158,
+            11.116
+          ]
+        },
+        "req_latency_ms": {
+          "median": 26.568,
+          "samples": [
+            24.233,
+            25.251,
+            26.568,
+            26.638,
+            29.002
+          ]
+        },
+        "prompt_tokens_server": 512
+      },
+      "shutdown_exit": 0,
+      "shutdown_complete": true,
+      "embedding_loaded": 1
+    },
+    {
+      "arm": "current",
+      "round": 3,
+      "binary": "/tmp/ocoreai-current-lifecycle",
+      "tmp": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-whl_wd7r",
+      "log": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-whl_wd7r/server.log",
+      "artifact": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-whl_wd7r/bench.json",
+      "ready": true,
+      "bench_exit": 0,
+      "bench_stdout": "OK artifact /var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-whl_wd7r/bench.json\n   tok_s median 60179.652 (overhead lane) | ttft_ms median 11.312 | req_latency_ms median 26.93 | prompt_tokens 512\n",
+      "bench_stderr": "",
+      "metrics": {
+        "tok_s": {
+          "median": 60179.652,
+          "samples": [
+            59329.072,
+            58985.13,
+            60179.652,
+            60426.873,
+            60564.059
+          ]
+        },
+        "ttft_ms": {
+          "median": 11.312,
+          "samples": [
+            11.911,
+            11.596,
+            11.222,
+            11.312,
+            11.214
+          ]
+        },
+        "req_latency_ms": {
+          "median": 26.93,
+          "samples": [
+            25.508,
+            26.529,
+            26.93,
+            28.269,
+            29.774
+          ]
+        },
+        "prompt_tokens_server": 512
+      },
+      "shutdown_exit": 0,
+      "shutdown_complete": true,
+      "embedding_loaded": 1
+    },
+    {
+      "arm": "parent",
+      "round": 4,
+      "binary": "/tmp/ocoreai-parent-890720c7",
+      "tmp": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-_64g4k2j",
+      "log": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-_64g4k2j/server.log",
+      "artifact": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-_64g4k2j/bench.json",
+      "ready": true,
+      "bench_exit": 0,
+      "bench_stdout": "OK artifact /var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-_64g4k2j/bench.json\n   tok_s median 60805.934 (overhead lane) | ttft_ms median 11.492 | req_latency_ms median 26.483 | prompt_tokens 512\n",
+      "bench_stderr": "",
+      "metrics": {
+        "tok_s": {
+          "median": 60805.934,
+          "samples": [
+            58341.1,
+            59725.958,
+            60805.934,
+            61436.503,
+            61305.315
+          ]
+        },
+        "ttft_ms": {
+          "median": 11.492,
+          "samples": [
+            11.963,
+            11.492,
+            11.524,
+            10.796,
+            10.847
+          ]
+        },
+        "req_latency_ms": {
+          "median": 26.483,
+          "samples": [
+            24.414,
+            23.664,
+            26.496,
+            26.483,
+            28.485
+          ]
+        },
+        "prompt_tokens_server": 512
+      },
+      "shutdown_exit": -11,
+      "shutdown_complete": true,
+      "embedding_loaded": 1
+    },
+    {
+      "arm": "current",
+      "round": 4,
+      "binary": "/tmp/ocoreai-current-lifecycle",
+      "tmp": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-nyh38jxr",
+      "log": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-nyh38jxr/server.log",
+      "artifact": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-nyh38jxr/bench.json",
+      "ready": true,
+      "bench_exit": 0,
+      "bench_stdout": "OK artifact /var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-nyh38jxr/bench.json\n   tok_s median 59949.293 (overhead lane) | ttft_ms median 11.589 | req_latency_ms median 24.911 | prompt_tokens 512\n",
+      "bench_stderr": "",
+      "metrics": {
+        "tok_s": {
+          "median": 59949.293,
+          "samples": [
+            57938.551,
+            58780.844,
+            59949.293,
+            62740.17,
+            60650.055
+          ]
+        },
+        "ttft_ms": {
+          "median": 11.589,
+          "samples": [
+            12.639,
+            11.995,
+            11.589,
+            10.424,
+            10.864
+          ]
+        },
+        "req_latency_ms": {
+          "median": 24.911,
+          "samples": [
+            25.42,
+            24.911,
+            24.97,
+            24.569,
+            24.143
+          ]
+        },
+        "prompt_tokens_server": 512
+      },
+      "shutdown_exit": 0,
+      "shutdown_complete": true,
+      "embedding_loaded": 1
+    },
+    {
+      "arm": "parent",
+      "round": 5,
+      "binary": "/tmp/ocoreai-parent-890720c7",
+      "tmp": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-u1yzii90",
+      "log": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-u1yzii90/server.log",
+      "artifact": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-u1yzii90/bench.json",
+      "ready": true,
+      "bench_exit": 0,
+      "bench_stdout": "OK artifact /var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-u1yzii90/bench.json\n   tok_s median 60783.539 (overhead lane) | ttft_ms median 11.083 | req_latency_ms median 28.408 | prompt_tokens 512\n",
+      "bench_stderr": "",
+      "metrics": {
+        "tok_s": {
+          "median": 60783.539,
+          "samples": [
+            58487.892,
+            53973.476,
+            60783.539,
+            62172.778,
+            62529.555
+          ]
+        },
+        "ttft_ms": {
+          "median": 11.083,
+          "samples": [
+            12.032,
+            13.681,
+            11.083,
+            10.69,
+            10.952
+          ]
+        },
+        "req_latency_ms": {
+          "median": 28.408,
+          "samples": [
+            25.673,
+            28.408,
+            27.11,
+            29.79,
+            30.81
+          ]
+        },
+        "prompt_tokens_server": 512
+      },
+      "shutdown_exit": -11,
+      "shutdown_complete": true,
+      "embedding_loaded": 1
+    },
+    {
+      "arm": "current",
+      "round": 5,
+      "binary": "/tmp/ocoreai-current-lifecycle",
+      "tmp": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-5vqms8yz",
+      "log": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-5vqms8yz/server.log",
+      "artifact": "/var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-5vqms8yz/bench.json",
+      "ready": true,
+      "bench_exit": 0,
+      "bench_stdout": "OK artifact /var/folders/dy/hh313rts3g3b7hdwzzw7mwrr0000gn/T/ocoreai-perf-ab-5vqms8yz/bench.json\n   tok_s median 60968.851 (overhead lane) | ttft_ms median 10.897 | req_latency_ms median 24.812 | prompt_tokens 512\n",
+      "bench_stderr": "",
+      "metrics": {
+        "tok_s": {
+          "median": 60968.851,
+          "samples": [
+            57169.934,
+            57168.461,
+            61102.992,
+            61494.115,
+            60968.851
+          ]
+        },
+        "ttft_ms": {
+          "median": 10.897,
+          "samples": [
+            13.263,
+            12.512,
+            10.897,
+            10.781,
+            10.882
+          ]
+        },
+        "req_latency_ms": {
+          "median": 24.812,
+          "samples": [
+            24.812,
+            24.45,
+            24.45,
+            25.46,
+            25.238
+          ]
+        },
+        "prompt_tokens_server": 512
+      },
+      "shutdown_exit": 0,
+      "shutdown_complete": true,
+      "embedding_loaded": 1
+    }
+  ]
+}

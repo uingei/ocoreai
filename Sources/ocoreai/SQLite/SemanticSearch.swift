@@ -24,6 +24,8 @@ actor SemanticSearch {
     private let store: SQLiteStore
     private let embeddingService: EmbeddingService
     private let logger = Logger(label: "ocoreai.sqlite.semantic")
+    private var indexTasks: [Task<Void, Never>] = []
+    private var isShuttingDown = false
 
     // The BLOB's width IS the embedder's output width. One home (§ one decision,
     // one owner): EmbeddingService owns the number the vectors were produced with.
@@ -31,9 +33,9 @@ actor SemanticSearch {
     private static let defaultLimit = 20
     private static let minScore = 0.6
 
-    init(store: SQLiteStore) {
+    init(store: SQLiteStore, embeddingService: EmbeddingService? = nil) {
         self.store = store
-        self.embeddingService = EmbeddingService()
+        self.embeddingService = embeddingService ?? EmbeddingService()
     }
 
     // MARK: - Embedding
@@ -46,7 +48,39 @@ actor SemanticSearch {
     func embedTextsDetailed(
         _ texts: [String]
     ) async throws -> (vectors: [Data], tokenCounts: [Int]) {
-        try await embeddingService.embedTextsDetailed(texts)
+        guard !isShuttingDown else { throw CancellationError() }
+        return try await embeddingService.embedTextsDetailed(texts)
+    }
+
+    /// Start one turn's index without making the response wait for the embedder.
+    /// The task is owned here so shutdown can drain it before MLX is torn down.
+    @discardableResult
+    func indexMessagesInBackground(_ rows: [(id: Int64, text: String)]) -> Task<Void, Never>? {
+        guard !isShuttingDown, !rows.isEmpty else { return nil }
+        let task = Task { await indexMessages(rows) }
+        indexTasks.append(task)
+        Task {
+            await task.value
+            removeIndexTask(task)
+        }
+        return task
+    }
+
+    private func removeIndexTask(_ task: Task<Void, Never>) {
+        indexTasks.removeAll { $0 == task }
+    }
+
+    /// Stop accepting new work and wait for every accepted index and embedding load.
+    func shutdown() async {
+        isShuttingDown = true
+        let tasks = indexTasks
+        indexTasks.removeAll()
+        await withTaskGroup(of: Void.self) { group in
+            for task in tasks {
+                group.addTask { _ = await task.value }
+            }
+        }
+        await embeddingService.shutdown()
     }
 
     /// Embed a turn's rows in one pass and write their vectors.
@@ -92,6 +126,7 @@ actor SemanticSearch {
         sessionId: Int64? = nil,
         limit: Int? = nil
     ) async throws -> [SemanticSearchResult] {
+        guard !isShuttingDown else { throw CancellationError() }
         let actualLimit = limit ?? Self.defaultLimit
         let queryVector = try await embeddingService.embedText(query)
         return try await searchWithVector(queryVector, sessionId: sessionId, limit: actualLimit)

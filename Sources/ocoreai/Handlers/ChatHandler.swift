@@ -1288,19 +1288,17 @@ private func nonStreamWithToolCalling(
             toolResults: acc.toolResults, toolChoiceUnsatisfied: toolChoiceVerdict),
     )
 
-    /// Persist conversation to SQLite (fire-and-forget, non-blocking).
-    Task {
-        await persistConversation(
-            request: request,
-            messages: messages,
-            assistantContent: finalContent,
-            modelId: modelId,
-            outputTokens: acc.outputTokenCount,
-            compressor: sessionCompressor,
-            semanticSearch: semanticSearch,
-            enginePool: enginePool,
-        )
-    }
+    // Persist before returning; semantic indexing stays in SemanticSearch's owned background task.
+    await persistConversation(
+        request: request,
+        messages: messages,
+        assistantContent: finalContent,
+        modelId: modelId,
+        outputTokens: acc.outputTokenCount,
+        compressor: sessionCompressor,
+        semanticSearch: semanticSearch,
+        enginePool: enginePool,
+    )
 
     logger.info("Non-stream request completed")
 
@@ -2046,10 +2044,10 @@ func persistConversation(
         )
         pending.append((id: assistantRowId, text: assistantContent))
 
-        // One indexing pass for the turn, still off the response path: persistence already runs
-        // after the client has its answer.
+        // One indexing pass for the turn. Response persistence does not wait for embedding;
+        // SemanticSearch owns the task and shutdown drains it.
         if let ss = semanticSearch, !pending.isEmpty {
-            Task { await ss.indexMessages(pending) }
+            await ss.indexMessagesInBackground(pending)
         }
     } catch {
         // Non-fatal. Response already sent to client

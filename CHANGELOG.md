@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2027-01-01
 
+**01-02 fix(headless): drain semantic indexing before MLX teardown**
+- 改进了:`SemanticSearch` 拥有并 drain 后台索引任务，`EmbeddingService` 在 shutdown 后拒绝新加载并等待已接受的加载；非流式 `persistConversation` 由请求自身 await，消除外层 detached task。
+- 证明:相同 scripted fixture 的 5 轮 parent/current 交替复现中，parent exits 为 `-11/-5/-5/-5/-11`，current 为 `0/0/0/0/0`，且 current 的 embedding 都先于 shutdown complete；最终 `make test` → 3949 tests / 700 suites passed，`make format-check` 和 Release build 通过。证据见 `docs/agent/refactor/lifecycle-890720c7.md` 及两份原始 JSON。
+- 红门:新增 shutdown 用例必须在 accepted load 释放前不能返回；detached-persistence 扫描在 HEAD 源码上 red-sample，当前源码通过；删除 task 所有权或 drain 会让对应路径失去验证。
+- 限制:这是 scripted headless correctness 修复，不是性能优化；30 秒 timeout catch、并发 wire embedding、GUI/AX 和 CoreAI lane 未本轮验证，不声称内存、启动或 200% 速度目标达成。
+
 **01-02 fix(harness): keep each ACP turn on its own workspace**
 - 改进了:`InferenceRequest`/`InferenceOptions` 将可选 `workspaceDirectory` 传过 DirectInferenceClient、MessageBuilder 和 EngineInference，ACP 的 `runTurn` 提供当前 session 的 cwd；`ToolRegistry.call` 在整个调用（含安全钩子）内安装 task-local 覆盖，并发 session 不再继承全局 cwd，nil 仍保留原有 GUI/wire 回退。
 - 证明:修前显式 `/tmp/session-a` 被全局 `/tmp/global-b` 覆盖；修后 `ToolWorkspaceIsolationTests` → 2 tests / 1 suite passed，相关工具/ACP/message 套件 → 111 tests / 28 suites passed，完整 `make test` → 3947 tests / 700 suites passed;`make format-check` 和 `swift build` 通过。

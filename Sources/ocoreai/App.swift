@@ -787,6 +787,7 @@ public final class OcoreaiEngine {
         do {
             try await withTimeout(seconds: 30) { [weak self] in
                 guard let self else { return }
+                await _semanticSearch?.shutdown()
                 await enginePool?.shutdown()
             }
             logger.info("Engine pool shut down cleanly")
@@ -796,6 +797,7 @@ public final class OcoreaiEngine {
 
         serverApp = nil
         enginePool = nil
+        _semanticSearch = nil
         metrics = nil
         scheduler = nil
 

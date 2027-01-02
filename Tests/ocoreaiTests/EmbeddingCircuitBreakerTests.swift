@@ -142,11 +142,14 @@ struct EmbeddingLoadCoalescingTests {
     private actor LoadLedger {
         private var attempts = 0
         private var notedCallers = 0
+        private var finished = false
         private var parked: [CheckedContinuation<Void, Never>] = []
 
         func noteCaller() { notedCallers += 1 }
         var callerCount: Int { notedCallers }
         var attemptCount: Int { attempts }
+        func noteFinished() { finished = true }
+        var isFinished: Bool { finished }
 
         /// Enters an attempt and parks it until `release`. Every attempt parks, including
         /// the ones a broken latch would have started, so a regression reddens the counts
@@ -205,6 +208,42 @@ struct EmbeddingLoadCoalescingTests {
         #expect(answers.allSatisfy { $0 == "attempt 1" }, "answers: \(answers)")
         #expect(attempts == 1, "attempts started: \(attempts)")
     }
+
+    @Test(
+        "semantic shutdown drains an accepted index and rejects new work", .timeLimit(.minutes(1)))
+    func semanticShutdownDrainsBackgroundIndex() async throws {
+        let ledger = LoadLedger()
+        let service = EmbeddingService(loadAttemptOverride: {
+            let attempt = await ledger.beginAttempt()
+            throw EmbeddingService.EmbeddingError.modelLoadFailed("attempt \(attempt)")
+        })
+        let store = SQLiteStore(path: NSTemporaryDirectory() + "/ocoreai-semantic-lifecycle.sqlite")
+        let search = SemanticSearch(store: store, embeddingService: service)
+        defer { Task { await ledger.release() } }
+
+        let indexTask = await search.indexMessagesInBackground([(id: 1, text: "hello")])
+        #expect(indexTask != nil)
+        while await ledger.attemptCount < 1 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        let shutdownTask = Task {
+            await search.shutdown()
+            await ledger.noteFinished()
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        let finishedBeforeRelease = await ledger.isFinished
+        #expect(!finishedBeforeRelease, "shutdown returned before the accepted load finished")
+
+        await ledger.release()
+        await shutdownTask.value
+        let finishedAfterRelease = await ledger.isFinished
+        #expect(finishedAfterRelease)
+        if let indexTask { await indexTask.value }
+        let rejectedAfterShutdown = await search.indexMessagesInBackground([(id: 2, text: "later")])
+        #expect(rejectedAfterShutdown == nil)
+        await store.close()
+    }
 }
 
 /// The post-turn index is one batched call per turn, not one task per message.
@@ -238,10 +277,26 @@ struct PostTurnIndexBatchingTests {
         #expect(!code.contains("embedMessage("), "the per-row embedding path came back")
         // One indexing call, and the rows are collected on the way: one append inside the row
         // loop plus one for the assistant reply.
-        #expect(count("indexMessages(", in: code) == 1, "indexing is no longer one call per turn")
+        #expect(
+            count("indexMessagesInBackground(", in: code) == 1,
+            "indexing is no longer one owned background call per turn")
+        #expect(!code.contains("Task { await ss.indexMessages("), "unowned index task came back")
         #expect(
             count("pending.append(", in: code) == 2,
             "expected the row-loop append and the assistant-row append")
+    }
+
+    @Test("non-stream persistence is owned by the request, not a detached task")
+    func nonStreamPersistenceIsNotDetached() throws {
+        let code = trustCodeOnly(
+            try trustSource("Sources/ocoreai/Handlers/ChatHandler.swift"))
+        #expect(code.contains("func persistConversation("), "the persistence hop moved")
+        #expect(code.contains("await persistConversation("), "the persistence call is missing")
+        #expect(
+            code.range(
+                of: #"Task\s*\{\s*await persistConversation\("#,
+                options: .regularExpression) == nil,
+            "non-stream persistence must not outlive the request")
     }
 
     @Test("the batch rides the seam the wire already uses, once")

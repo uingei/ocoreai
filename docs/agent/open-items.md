@@ -14,6 +14,16 @@ its own account (the 12-03 repair-queue ruling). Exempt from the count: pinned c
 row). The script is a report, not a gate: new gates are frozen until `ours-adoption` moves, and the
 line-cite-anchor gate that blocked on this shape was retired 11-16.
 
+## Batch 01-02. Shutdown lifecycle residual
+
+- **The 30-second shutdown timeout still needs a fault-injection verdict (App/, Headless/).**
+  `OcoreaiEngine.stop` catches the `withTimeout` failure and then continues toward releasing the
+  engine and semantic-search references. No test has forced an accepted drain past that deadline, so
+  this is an unverified residual risk, not a claim that every timeout crashes. Closing condition:
+  inject a drain that exceeds the deadline and prove whether MLX teardown waits for accepted work;
+  if it does not, make teardown conditional on a clean drain. Whose call: the next headless lifecycle
+  round.
+
 ## Batch 12-23b. One row opened by the transcript-parity round
 
 - **Prose between fences renders raw while the no-fence branch decodes (UI/).** Measured 12-23 by

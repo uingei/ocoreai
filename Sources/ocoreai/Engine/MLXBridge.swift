@@ -1382,6 +1382,7 @@ actor EmbeddingService {
     /// transient network failure must degrade to fail-fast, never to retry
     /// storms. Cooldown auto-probes again after the window. Self-healing.
     private var loadFailedAt: Date?
+    private var isShuttingDown = false
 
     /// Retry window after a total load failure. 5 min: long enough to damp a
     /// multi-hour outage into ~1 probe per window, short enough that a
@@ -1411,6 +1412,17 @@ actor EmbeddingService {
     /// the number itself has one home, because `/v1/embeddings` prices `dimensions` against it and
     /// the SQLite BLOB stores it.
     var embeddingDim: Int { Self.embeddingDimension }
+
+    /// Finish an accepted load before releasing the container and refusing new callers.
+    func shutdown() async {
+        isShuttingDown = true
+        let running = inFlight
+        inFlight = nil
+        if let running {
+            _ = try? await running.value
+        }
+        container = nil
+    }
 
     // MARK: - Public API
 
@@ -1485,6 +1497,7 @@ actor EmbeddingService {
     // MARK: - Model loading
 
     private func ensureContainer() async throws -> EmbedderModelContainer {
+        guard !isShuttingDown else { throw CancellationError() }
         if let container { return container }
 
         // An actor releases its isolation at every `await`, so the guard above is not a latch
