@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2027-01-01
 
+**01-02 fix(gui): preserve durable transcripts across model switches**
+- 改进了:`SessionCompressor.forkSession` 与 `SQLiteStore.copyTranscript` 在模型切换时以事务复制完整持久化消息、元数据和 FTS 记录；GUI 只在 fork 成功后绑定新 session，失败时保留原绑定并显示错误。来源 session 不被修改，工作区与外部客户端 key 不继承。
+- 证明:红样把 fork 改回“只创建空 session”，`modelSwitchCopiesDurableHistory` 的新 session 返回 `[]` 并失败；修复后定向测试 → 8 tests / 2 suites passed，完整 `make test` → 3954 tests / 701 suites passed；`make format-check` 和 `make spell` 通过。
+- 红门:`SessionForkTests` 覆盖 57 条消息（超过 50 条 hot window）、reasoning/tool call/truncated/interrupted、元数据与 FTS；失败回滚用例覆盖 fork 抛错后原 session/model binding 不改变。
+- 限制:这是 SQLite 与 ChatState 确定性验证，未进行真实 GUI AX 或真实模型流式切换；在途 turn 的 late-write drain 尚未证明，残余风险和关闭条件记录在 `docs/agent/open-items.md`。
+
 **01-02 fix(ui): tab switches preserve the active turn**
 - 改进了:`ChatView.onDisappear` 只清理键盘监控，不再调用 `chatState.stop()`；`AppState.shutdown` 在应用/窗口关闭时显式取消当前 turn，标签切换不再中断推理、TTS 或待审批。
 - 证明:相关 UI/session 套件 → 32 tests / 5 suites passed；完整 `make test` → 3950 tests / 700 suites passed（第二次全量运行）；`make format-check` 通过。

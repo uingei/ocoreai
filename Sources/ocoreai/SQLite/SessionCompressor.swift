@@ -78,6 +78,31 @@ actor SessionCompressor {
         }
     }
 
+    /// Create a model-specific session containing the source's complete persisted transcript.
+    /// The source remains unchanged; workspace and external client identity are not inherited.
+    func forkSession(from sourceSessionID: Int64, modelId: String) async throws -> Int64 {
+        guard try await getSession(sourceSessionID) != nil else {
+            throw SQLiteError.executionFailed(
+                detail: "Cannot fork missing session \(sourceSessionID)")
+        }
+        let destinationID = try await createSession(modelId: modelId)
+        do {
+            try await store.copyTranscript(
+                from: sourceSessionID, to: destinationID,
+                updatedAt: Int64(Date().timeIntervalSince1970 * 1_000_000))
+            return destinationID
+        } catch {
+            do {
+                try await deleteSession(destinationID)
+            } catch {
+                logger.warning(
+                    "Failed to clean up incomplete session fork \(destinationID): \(error.localizedDescription)"
+                )
+            }
+            throw error
+        }
+    }
+
     // MARK: - Conversation identity
 
     /// The one session row a conversation belongs to, looked up or created once.

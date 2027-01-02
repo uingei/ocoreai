@@ -573,13 +573,17 @@ final class ChatState {
     /// from this, not a list default: a mismatch makes the next model-change
     /// create a fresh session and fork the open conversation.
     private(set) var activeModelId: String?
-    /// Advances on every explicit transcript load, including a different
-    /// session that uses the same model.
+    /// Advances on every explicit transcript/model binding commit, including a rejected switch.
     private(set) var sessionBindingRevision = 0
+
+    /// Test seam for the durable store. Production reads the engine's active compressor.
+    internal var sessionCompressorProvider: @MainActor () -> SessionCompressor? = {
+        OcoreaiEngine.shared.activeSessionCompressor
+    }
 
     /// SessionCompressor accessor. Nil when engine not booted.
     private var compressor: SessionCompressor? {
-        OcoreaiEngine.shared.activeSessionCompressor
+        sessionCompressorProvider()
     }
 
     // MARK: - Cancellation (P0-3: mid-stream interrupt)
@@ -856,10 +860,16 @@ final class ChatState {
         guard let pool = OcoreaiEngine.shared.activeEnginePool else { return false }
         return await pool.unloadModel(modelId)
     }
-    var createSessionForModelSwitch: @MainActor (String) async throws -> Int64? = { modelId in
-        guard let compressor = OcoreaiEngine.shared.activeSessionCompressor else { return nil }
-        return try await compressor.createSession(modelId: modelId)
-    }
+    var createSessionForModelSwitch:
+        @MainActor (
+            SessionCompressor?, Int64?, String
+        ) async throws -> Int64? = { compressor, sourceSessionID, modelId in
+            guard let compressor else { return nil }
+            if let sourceSessionID {
+                return try await compressor.forkSession(from: sourceSessionID, modelId: modelId)
+            }
+            return try await compressor.createSession(modelId: modelId)
+        }
     /// Refresh only the list; restoring a selection here could rebind a newer chat.
     var refreshSessionsForModelSwitch: @MainActor () async -> Void = {
         await SessionManager.shared.load(restoreSelection: false)
@@ -896,6 +906,8 @@ final class ChatState {
 
         let targetVersion = modelSwitchVersion
         guard let oldModel = activeModelId, oldModel != newModelId else { return }
+        let sourceSessionID = sessionId
+        let sessionStore = compressor
 
         loading = true
         pendingModelSwitchID = newModelId
@@ -913,12 +925,23 @@ final class ChatState {
 
             var createdSessionID: Int64?
             do {
-                createdSessionID = try await createSessionForModelSwitch(newModelId)
+                createdSessionID = try await createSessionForModelSwitch(
+                    sessionStore, sourceSessionID, newModelId)
             } catch {
                 Self.logger.warning(
                     "Model switch: failed to create session: \(error.localizedDescription)")
+                if targetVersion == modelSwitchVersion {
+                    errorMessage = StringKey.modelSwitchFailed.l
+                    sessionBindingRevision += 1
+                }
+                return
             }
             guard !Task.isCancelled, targetVersion == modelSwitchVersion else { return }
+            if sessionStore != nil && createdSessionID == nil {
+                errorMessage = StringKey.modelSwitchFailed.l
+                sessionBindingRevision += 1
+                return
+            }
 
             if let createdSessionID {
                 // Refresh only the list. The binding commit below is synchronous, so
@@ -934,6 +957,7 @@ final class ChatState {
             // Clear only the streaming response text. Preserve messages.
             responseText = ""
             currentReasoningText = ""
+            sessionBindingRevision += 1
         }
         pendingUnloadTask = task
     }

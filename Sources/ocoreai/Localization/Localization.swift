@@ -611,6 +611,7 @@ public enum StringKey: String, CaseIterable, Sendable {
     case sessionLoadFailed = "Common.SessionLoadFailed"
     case sessionSummaryLoadFailed = "Common.SessionSummaryLoadFailed"
     case sessionDeleteFailed = "Common.SessionDeleteFailed"
+    case modelSwitchFailed = "Common.ModelSwitchFailed"
     case projectNameRequired = "Project.NameRequired"
     case projectCreateFailed = "Project.CreateFailed"
     case projectDeleteFailed = "Project.DeleteFailed"
@@ -1165,6 +1166,7 @@ enum L10nTables {
         .sessionLoadFailed: "Failed to load sessions",
         .sessionSummaryLoadFailed: "Failed to load session summary",
         .sessionDeleteFailed: "Failed to delete session",
+        .modelSwitchFailed: "Failed to switch model; the conversation was left unchanged",
         .projectNameRequired: "Project name is required",
         .projectCreateFailed: "Failed to create project",
         .projectDeleteFailed: "Failed to delete project",
@@ -1528,6 +1530,7 @@ enum L10nTables {
         .sessionLoadFailed: "加载会话失败",
         .sessionSummaryLoadFailed: "加载会话摘要失败",
         .sessionDeleteFailed: "删除会话失败",
+        .modelSwitchFailed: "切换模型失败，对话保持不变",
         .projectNameRequired: "请填写项目名",
         .projectCreateFailed: "创建项目失败",
         .projectDeleteFailed: "删除项目失败",

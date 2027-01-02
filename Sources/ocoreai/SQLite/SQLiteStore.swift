@@ -295,6 +295,56 @@ actor SQLiteStore {
         try Self.exec(sql: sql, parameters: parameters, db: conn.pointer)
     }
 
+    /// Copy a session's messages and rebuild the destination metadata in one transaction.
+    func copyTranscript(
+        from sourceSessionID: Int64, to destinationSessionID: Int64, updatedAt: Int64
+    ) async throws {
+        guard let conn = connection else { throw SQLiteError.notConnected }
+        let db = conn.pointer
+        try Self.exec(sql: "BEGIN IMMEDIATE", db: db)
+        do {
+            try Self.exec(
+                sql: """
+                    INSERT INTO messages (
+                        session_id, role, content, created_at, token_count,
+                        tool_calls, reasoning, truncated, interrupted, embed_vector
+                    )
+                    SELECT ?, role, content, created_at, token_count,
+                           tool_calls, reasoning, truncated, interrupted, embed_vector
+                    FROM messages
+                    WHERE session_id = ?
+                    ORDER BY id
+                    """,
+                parameters: [destinationSessionID, sourceSessionID], db: db)
+            try Self.exec(
+                sql: """
+                    UPDATE sessions
+                    SET message_count = (
+                            SELECT COUNT(*) FROM messages WHERE session_id = ?
+                        ),
+                        token_count = (
+                            SELECT COALESCE(SUM(token_count), 0)
+                            FROM messages WHERE session_id = ?
+                        ),
+                        summary = (SELECT summary FROM sessions WHERE id = ?),
+                        updated_at = ?
+                    WHERE id = ?
+                    """,
+                parameters: [
+                    destinationSessionID, destinationSessionID, sourceSessionID, updatedAt,
+                    destinationSessionID,
+                ], db: db)
+            try Self.exec(sql: "COMMIT", db: db)
+        } catch {
+            do {
+                try Self.exec(sql: "ROLLBACK", db: db)
+            } catch {
+                logger.warning("Failed to roll back transcript copy: \(error.localizedDescription)")
+            }
+            throw error
+        }
+    }
+
     /// Execute a parameterized query returning a single SQLite-safe value (Sendable across actors).
     func scalarQuery(sql: String, parameters: [AnyHashable]? = nil) async throws -> SendableValue? {
         guard let conn = connection else { throw SQLiteError.notConnected }

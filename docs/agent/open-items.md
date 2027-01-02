@@ -14,6 +14,10 @@ its own account (the 12-03 repair-queue ruling). Exempt from the count: pinned c
 row). The script is a report, not a gate: new gates are frozen until `ours-adoption` moves, and the
 line-cite-anchor gate that blocked on this shape was retired 11-16.
 
+## Batch 01-02. Model-switch durability residual
+
+- **In-flight turn drain is unproven (UI/).** `SessionCompressor.forkSession` copies rows present at fork time; `ChatState.cancelInference` starts an asynchronous interrupted-row write and an active `chat` can still be finishing. The deterministic ordinary and UI-interrupted cases pass, but they do not prove that a late stream write cannot miss the fork. Closing condition: fault-inject a late old-turn write during a model switch and prove either a drained fork containing it or a refused switch with the old binding intact. Whose call: the next GUI/model-switch round.
+
 ## Batch 01-02. Shutdown lifecycle residual
 
 - **The 30-second shutdown timeout still needs a fault-injection verdict (App/, Headless/).**
