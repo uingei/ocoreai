@@ -7,6 +7,7 @@ Long form for § Documentation Map in `AGENTS.md`.
 | `AGENTS.md` (root) | Agent, every session | a convention or architecture fact drifted; keep lines accurate, add nothing dated |
 | `Sources/ocoreai/{Engine,UI,Handlers}/AGENTS.md` | Agent, inside that subtree | a rule that only bites inside one area belongs there, so it costs context only there |
 | `docs/agent/*.md` | Human + Agent, one hop away | when a verdict needs more than three lines, move it here and leave a pointer |
+| `docs/agent/archive/` | Historical only | preserved host-local or decision records; not current project evidence |
 | `docs/agent/coreai-consumption-refactor.md` | Human + Agent | proposal (owner decision, not implemented): consume coreai-models via trait-gated SPM instead of forking; change surface + phases |
 | `docs/agent/references-problem-map.md` | Human + Agent | the problem-first corpus view (owner ruling 11-20): asked "what problem does tree X solve, and do we have it"; the per-tree content axis stays in `comparator-repos.md`, never re-typed here |
 | `docs/agent/harness-blueprint.md` | Human + Agent | the harness axis (owner directive 12-22): what ocoreai's harness is, which piece came from which tree, what is adopted and what is refused; the corpus's per-tree and consensus axes stay in their own files |

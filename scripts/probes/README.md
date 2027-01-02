@@ -659,6 +659,12 @@ Fails when: a numeric JSON-RPC id is refused or echoed as a string, `tools/list`
     handshake, a status storm, or a turn that never reaches a completion — quoted verbatim from
     codex's output. It also fails on invalid rollout JSONL or exec calls missing the router-required
     `cmd`/`session_id` fields.
+- `65-wire-workspace-injection.sh` — does a compatibility face send only the caller's messages unless
+  workspace-instruction consent is explicit? Two scripted boots use the same body and a planted
+  4096-byte `AGENTS.md`: the default arm must stay at the baseline `systemChars`, the consent arm must
+  increase by at least the planted bytes, and `/v1/messages/count_tokens` must follow the same consent.
+  Fails when the default leaks workspace instructions, consent injects nothing, or the count diverges
+  from the rendered prompt. The lane needs no checkpoint.
 - `66-model-unsupported.sh` — does a checkpoint this engine can NEVER load say so, once, in a shape
     that stops retries? Measured 12-09 with openclaw on this host: an MTP drafter-only checkpoint
     listed `ready` (weights on disk), the first turn refused at the upstream factory
