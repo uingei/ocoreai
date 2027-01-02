@@ -1,6 +1,7 @@
 [codespell]
 # Domain vocabulary this project deliberately writes, each entry a fact rather than a slip:
 # ANE = Apple Neural Engine; inout = Swift keyword; caf = Core Audio Format; ND = n-dimensional;
+# LOD = level of detail, used in the comparator audit's 3D-model notes;
 # ans = the answer variable in scripts/probes; numer = mach_timebase_info_data_t's own field
 # (Apple's header, not ours); datas = the local name for a [Data] batch; checkin = the
 # checkout/checkin handle pattern; unparseable is this repo's term of art; re-declaring and
@@ -28,7 +29,7 @@
 # `worl` is the third test payload: AudioIOTranscriptTests feeds a partial transcript cut mid-word
 # ("hello worl") because that is the shape under test — a session ending before isFinal keeps its
 # truncated partial verbatim; spelled right, the payload no longer proves anything.
-ignore-words-list = ane,caf,nd,ans,inout,unparseable,uptodate,ontext,allready,optionall,reuseable,alloc,datas,checkin,numer,re-declaring,temprature,probabilit,cach,truncat,summar,integrat,aci,elease,worl
+ignore-words-list = ane,caf,nd,lod,ans,inout,unparseable,uptodate,ontext,allready,optionall,reuseable,alloc,datas,checkin,numer,re-declaring,temprature,probabilit,cach,truncat,summar,integrat,aci,elease,worl
 # Vendored and generated surfaces are not ours to reword: CXGrammar + dlpack are upstream C,
 # THIRD-PARTY-LICENSES is collected verbatim, and .build is a resolved dependency cache. The diary
 # is skipped for a different reason: it quotes the misspellings it recorded, as evidence, and
