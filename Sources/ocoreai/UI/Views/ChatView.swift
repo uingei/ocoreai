@@ -278,10 +278,9 @@ struct ChatView: View {
         .task(id: currentModel) {
             windowReport = await ModelManager.shared.resolvedContextWindow(for: currentModel)
         }
-        // dispose keyboard monitor on disappear to prevent event monitor leak
+        // View disappearance also happens on tab switches; inference belongs to ChatState.
         .onDisappear {
             disposeKeyboardMonitor()
-            chatState.stop()
         }
         // dispose-before-register. Rapid tab switching spawns duplicate monitors
         // that outlive the view because onDisappear never fires for the replaced view

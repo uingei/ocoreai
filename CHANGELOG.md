@@ -13,6 +13,12 @@ or symbol), and heading dates are when the work landed (measured from git).
 
 ## [Unreleased], 2026-12-13 → 2027-01-01
 
+**01-02 fix(ui): tab switches preserve the active turn**
+- 改进了:`ChatView.onDisappear` 只清理键盘监控，不再调用 `chatState.stop()`；`AppState.shutdown` 在应用/窗口关闭时显式取消当前 turn，标签切换不再中断推理、TTS 或待审批。
+- 证明:相关 UI/session 套件 → 32 tests / 5 suites passed；完整 `make test` → 3950 tests / 700 suites passed（第二次全量运行）；`make format-check` 通过。
+- 红门:新增 `UIFocusDisciplineTests.viewDisappearanceDoesNotCancelInference`；标签消失重新调用 stop 或应用关闭失去 stop，对应断言变红。
+- 限制:这是生命周期接线与 deterministic 测试，未进行真实 GUI 流式切换/AX 实测，不声称其他 GUI 问题已修复；首次全量运行曾出现 1 个全局 workspace/flaky 失败，单独复跑通过，未改动该无关用例。
+
 **01-02 fix(headless): drain semantic indexing before MLX teardown**
 - 改进了:`SemanticSearch` 拥有并 drain 后台索引任务，`EmbeddingService` 在 shutdown 后拒绝新加载并等待已接受的加载；非流式 `persistConversation` 由请求自身 await，消除外层 detached task。
 - 证明:相同 scripted fixture 的 5 轮 parent/current 交替复现中，parent exits 为 `-11/-5/-5/-5/-11`，current 为 `0/0/0/0/0`，且 current 的 embedding 都先于 shutdown complete；最终 `make test` → 3949 tests / 700 suites passed，`make format-check` 和 Release build 通过。证据见 `docs/agent/refactor/lifecycle-890720c7.md` 及两份原始 JSON。

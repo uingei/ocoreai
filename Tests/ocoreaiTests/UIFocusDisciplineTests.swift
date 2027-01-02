@@ -226,6 +226,24 @@ struct UIFocusDisciplineTests {
             "the Settings button declares ⌘, itself")
     }
 
+    @Test("tab disappearance does not cancel inference; app shutdown does")
+    func viewDisappearanceDoesNotCancelInference() throws {
+        let chat = try Self.read("Sources/ocoreai/UI/Views/ChatView.swift")
+        let disappearanceParts = chat.components(separatedBy: ".onDisappear {")
+        #expect(disappearanceParts.count == 2)
+        guard disappearanceParts.count == 2 else { return }
+        let disappearance = disappearanceParts[1].components(separatedBy: "\n        }")[0]
+        #expect(disappearance.contains("disposeKeyboardMonitor()"))
+        #expect(!disappearance.contains("chatState.stop()"))
+
+        let appState = try Self.read("Sources/ocoreai/UI/Models/AppState.swift")
+        let shutdownParts = appState.components(separatedBy: "func shutdown() {")
+        #expect(shutdownParts.count == 2)
+        guard shutdownParts.count == 2 else { return }
+        let shutdown = shutdownParts[1].components(separatedBy: "\n    }")[0]
+        #expect(shutdown.contains("ChatState.shared.stop()"))
+    }
+
     @Test("recent chats and new chat are wired on their owning surfaces")
     func recentChatsAndNewChatAreWired() throws {
         let chat = try Self.read("Sources/ocoreai/UI/Views/ChatView.swift")

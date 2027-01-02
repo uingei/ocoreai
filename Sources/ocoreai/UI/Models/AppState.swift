@@ -244,6 +244,8 @@ final class AppState {
 
     /// Graceful shutdown on app termination
     func shutdown() {
+        // The shell outlives individual tabs; only app/window teardown cancels the active turn.
+        ChatState.shared.stop()
         metricsTask?.cancel()
         metricsTask = nil
         channelShiftToastTask?.cancel()
